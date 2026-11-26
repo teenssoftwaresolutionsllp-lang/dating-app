@@ -16,12 +16,15 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useLanguage } from '@/context/LanguageContext';
 import { LegalFooter, PrimaryButton, RelationshipArtwork } from '@/components/onboarding';
 import { useTheme } from '@/hooks/use-theme';
 import { sendOtp } from '@/utils/api';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 
 export default function LoginScreen() {
   const { t } = useTranslation();
+  const { language } = useLanguage();
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [isFocused, setIsFocused] = useState(false);
@@ -92,10 +95,10 @@ export default function LoginScreen() {
     setError('');
     setIsSubmitting(true);
     try {
-      await sendOtp(digits, '+91');
+      await sendOtp(digits, '+91', language);
       router.push({ pathname: '/otp' as any, params: { phone: digits } });
     } catch (err: any) {
-      setError(err?.message || t('auth.login.sendFailed'));
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsSubmitting(false);

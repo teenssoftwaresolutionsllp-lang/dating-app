@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { LargeDocShieldIcon } from '@/components/SettingsIcons';
 
 interface TermsSection {
@@ -17,36 +18,32 @@ interface TermsSection {
   content: string;
 }
 
-const TERMS_DATA: TermsSection[] = [
-  {
-    title: '1. Acceptance of Terms',
-    content:
-      'By using our app, you agree to these Terms of Use. If you do not agree, please do not use our app.',
-  },
-  {
-    title: '2. Use of the App',
-    content:
-      'You must be at least 18 years old to use this app. You agree to use the app only for lawful purposes and in a way that does not infringe the rights of others.',
-  },
-  {
-    title: '3. User Content',
-    content:
-      'You are responsible for the content you share on our app. Do not post anything that is harmful, abusive, offensive, or against the law.',
-  },
-  {
-    title: '4. Respectful Behavior',
-    content:
-      'Treat other users with respect. Harassment, bullying, threats, hate speech, or inappropriate behavior are not allowed.',
-  },
-  {
-    title: '5. Account Termination',
-    content:
-      'We may suspend or terminate your account if you violate these Terms or misuse the app.',
-  },
-];
-
 export default function TermsOfUseScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+
+  const termsData: TermsSection[] = [
+    {
+      title: t('editScreens.termsOfUse.section1Title'),
+      content: t('editScreens.termsOfUse.section1Content'),
+    },
+    {
+      title: t('editScreens.termsOfUse.section2Title'),
+      content: t('editScreens.termsOfUse.section2Content'),
+    },
+    {
+      title: t('editScreens.termsOfUse.section3Title'),
+      content: t('editScreens.termsOfUse.section3Content'),
+    },
+    {
+      title: t('editScreens.termsOfUse.section4Title'),
+      content: t('editScreens.termsOfUse.section4Content'),
+    },
+    {
+      title: t('editScreens.termsOfUse.section5Title'),
+      content: t('editScreens.termsOfUse.section5Content'),
+    },
+  ];
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -70,7 +67,7 @@ export default function TermsOfUseScreen() {
           >
             <Ionicons name="chevron-back" size={24} color="#0D7A74" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Terms of Use</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.termsOfUse.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -84,12 +81,12 @@ export default function TermsOfUseScreen() {
             <View style={styles.iconCircleWrapper}>
               <LargeDocShieldIcon size={56} color="#4FD1C5" />
             </View>
-            <Text style={styles.lastUpdatedText}>Last Updated, 20 May 2024</Text>
+            <Text style={styles.lastUpdatedText}>{t('editScreens.termsOfUse.lastUpdated')}</Text>
           </View>
 
           {/* Terms Sections */}
           <View style={styles.sectionsContainer}>
-            {TERMS_DATA.map((section, index) => (
+            {termsData.map((section, index) => (
               <View key={index} style={styles.sectionItem}>
                 <Text style={styles.sectionTitle}>{section.title}</Text>
                 <Text style={styles.sectionContent}>{section.content}</Text>

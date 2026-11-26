@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { DeactivatePauseGraphic } from "@/components/SettingsIcons";
 import { authStorage } from "@/services/authStorage";
 import { deactivateAccount } from "@/services/accountApi";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 export default function DeactivateAccountScreen() {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function DeactivateAccountScreen() {
     } catch (error) {
       Alert.alert(
         t("deactivateAccount.alertTitle"),
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSubmitting(false);

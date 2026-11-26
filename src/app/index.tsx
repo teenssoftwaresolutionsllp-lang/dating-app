@@ -6,9 +6,12 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useTranslation } from 'react-i18next';
 import { isUserLoggedIn } from '@/utils/authPersistence';
+import { useLanguage } from '@/context/LanguageContext';
+import { syncAndStoreUserProfile } from '@/services/profileApi';
 
 export default function WelcomeScreen() {
   const { t } = useTranslation();
+  const { isLoading: languageLoading } = useLanguage();
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -17,6 +20,7 @@ export default function WelcomeScreen() {
       try {
         const loggedIn = await isUserLoggedIn();
         if (loggedIn && active) {
+          void syncAndStoreUserProfile().catch(() => {});
           router.replace('/(tab)/matches');
           return;
         }
@@ -29,7 +33,7 @@ export default function WelcomeScreen() {
     })();
 
     return () => {
-      active = false; 
+      active = false;
     };
   }, []);
 
@@ -37,7 +41,7 @@ export default function WelcomeScreen() {
     router.push('/verified-profiles' as any);
   };
 
-  if (checkingAuth) {
+  if (checkingAuth || languageLoading) {
     return (
       <View style={styles.root}>
         <StatusBar style="dark" />
@@ -73,17 +77,17 @@ export default function WelcomeScreen() {
           <View style={styles.spacer} />
 
           {/* Bottom Action Button */}
-          <View style={styles.bottomSection}>            
+          <View style={styles.bottomSection}>
             <Pressable
               onPress={handleGetStart}
-            style={({ pressed }) => [
-              styles.getStartButton,
-              pressed && styles.buttonPressed,
-              Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={t('onboarding.findMatch.getStart')}
-          >
+              style={({ pressed }) => [
+                styles.getStartButton,
+                pressed && styles.buttonPressed,
+                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t('onboarding.findMatch.getStart')}
+            >
               <Text style={styles.getStartButtonText}>{t('onboarding.findMatch.getStart')}</Text>
             </Pressable>
           </View>

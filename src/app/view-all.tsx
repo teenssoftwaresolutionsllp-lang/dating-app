@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { formatApiImageUrl } from "@/services/api";
 import {
   getPeopleCategories,
@@ -32,6 +33,7 @@ interface SectionImageItem {
 }
 
 export default function ViewAllScreen() {
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ sectionId?: string; title?: string }>();
   const sectionId = params.sectionId || "active";
   const title = params.title || "All Images";
@@ -126,7 +128,7 @@ export default function ViewAllScreen() {
           <View style={styles.headerTitleContainer}>
             <Text style={styles.headerTitle}>{title}</Text>
             <Text style={styles.headerCount}>
-              {isLoading ? "Loading..." : `${items.length} people`}
+              {isLoading ? t('common.loading') : `${items.length} ${t('people.title')}`}
             </Text>
           </View>
           <View style={{ width: 40 }} />
@@ -139,14 +141,14 @@ export default function ViewAllScreen() {
         >
           <Text style={styles.gridDesc}>
             {isLoading ? (
-              "Loading people..."
+              t('editScreens.viewAll.loading')
             ) : items.length > 0 ? (
               <>
-                People matching your preferences in{" "}
+                {t('editScreens.viewAll.matchingIn')}{" "}
                 <Text style={styles.boldText}>{title}</Text>
               </>
             ) : (
-              "No matching people right now"
+              t('editScreens.viewAll.noMatching')
             )}
           </Text>
 

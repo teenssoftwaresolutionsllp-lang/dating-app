@@ -21,6 +21,13 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
+import {
+  getProfessionLabel,
+  getReligionLabel,
+  formatInterestsListLabel,
+  formatTimeAgoLabel,
+  formatDistanceBadgeLabel,
+} from "@/utils/localizationHelpers";
 
 interface PeopleScreenProps {
   showTabBar?: boolean;
@@ -204,7 +211,7 @@ export default function PeopleScreen({
                   <Image source={user.image} style={styles.cardImage} />
                   <View style={styles.distanceBadge}>
                     <Text style={styles.distanceBadgeText}>
-                      {user.distance}
+                      {formatDistanceBadgeLabel(user.distance)}
                     </Text>
                   </View>
                 </View>
@@ -240,7 +247,12 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.cardItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.profession)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.profession ? getProfessionLabel(user.profession, t) : undefined,
+                  )
+                }
               >
                 <View style={styles.cardImageContainer}>
                   <Image source={user.image} style={styles.cardImage} />
@@ -248,14 +260,16 @@ export default function PeopleScreen({
                     <Text style={styles.matchPercentageText}>
                       {user.matchPercentage}%
                     </Text>
-                    <Text style={styles.matchLabelText}>Match</Text>
+                    <Text style={styles.matchLabelText}>{t('common.match')}</Text>
                   </View>
                 </View>
                 <Text style={styles.cardNameText}>
                   {user.name}, {user.age}
                 </Text>
                 {user.profession ? (
-                  <Text style={styles.cardSubtitleText}>{user.profession}</Text>
+                  <Text style={styles.cardSubtitleText}>
+                    {getProfessionLabel(user.profession, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -285,7 +299,12 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.interest)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.interest ? formatInterestsListLabel(user.interest, t) : undefined,
+                  )
+                }
               >
                 <View style={styles.circleAvatarWrapper}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
@@ -294,7 +313,9 @@ export default function PeopleScreen({
                   {user.name}, {user.age}
                 </Text>
                 {user.interest ? (
-                  <Text style={styles.circleSubtitleText}>{user.interest}</Text>
+                  <Text style={styles.circleSubtitleText}>
+                    {formatInterestsListLabel(user.interest, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -324,7 +345,12 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.religion)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.religion ? getReligionLabel(user.religion, t) : undefined,
+                  )
+                }
               >
                 <View style={styles.circleAvatarWrapper}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
@@ -333,7 +359,9 @@ export default function PeopleScreen({
                   {user.name}, {user.age}
                 </Text>
                 {user.religion ? (
-                  <Text style={styles.circleSubtitleText}>{user.religion}</Text>
+                  <Text style={styles.circleSubtitleText}>
+                    {getReligionLabel(user.religion, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -363,7 +391,12 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.timeAgo)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.timeAgo ? formatTimeAgoLabel(user.timeAgo, t) : undefined,
+                  )
+                }
               >
                 <View style={styles.circleAvatarWrapper}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
@@ -371,7 +404,9 @@ export default function PeopleScreen({
                 <Text style={styles.userNameText}>
                   {user.name}, {user.age}
                 </Text>
-                <Text style={styles.circleSubtitleText}>{user.timeAgo}</Text>
+                <Text style={styles.circleSubtitleText}>
+                  {formatTimeAgoLabel(user.timeAgo, t)}
+                </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>

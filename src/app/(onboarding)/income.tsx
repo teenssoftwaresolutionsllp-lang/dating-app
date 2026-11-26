@@ -30,6 +30,15 @@ const INCOME_OPTIONS = [
   'Prefer not to say',
 ];
 
+const INCOME_KEY_MAP: Record<string, string> = {
+  'Below ₹2 Lakh': 'common.income.below2Lakh',
+  '₹2–5 Lakh': 'common.income.twoToFive',
+  '₹5–10 Lakh': 'common.income.fiveToTen',
+  '₹10–20 Lakh': 'common.income.tenToTwenty',
+  '₹20 Lakh+': 'common.income.twentyPlus',
+  'Prefer not to say': 'common.income.preferNotToSay',
+};
+
 export default function IncomeScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -180,7 +189,7 @@ export default function IncomeScreen() {
                   >
                     {isSelected && <View style={styles.radioDot} />}
                   </View>
-                  <Text style={styles.optionText}>{option}</Text>
+                  <Text style={styles.optionText}>{INCOME_KEY_MAP[option] ? t(INCOME_KEY_MAP[option]) : option}</Text>
                 </TouchableOpacity>
               );
             })}

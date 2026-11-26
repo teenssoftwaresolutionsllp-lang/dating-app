@@ -26,17 +26,19 @@ import {
   RelationshipArtwork,
 } from "@/components/onboarding";
 import { useTheme } from "@/hooks/use-theme";
-import { resendOtp, verifyOtp } from "@/utils/api";
+import { resendOtp, verifyOtp, updateUserLanguage } from "@/utils/api";
+import { getAuthState, setUserLoggedIn } from "@/utils/authPersistence";
 import { registerForPushNotifications } from "@/services/notificationService";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;
 
 export default function OtpScreen() {
   const { t } = useTranslation();
-  const { language, applyUserLanguage } = useLanguage();
+  const { language, changeLanguage } = useLanguage();
   const { phone } = useLocalSearchParams<{ phone?: string }>();
   const [code, setCode] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
@@ -227,9 +229,9 @@ export default function OtpScreen() {
     }
 
     try {
-      await resendOtp(digits, "+91");
+      await resendOtp(digits, "+91", language);
     } catch (err: any) {
-      setError(err?.message || t("auth.otp.resendFailed"));
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     }
   };
@@ -253,18 +255,21 @@ export default function OtpScreen() {
     const enteredOtp = code.join("");
 
     try {
-      const response = await verifyOtp(digits, enteredOtp, "+91");
+      const response = await verifyOtp(digits, enteredOtp, "+91", language);
       void registerForPushNotifications();
-      if (response.data?.user?.preferredLanguage) {
-        await applyUserLanguage(response.data.user.preferredLanguage);
-      }
+      const userLang = response.data?.user?.preferredLanguage;
+      const activeLanguage =
+        (language === 'te' || language === 'hi')
+          ? language
+          : (userLang === 'te' || userLang === 'hi' ? userLang : 'en');
+      await changeLanguage(activeLanguage, true);
       router.replace(
         response.data.isNewUser
           ? "/(onboarding)/set-profile"
           : "/(tab)/matches",
       );
     } catch (err: any) {
-      setError(err?.message || t("auth.otp.invalidOtp"));
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsVerifying(false);
@@ -371,7 +376,7 @@ export default function OtpScreen() {
                               : "#FFFFFF",
                           },
                           Platform.OS === "web" &&
-                            ({ outlineStyle: "none" } as any),
+                          ({ outlineStyle: "none" } as any),
                         ]}
                         textAlign="center"
                         accessibilityLabel={`OTP digit ${index + 1}`}

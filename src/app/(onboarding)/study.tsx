@@ -458,7 +458,7 @@ export default function StudyScreen() {
               }) : (
                 <View>
                   <Text style={[styles.unavailableMessage, { color: theme.textSecondary }]}>
-                    No study options are available without a valid qualification.
+                    {t('onboarding.steps.study.unavailable')}
                   </Text>
                   <Pressable
                     onPress={() => router.replace('/qualification')}
@@ -466,7 +466,7 @@ export default function StudyScreen() {
                     accessibilityRole="button"
                   >
                     <Text style={[styles.optionText, { color: theme.primaryButton }]}>
-                      Select qualification
+                      {t('onboarding.steps.study.selectQualification')}
                     </Text>
                   </Pressable>
                 </View>

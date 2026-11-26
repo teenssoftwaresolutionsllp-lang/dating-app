@@ -17,6 +17,7 @@ import {
   confirmAccountDeletion,
   requestAccountDeletionOtp,
 } from "@/services/accountApi";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 const isOtpCooldownError = (error: unknown) => {
   if (!(error instanceof Error)) return false;
@@ -104,11 +105,7 @@ export default function ConfirmDeleteScreen() {
       await authStorage.clearAuth();
       router.replace("/login");
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : t("confirmDelete.generalError"),
-      );
+      setError(getLocalizedErrorMessage(requestError, t));
     } finally {
       setIsSubmitting(false);
     }
@@ -128,11 +125,7 @@ export default function ConfirmDeleteScreen() {
         setResendSeconds(30);
         return;
       }
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : t("confirmDelete.generalError"),
-      );
+      setError(getLocalizedErrorMessage(requestError, t));
     } finally {
       setIsResending(false);
     }

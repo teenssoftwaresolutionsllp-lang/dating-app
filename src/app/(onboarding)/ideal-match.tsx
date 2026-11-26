@@ -23,6 +23,26 @@ import {
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
+import {
+  getInterestLabel,
+  getReligionLabel as getLocalizedReligion,
+} from '@/utils/localizationHelpers';
+
+const DEFAULT_PARTNER_INTERESTS = [
+  "Photography",
+  "Hiking & Outdoors",
+  "Coffee & Cafes",
+  "Cooking & Foodie",
+  "Live Music & Concerts",
+  "Fitness & Gym",
+  "Reading & Books",
+  "Tech & Coding",
+  "Travel & Backpacking",
+  "Gaming & Esports",
+  "Yoga & Meditation",
+  "Art & Museums",
+  "Movies & Cinema",
+];
 
 export default function IdealMatchScreen() {
   const theme = useTheme();
@@ -38,7 +58,7 @@ export default function IdealMatchScreen() {
       : null;
   const initialReligion =
     Array.isArray(initialPartnerDraft.religionPreferences) &&
-    initialPartnerDraft.religionPreferences[0]
+      initialPartnerDraft.religionPreferences[0]
       ? initialPartnerDraft.religionPreferences[0]
       : "";
   const initialInterests = Array.isArray(
@@ -80,6 +100,17 @@ export default function IdealMatchScreen() {
   );
   const [religionModalVisible, setReligionModalVisible] = useState(false);
 
+  const getReligionLabel = (rel: string) => {
+    return getLocalizedReligion(rel, t);
+  };
+
+  const getDistanceLabel = (dist: string) => {
+    if (dist && dist.toLowerCase().replace(/\s+/g, '') === 'anywhere') {
+      return t('onboarding.steps.idealMatch.anywhere');
+    }
+    return dist;
+  };
+
   const [interestsCatalog, setInterestsCatalog] = useState<CatalogItem[]>([]);
   const [selectedInterests, setSelectedInterests] = useState<string[]>(
     initialInterests,
@@ -89,7 +120,10 @@ export default function IdealMatchScreen() {
     getInterestsCatalog().then(setInterestsCatalog);
   }, []);
 
-  const interestsList = interestsCatalog.map((interest) => interest.name);
+  const interestsList =
+    interestsCatalog.length > 0
+      ? interestsCatalog.map((interest) => interest.name)
+      : DEFAULT_PARTNER_INTERESTS;
 
   const [error, setError] = useState<'distance' | 'religion' | 'interests' | null>(null);
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -196,46 +230,46 @@ export default function IdealMatchScreen() {
 
     setIsSubmitting(true);
 
-  try {
-    const distanceNum = selectedDistance
-      ? parseInt(selectedDistance.replace(/\D/g, ''), 10) || 50
-      : 50;
+    try {
+      const distanceNum = selectedDistance
+        ? parseInt(selectedDistance.replace(/\D/g, ''), 10) || 50
+        : 50;
 
-    updateOnboardingPartnerDraft({
-      minAge: 18,
-      maxAge: maxAge || 35,
-      maxDistanceKm: distanceNum,
-      maxDistanceLabel: selectedDistance,
-      religionPreferences: selectedReligion
-        ? [selectedReligion]
-        : ['Open to all'],
-      preferredInterests: selectedInterests,
-    });
+      updateOnboardingPartnerDraft({
+        minAge: 18,
+        maxAge: maxAge || 35,
+        maxDistanceKm: distanceNum,
+        maxDistanceLabel: selectedDistance,
+        religionPreferences: selectedReligion
+          ? [selectedReligion]
+          : ['Open to all'],
+        preferredInterests: selectedInterests,
+      });
 
-    await updateDatingPreferences({
-      maxAge: maxAge || 35,
-      minAge: 18,
-      maxDistanceKm: distanceNum,
-      religionPreferences: selectedReligion
-        ? [selectedReligion]
-        : undefined,
-    });
+      await updateDatingPreferences({
+        maxAge: maxAge || 35,
+        minAge: 18,
+        maxDistanceKm: distanceNum,
+        religionPreferences: selectedReligion
+          ? [selectedReligion]
+          : undefined,
+      });
 
-    // Get gender from database
-    const profile = await getCurrentProfile();
+      // Get gender from database
+      const profile = await getCurrentProfile();
 
-    if (profile?.gender?.toLowerCase() === 'male') {
-      router.push('/(onboarding)/subscription' as any);
-    } else {
-      router.push('/(onboarding)/ready' as any);
+      if (profile?.gender?.toLowerCase() === 'male') {
+        router.push('/(onboarding)/subscription' as any);
+      } else {
+        router.push('/(onboarding)/ready' as any);
+      }
+
+    } catch (error) {
+      console.error('Error completing ideal match:', error);
+    } finally {
+      setIsSubmitting(false);
     }
-
-  } catch (error) {
-    console.error('Error completing ideal match:', error);
-  } finally {
-    setIsSubmitting(false);
-  }
-};
+  };
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -386,7 +420,7 @@ export default function IdealMatchScreen() {
                       )}
                     </View>
                     <Text style={[styles.optionText, { color: theme.text }]}>
-                      {dist}
+                      {getDistanceLabel(dist)}
                     </Text>
                   </Pressable>
                 );
@@ -422,10 +456,10 @@ export default function IdealMatchScreen() {
                     error === 'religion'
                       ? '#FF3B30'
                       : selectedReligion
-                      ? theme.primaryButton
-                      : isDark
-                      ? "#3E4044"
-                      : "#B9B9B9",
+                        ? theme.primaryButton
+                        : isDark
+                          ? "#3E4044"
+                          : "#B9B9B9",
                   backgroundColor: isDark ? theme.backgroundElement : "#FFFFFF",
                 },
                 Platform.OS === "web" && ({ cursor: "pointer" } as any),
@@ -443,7 +477,7 @@ export default function IdealMatchScreen() {
                   },
                 ]}
               >
-                {selectedReligion || t('onboarding.steps.idealMatch.religionPlaceholder')}
+                {selectedReligion ? getReligionLabel(selectedReligion) : t('onboarding.steps.idealMatch.religionPlaceholder')}
               </Text>
               <Ionicons
                 name="chevron-down"
@@ -452,8 +486,8 @@ export default function IdealMatchScreen() {
                   error === 'religion'
                     ? '#FF3B30'
                     : selectedReligion
-                    ? theme.primaryButton
-                    : theme.textSecondary
+                      ? theme.primaryButton
+                      : theme.textSecondary
                 }
               />
             </Pressable>
@@ -515,7 +549,7 @@ export default function IdealMatchScreen() {
                         },
                       ]}
                     >
-                      {interest}
+                      {getInterestLabel(interest, t)}
                     </Text>
                     <Ionicons
                       name={isSelected ? "checkmark" : "add"}
@@ -564,7 +598,7 @@ export default function IdealMatchScreen() {
               >
                 <View style={styles.modalHeader}>
                   <Text style={[styles.modalTitle, { color: theme.text }]}>
-                    Select Partner Religion / Community
+                    {t('onboarding.steps.idealMatch.selectReligionTitle')}
                   </Text>
                   <Pressable
                     onPress={() => setReligionModalVisible(false)}
@@ -600,7 +634,7 @@ export default function IdealMatchScreen() {
                             backgroundColor: isDark ? "#2B2D31" : "#E0F7FA",
                           },
                           Platform.OS === "web" &&
-                            ({ cursor: "pointer" } as any),
+                          ({ cursor: "pointer" } as any),
                         ]}
                       >
                         <Text
@@ -618,7 +652,7 @@ export default function IdealMatchScreen() {
                             },
                           ]}
                         >
-                          {item}
+                          {getReligionLabel(item)}
                         </Text>
                         {isSelected && (
                           <Ionicons

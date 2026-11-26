@@ -95,7 +95,7 @@ export default function BirthdayScreen() {
 
   const feetNum = parseInt(heightFeet, 10) || 0;
   const inchesNum = parseInt(heightInches, 10) || 0;
-  const isFeetValid = feetNum >= 4 && feetNum <= 10;
+  const isFeetValid = feetNum >= 4 && feetNum <= 7;
   const isInchesValid = inchesNum >= 0 && inchesNum <= 11;
 
   const isDobValid =
@@ -162,7 +162,7 @@ export default function BirthdayScreen() {
 
   const handleFeetChange = (val: string) => {
     const numVal = parseInt(val, 10);
-    if (val === '' || (val.length <= 2 && numVal >= 1 && numVal <= 10)) {
+    if (val === '' || (val.length <= 2 && numVal >= 1 && numVal <= 7)) {
       setHeightFeet(val);
       persistHeight(val, heightInches);
     }
@@ -178,7 +178,7 @@ export default function BirthdayScreen() {
 
   const incrementFeet = () => {
     const current = parseInt(heightFeet, 10) || 1;
-    if (current < 9) {
+    if (current < 7) {
       const next = (current + 1).toString();
       setHeightFeet(next);
       persistHeight(next, heightInches);

@@ -13,7 +13,7 @@ export default function LanguageSelectionScreen() {
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
 
-  const handleSelectLanguage = async (selected: 'en' | 'te') => {
+  const handleSelectLanguage = async (selected: 'en' | 'te' | 'hi') => {
     await changeLanguage(selected, false);
     router.push('/login' as any);
   };
@@ -38,7 +38,9 @@ export default function LanguageSelectionScreen() {
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             {language === 'te'
               ? 'యాప్‌ను ఉపయోగించడానికి మీ ప్రాధాన్య భాషను ఎంచుకోండి'
-              : 'తెలుగులో యాప్‌ను ఉపయోగించడానికి మీ భాషను ఎంచుకోండి'}
+              : language === 'hi'
+              ? 'ऐप का उपयोग करने के लिए अपनी पसंदीदा भाषा चुनें'
+              : 'Select your preferred language to continue using the app'}
           </Text>
           <View style={styles.options}>
             <OptionButton 
@@ -52,6 +54,12 @@ export default function LanguageSelectionScreen() {
               style={language === 'te' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
             >
               తెలుగు
+            </OptionButton>
+            <OptionButton 
+              onPress={() => handleSelectLanguage('hi')}
+              style={language === 'hi' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
+            >
+              हिन्दी
             </OptionButton>
           </View>
         </View>

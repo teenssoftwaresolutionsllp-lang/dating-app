@@ -23,6 +23,7 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 import { updateEducation } from '@/services/profileApi';
+import { getProfessionLabel as getLocalizedProfession } from '@/utils/localizationHelpers';
 
 const PROFESSIONS = [
   'Software Engineer',
@@ -57,6 +58,10 @@ export default function ProfessionScreen() {
   );
   const [error, setError] = useState(false);
   const isProfessionValid = Boolean(selectedProfession);
+
+  const getProfessionLabel = (item: string) => {
+    return getLocalizedProfession(item, t);
+  };
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
@@ -211,7 +216,7 @@ export default function ProfessionScreen() {
                     </View>
 
                     <Text style={styles.optionText}>
-                      {profession}
+                      {getProfessionLabel(profession)}
                     </Text>
                   </TouchableOpacity>
                 );

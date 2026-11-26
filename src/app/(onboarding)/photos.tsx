@@ -26,6 +26,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { useTranslation } from 'react-i18next';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 
 export default function AddPhotosScreen() {
   const router = useRouter();
@@ -126,10 +127,7 @@ export default function AddPhotosScreen() {
     } catch (err: any) {
       console.warn('Slot 0 selfie verification error:', err);
       updatePhotoSlot(0, null);
-      setErrorMessage(
-        err?.message ||
-          'Face mismatch: Your main profile photo must match your verified selfie.'
-      );
+      setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setValidatingSlot(null);
@@ -176,7 +174,7 @@ export default function AddPhotosScreen() {
       if (useCamera) {
         const cameraPerm = await ImagePicker.requestCameraPermissionsAsync();
         if (!cameraPerm.granted) {
-          setErrorMessage('Camera permission is required to take photos');
+          setErrorMessage(t('errors.cameraPermission'));
           triggerShake();
           return;
         }
@@ -195,7 +193,7 @@ export default function AddPhotosScreen() {
       } else {
         const libraryPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!libraryPerm.granted) {
-          setErrorMessage('Photo library permission is required to upload images');
+          setErrorMessage(t('errors.photoPermission'));
           triggerShake();
           return;
         }
@@ -287,7 +285,7 @@ export default function AddPhotosScreen() {
       router.push('/(onboarding)/interests' as any);
     } catch (err: any) {
       console.warn('Photo upload error:', err);
-      setErrorMessage(err?.message || 'Failed to upload photos. Please check your connection and try again.');
+      setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsUploading(false);

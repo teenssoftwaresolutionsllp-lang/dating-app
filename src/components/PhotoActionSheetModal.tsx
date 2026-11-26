@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
 
 interface PhotoActionSheetModalProps {
@@ -23,14 +24,15 @@ export function PhotoActionSheetModal({
   onClose,
   onPhotoSelected,
 }: PhotoActionSheetModalProps) {
+  const { t } = useTranslation();
   const handleUseCamera = async () => {
     try {
       if (Platform.OS !== 'web') {
         const { status } = await ImagePicker.requestCameraPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert(
-            'Permission Denied',
-            'Camera permission is required to take a new profile photo.'
+            t('modals.permissionDenied'),
+            t('modals.cameraPermissionRequired')
           );
           return;
         }
@@ -48,7 +50,7 @@ export function PhotoActionSheetModal({
       }
     } catch (error) {
       console.warn('Camera picker error:', error);
-      Alert.alert('Camera Error', 'Could not access the camera on this device.');
+      Alert.alert(t('modals.cameraError'), t('modals.cameraError'));
     }
   };
 
@@ -58,8 +60,8 @@ export function PhotoActionSheetModal({
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert(
-            'Permission Denied',
-            'Photo library permission is required to choose a profile photo.'
+            t('modals.permissionDenied'),
+            t('modals.photoPermissionRequired')
           );
           return;
         }
@@ -78,7 +80,7 @@ export function PhotoActionSheetModal({
       }
     } catch (error) {
       console.warn('Gallery picker error:', error);
-      Alert.alert('Upload Error', 'Could not open photo gallery.');
+      Alert.alert(t('modals.uploadError'), t('modals.uploadError'));
     }
   };
 
@@ -96,9 +98,9 @@ export function PhotoActionSheetModal({
               {/* Top Handle Indicator */}
               <View style={styles.dragHandle} />
 
-              <Text style={styles.sheetTitle}>Change Profile Photo</Text>
+              <Text style={styles.sheetTitle}>{t('modals.changeProfilePhoto')}</Text>
               <Text style={styles.sheetSubtitle}>
-                Choose an option to update your profile photo
+                {t('modals.choosePhotoOption')}
               </Text>
 
               {/* Action Buttons */}
@@ -113,8 +115,8 @@ export function PhotoActionSheetModal({
                     <Ionicons name="camera" size={22} color="#0D7A74" />
                   </View>
                   <View style={styles.optionTextContainer}>
-                    <Text style={styles.optionTitle}>Use Camera</Text>
-                    <Text style={styles.optionDescription}>Take a new photo now</Text>
+                    <Text style={styles.optionTitle}>{t('modals.useCamera')}</Text>
+                    <Text style={styles.optionDescription}>{t('modals.takeNewPhoto')}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
                 </TouchableOpacity>
@@ -129,8 +131,8 @@ export function PhotoActionSheetModal({
                     <Ionicons name="images" size={22} color="#2563EB" />
                   </View>
                   <View style={styles.optionTextContainer}>
-                    <Text style={styles.optionTitle}>Upload</Text>
-                    <Text style={styles.optionDescription}>Choose from your gallery</Text>
+                    <Text style={styles.optionTitle}>{t('modals.upload')}</Text>
+                    <Text style={styles.optionDescription}>{t('modals.chooseFromGallery')}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
                 </TouchableOpacity>
@@ -142,7 +144,7 @@ export function PhotoActionSheetModal({
                 onPress={onClose}
                 activeOpacity={0.8}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>

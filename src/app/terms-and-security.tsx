@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { SubscriptionIcon } from '@/components/SettingsIcons';
 
 interface SecurityItem {
@@ -61,7 +62,41 @@ const SECURITY_ITEMS: SecurityItem[] = [
 
 export default function TermsAndSecurityScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [activeItem, setActiveItem] = useState<SecurityItem | null>(null);
+
+  const getItemTitle = (id: string, fallback: string) => {
+    switch (id) {
+      case 'privacy': return t('editScreens.termsAndSecurity.privacy');
+      case 'dataSecurity': return t('editScreens.termsAndSecurity.dataSecurity');
+      case 'accountSecurity': return t('editScreens.termsAndSecurity.accountSecurity');
+      case 'blockedUsers': return t('editScreens.termsAndSecurity.blockedUsers');
+      case 'reportProblem': return t('editScreens.termsAndSecurity.reportProblem');
+      default: return fallback;
+    }
+  };
+
+  const getItemSubtitle = (id: string, fallback: string) => {
+    switch (id) {
+      case 'privacy': return t('editScreens.termsAndSecurity.privacySub');
+      case 'dataSecurity': return t('editScreens.termsAndSecurity.dataSecuritySub');
+      case 'accountSecurity': return t('editScreens.termsAndSecurity.accountSecuritySub');
+      case 'blockedUsers': return t('editScreens.termsAndSecurity.blockedUsersSub');
+      case 'reportProblem': return t('editScreens.termsAndSecurity.reportProblemSub');
+      default: return fallback;
+    }
+  };
+
+  const getItemDetails = (id: string, fallback: string) => {
+    switch (id) {
+      case 'privacy': return t('editScreens.termsAndSecurity.privacyDetails');
+      case 'dataSecurity': return t('editScreens.termsAndSecurity.dataSecurityDetails');
+      case 'accountSecurity': return t('editScreens.termsAndSecurity.accountSecurityDetails');
+      case 'blockedUsers': return t('editScreens.termsAndSecurity.blockedUsersDetails');
+      case 'reportProblem': return t('editScreens.termsAndSecurity.reportProblemDetails');
+      default: return fallback;
+    }
+  };
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -74,14 +109,14 @@ export default function TermsAndSecurityScreen() {
   const handleAction = (item: SecurityItem) => {
     if (item.id === 'dataDownload') {
       Alert.alert(
-        'Request Data Archive',
-        'Would you like us to generate and email your personal data archive?',
+        t('editScreens.termsAndSecurity.archiveTitle'),
+        t('editScreens.termsAndSecurity.archiveDesc'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Request',
+            text: t('common.ok'),
             onPress: () =>
-              Alert.alert('Request Submitted', 'You will receive a download link within 24 hours.'),
+              Alert.alert(t('editScreens.termsAndSecurity.archiveSubmitted'), t('editScreens.termsAndSecurity.archiveSubmittedDesc')),
           },
         ]
       );
@@ -104,7 +139,7 @@ export default function TermsAndSecurityScreen() {
           >
             <Ionicons name="chevron-back" size={24} color="#0D7A74" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Terms and Security</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.termsAndSecurity.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -125,8 +160,8 @@ export default function TermsAndSecurityScreen() {
                   <SubscriptionIcon size={24} color="#0D7A74" />
                 </View>
                 <View style={styles.textContainer}>
-                  <Text style={styles.itemTitle}>{item.title}</Text>
-                  <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
+                  <Text style={styles.itemTitle}>{getItemTitle(item.id, item.title)}</Text>
+                  <Text style={styles.itemSubtitle}>{getItemSubtitle(item.id, item.subtitle)}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -145,13 +180,13 @@ export default function TermsAndSecurityScreen() {
               <View style={[styles.modalIconCircle, { backgroundColor: '#E6FFFA' }]}>
                 <SubscriptionIcon size={30} color="#0D7A74" />
               </View>
-              <Text style={styles.modalTitle}>{activeItem?.title}</Text>
-              <Text style={styles.modalDesc}>{activeItem?.details}</Text>
+              <Text style={styles.modalTitle}>{activeItem ? getItemTitle(activeItem.id, activeItem.title) : ''}</Text>
+              <Text style={styles.modalDesc}>{activeItem ? getItemDetails(activeItem.id, activeItem.details) : ''}</Text>
               <TouchableOpacity
                 style={styles.modalPrimaryBtn}
                 onPress={() => setActiveItem(null)}
               >
-                <Text style={styles.modalPrimaryBtnText}>Close</Text>
+                <Text style={styles.modalPrimaryBtnText}>{t('editScreens.termsAndSecurity.close')}</Text>
               </TouchableOpacity>
             </View>
           </View>

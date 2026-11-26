@@ -95,7 +95,7 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.languageBadge}>
               <Text style={styles.languageBadgeText}>
-                {language === "te" ? "తెలుగు" : "English"}
+                {language === "te" ? "తెలుగు" : language === "hi" ? "हिन्दी" : "English"}
               </Text>
               <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
             </View>
@@ -195,7 +195,27 @@ export default function SettingsScreen() {
             <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
           </TouchableOpacity>
 
-          {/* 8. Deactivate and Delete Account */}
+          {/* 8. Help */}
+          <TouchableOpacity
+            style={styles.cardItem}
+            activeOpacity={0.75}
+            onPress={() => {
+              Alert.alert(
+                t("settings.help"),
+                t("settings.helpDesc")
+              );
+            }}
+          >
+            <View style={styles.cardLeft}>
+              <View style={styles.iconContainer}>
+                <Ionicons name="help-circle-outline" size={24} color="#0D7A74" />
+              </View>
+              <Text style={styles.cardText}>{t("settings.help")}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+          </TouchableOpacity>
+
+          {/* 9. Deactivate and Delete Account */}
           <TouchableOpacity
             style={styles.cardItem}
             activeOpacity={0.75}
@@ -293,6 +313,30 @@ export default function SettingsScreen() {
                   తెలుగు (Telugu)
                 </Text>
                 {language === "te" && (
+                  <Ionicons name="checkmark-circle" size={20} color="#0D7A74" />
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.languageOptionBtn,
+                  language === "hi" && styles.languageOptionActive,
+                ]}
+                activeOpacity={0.7}
+                onPress={async () => {
+                  await changeLanguage("hi", true);
+                  setShowLanguageModal(false);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.languageOptionText,
+                    language === "hi" && styles.languageOptionTextActive,
+                  ]}
+                >
+                  हिन्दी (Hindi)
+                </Text>
+                {language === "hi" && (
                   <Ionicons name="checkmark-circle" size={20} color="#0D7A74" />
                 )}
               </TouchableOpacity>

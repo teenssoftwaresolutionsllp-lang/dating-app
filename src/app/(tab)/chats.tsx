@@ -30,6 +30,7 @@ import {
 import { callApi, type IncomingCallData, type CallHistoryItem } from '@/services/callApi';
 import { authStorage } from '@/services/authStorage';
 import { rtmChatService } from '@/services/rtmChatService';
+import { getLocalizedErrorMessage, getLocalizedErrorTitle } from '@/utils/localizationHelpers';
 
 interface ChatScreenProps {
   showTabBar?: boolean;
@@ -163,7 +164,10 @@ export default function ChatScreen({
         },
       });
     } catch (err: any) {
-      Alert.alert('Call Failed', err?.message || 'Could not initiate call');
+      Alert.alert(
+        getLocalizedErrorTitle('Call Failed', t),
+        getLocalizedErrorMessage(err, t),
+      );
     } finally {
       setIsCalling(false);
     }
@@ -651,15 +655,15 @@ export default function ChatScreen({
                 const isMissed = status === 'missed' || status === 'rejected';
                 const isOutgoing = msg.sender === 'user';
 
-                let callTitle = isVideo ? 'Video Call' : 'Voice Call';
+                let callTitle = isVideo ? t('chats.videoCall') : t('chats.voiceCall');
                 if (status === 'missed') {
                   callTitle = isOutgoing
-                    ? `${isVideo ? 'Video' : 'Voice'} Call (Unanswered)`
-                    : `Missed ${isVideo ? 'Video' : 'Voice'} Call`;
+                    ? `${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`
+                    : `${t('chats.missed')} ${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`;
                 } else if (status === 'rejected') {
                   callTitle = isOutgoing
-                    ? `${isVideo ? 'Video' : 'Voice'} Call (Declined)`
-                    : 'Declined Call';
+                    ? `${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`
+                    : `${t('chats.missed')} ${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`;
                 }
 
                 const durationSec = msg.metadata?.durationSeconds || 0;
@@ -735,7 +739,7 @@ export default function ChatScreen({
                               msg.sender === 'user' && styles.callMessageSubTextUser,
                             ]}
                           >
-                            {durationText ? `${durationText} • ` : ''}Tap to call back
+                            {durationText ? `${durationText} • ` : ''}{t('chats.tapToCallBack')}
                           </Text>
                         </View>
                       </View>
@@ -883,14 +887,14 @@ export default function ChatScreen({
             >
               <Ionicons name="chevron-back-outline" size={22} color="#111827" />
             </TouchableOpacity>
-            <Text style={styles.detailHeaderTitle}>Call Details</Text>
+            <Text style={styles.detailHeaderTitle}>{t('chats.callDetails')}</Text>
           </View>
 
           <View style={styles.callDetailCard}>
             <Image source={avatarSource} style={styles.callDetailAvatar} />
             <Text style={styles.callDetailName}>{selectedCall.partnerName}</Text>
             <Text style={styles.callDetailSub}>
-              {isVideo ? 'Video call' : 'Audio call'} • {durationDisplay}
+              {isVideo ? t('chats.videoCall') : t('chats.audioCall')} • {durationDisplay}
             </Text>
             <Text style={styles.callDetailTime}>{dateDisplay}</Text>
 
@@ -1061,7 +1065,7 @@ export default function ChatScreen({
           >
             {/* Section Header: Recent */}
             <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>Recent</Text>
+              <Text style={styles.recentTitle}>{t('chats.recent')}</Text>
             </View>
 
             {isLoadingCalls && calls.length === 0 ? (
@@ -1070,10 +1074,10 @@ export default function ChatScreen({
               <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
                 <Ionicons name="call-outline" size={48} color="#D1D5DB" />
                 <Text style={{ marginTop: 12, fontSize: 16, fontWeight: '600', color: '#6B7280' }}>
-                  No calls yet
+                  {t('chats.noCalls')}
                 </Text>
                 <Text style={{ marginTop: 4, fontSize: 13, color: '#9CA3AF', textAlign: 'center' }}>
-                  When you make or receive audio and video calls, they will appear here.
+                  {t('chats.noCallsDesc')}
                 </Text>
               </View>
             ) : (
@@ -1087,11 +1091,11 @@ export default function ChatScreen({
                 const isToday = callDate.toDateString() === now.toDateString();
                 const timeStr = callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                 const dateDisplay = isToday
-                  ? `Today, ${timeStr}`
+                  ? `${t('chats.today')}, ${timeStr}`
                   : `${callDate.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${timeStr}`;
 
                 const durationSec = call.durationSeconds || 0;
-                let durationDisplay = isMissed ? 'Missed' : '';
+                let durationDisplay = isMissed ? t('chats.missed') : '';
                 if (!isMissed && durationSec > 0) {
                   const mins = Math.floor(durationSec / 60);
                   const secs = durationSec % 60;

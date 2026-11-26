@@ -43,6 +43,19 @@ import {
   type SelectedLocation,
 } from "@/services/profileApi";
 import { formatApiImageUrl } from "@/services/api";
+import {
+  getInterestLabel as getLocalizedInterest,
+  getNatureLabel,
+  getLookingForLabel,
+  getFoodPreferenceLabel,
+  getDrinkingLabel,
+  getSmokingLabel,
+  getReligionLabel,
+  getLanguagesLabel,
+  getEducationLabel,
+  getProfessionLabel,
+  getRelationshipLabel,
+} from "@/utils/localizationHelpers";
 
 interface MeScreenProps {
   showTabBar?: boolean;
@@ -60,6 +73,29 @@ const ALL_INTEREST_OPTIONS = [
   "Fitness",
   "Cooking",
   "Art & Design",
+];
+
+const ALL_NATURE_OPTIONS = [
+  "Caring",
+  "Fun & Funny",
+  "Peaceful",
+  "Deep Talks",
+  "Romantic",
+  "Adventurous",
+  "Classy",
+  "Chill",
+  "Positive",
+  "Creative",
+];
+
+const ALL_LOOKING_FOR_OPTIONS = [
+  "Serious Relationship",
+  "Meaningful Connection",
+  "Long-term Partner",
+  "Marriage / Matrimony",
+  "Casual Dating",
+  "New Friends",
+  "Open to Explore",
 ];
 
 const VIBE_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -91,27 +127,41 @@ function normalizeCompleteProfile(
   data: any,
   current: UserProfile,
   selectedLocation: SelectedLocation | null,
+  catalog?: CatalogItem[],
 ): { user: UserProfile; partner: Partial<PartnerPreferences> } {
   if (!data) return { user: current, partner: {} };
   const p = data.profile || {};
   const edu = data.education || {};
   const photos = Array.isArray(data.photos) ? data.photos : [];
-  const primaryPhoto = photos.find((ph: any) => ph.isPrimary) || photos[0];
+  const primaryPhoto =
+    [...photos]
+      .filter((ph: any) => ph.isPrimary)
+      .sort(
+        (a: any, b: any) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime(),
+      )[0] ||
+    [...photos].sort(
+      (a: any, b: any) =>
+        new Date(b.createdAt || 0).getTime() -
+        new Date(a.createdAt || 0).getTime(),
+    )[0] ||
+    photos[0];
   const prefs = data.datingPreferences || {};
 
   const langs =
     Array.isArray(data.languages) && data.languages.length > 0
       ? data.languages
-          .map((l: any) => (typeof l === "string" ? l : l.name))
-          .filter(Boolean)
-          .join(", ")
+        .map((l: any) => (typeof l === "string" ? l : l.name))
+        .filter(Boolean)
+        .join(", ")
       : current.languages;
 
   const ints =
     Array.isArray(data.interests) && data.interests.length > 0
       ? data.interests
-          .map((i: any) => (typeof i === "string" ? i : i.name))
-          .filter(Boolean)
+        .map((i: any) => (typeof i === "string" ? i : i.name))
+        .filter(Boolean)
       : current.interests;
 
   const locationParts = [
@@ -143,7 +193,30 @@ function normalizeCompleteProfile(
     drinking: p.drinking || current.drinking || "Socially",
     smoking: p.smoking || current.smoking || "No",
     vibes:
-      Array.isArray(p.vibes) && p.vibes.length > 0 ? p.vibes : current.vibes,
+      Array.isArray(p.vibes)
+        ? p.vibes
+        : Array.isArray(current.vibes)
+          ? current.vibes
+          : [],
+    nature:
+      Array.isArray(p.nature)
+        ? p.nature
+        : Array.isArray(p.vibes)
+          ? p.vibes
+          : Array.isArray(current.nature)
+            ? current.nature
+            : [],
+    lookingFor: (
+      Array.isArray(p.lookingFor)
+        ? p.lookingFor
+        : Array.isArray(prefs.relationshipIntentions)
+          ? prefs.relationshipIntentions
+          : Array.isArray(current.lookingFor)
+            ? current.lookingFor
+            : []
+    ).map((item: string) =>
+      item === "Something casual" ? "Casual Dating" : item
+    ),
     location: locationStr || current.location,
     profession: edu.profession || edu.occupation || current.profession,
     company: edu.companyName || current.company,
@@ -169,6 +242,17 @@ function normalizeCompleteProfile(
   ) {
     partner.relationshipIntentions = prefs.relationshipIntentions;
   }
+  if (Array.isArray(prefs.preferredInterests)) {
+    partner.preferredInterests = prefs.preferredInterests;
+  } else if (Array.isArray(prefs.preferredInterestIds)) {
+    if (prefs.preferredInterestIds.length === 0) {
+      partner.preferredInterests = [];
+    } else if (catalog && catalog.length > 0) {
+      partner.preferredInterests = prefs.preferredInterestIds
+        .map((id: number) => catalog.find((c) => c.id === id)?.name)
+        .filter(Boolean) as string[];
+    }
+  }
 
   return { user, partner };
 }
@@ -179,6 +263,10 @@ export default function MeScreen({
 }: MeScreenProps = {}) {
   const router = useRouter();
   const { t } = useTranslation();
+
+  const getInterestLabel = (item: string) => {
+    return getLocalizedInterest(item, t);
+  };
   const [profile, setProfile] = useState<UserProfile>(() =>
     getStoredUserProfile(),
   );
@@ -192,16 +280,45 @@ export default function MeScreen({
   const [editPartnerForm, setEditPartnerForm] = useState<PartnerPreferences>(
     () => getStoredPartnerPreferences(),
   );
+  const [partnerMaxAgeText, setPartnerMaxAgeText] = useState(() =>
+    partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
+      ? String(partnerPrefs.maxAge)
+      : "35",
+  );
+  const [partnerDistanceText, setPartnerDistanceText] = useState(() =>
+    partnerPrefs.maxDistanceKm !== undefined &&
+      partnerPrefs.maxDistanceKm !== null
+      ? String(partnerPrefs.maxDistanceKm)
+      : "50",
+  );
   const [showToast, setShowToast] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [interestsCatalog, setInterestsCatalog] = useState<CatalogItem[]>([]);
 
+  useEffect(() => {
+    setImageError(false);
+  }, [profile.avatarUri]);
+
   const availableInterests =
     interestsCatalog.length > 0
       ? interestsCatalog.map((c) => c.name)
       : ALL_INTEREST_OPTIONS;
+
+  useEffect(() => {
+    if (!isEditing) {
+      if (partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null) {
+        setPartnerMaxAgeText(String(partnerPrefs.maxAge));
+      }
+      if (
+        partnerPrefs.maxDistanceKm !== undefined &&
+        partnerPrefs.maxDistanceKm !== null
+      ) {
+        setPartnerDistanceText(String(partnerPrefs.maxDistanceKm));
+      }
+    }
+  }, [partnerPrefs.maxAge, partnerPrefs.maxDistanceKm, isEditing]);
 
   useEffect(() => {
     getInterestsCatalog().then((items) => {
@@ -225,15 +342,20 @@ export default function MeScreen({
     const loadProfile = async () => {
       setIsLoadingProfile(true);
       try {
-        const [fullData, selectedLocation] = await Promise.all([
+        const [fullData, selectedLocation, catalog] = await Promise.all([
           getMyProfile().catch(() => null),
           getSelectedLocation(),
+          getInterestsCatalog().catch(() => []),
         ]);
+        if (catalog && catalog.length > 0) {
+          setInterestsCatalog(catalog);
+        }
         if (fullData) {
           const { user, partner } = normalizeCompleteProfile(
             fullData,
             getStoredUserProfile(),
             selectedLocation,
+            catalog && catalog.length > 0 ? catalog : undefined,
           );
           updateStoredUserProfile(user);
           setProfile(user);
@@ -309,9 +431,25 @@ export default function MeScreen({
           type: "image/jpeg",
         } as any);
       }
-      const uploaded = await uploadPhotos(formData);
-      if (Array.isArray(uploaded) && uploaded.length > 0 && uploaded[0].url) {
-        updateStoredUserProfile({ avatarUri: uploaded[0].url });
+      formData.append("isPrimary", "true");
+      const uploaded: any = await uploadPhotos(formData);
+      const photoList: any[] = Array.isArray(uploaded)
+        ? uploaded
+        : Array.isArray(uploaded?.photos)
+          ? uploaded.photos
+          : Array.isArray(uploaded?.data?.photos)
+            ? uploaded.data.photos
+            : [];
+      const primaryUploaded =
+        photoList.find((p: any) => p.isPrimary) ||
+        photoList[0];
+      if (primaryUploaded?.url) {
+        setImageError(false);
+        const withBackendUrl = updateStoredUserProfile({
+          avatarUri: primaryUploaded.url,
+        });
+        setProfile(withBackendUrl);
+        setEditForm((prev) => ({ ...prev, avatarUri: primaryUploaded.url }));
       }
     } catch (e) {
       console.warn("Backend sync warning on photo upload:", e);
@@ -320,15 +458,48 @@ export default function MeScreen({
 
   // Open Edit View
   const handleOpenEdit = () => {
+    console.log(
+      "Profile lookingFor:",
+      JSON.stringify(profile.lookingFor)
+    );
+
+    console.log(
+      "Available options:",
+      JSON.stringify(ALL_LOOKING_FOR_OPTIONS)
+    );
+
     setEditForm({ ...profile });
     setEditPartnerForm({ ...partnerPrefs });
+    setPartnerMaxAgeText(
+      partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
+        ? String(partnerPrefs.maxAge)
+        : "35",
+    );
+    setPartnerDistanceText(
+      partnerPrefs.maxDistanceKm !== undefined &&
+        partnerPrefs.maxDistanceKm !== null
+        ? String(partnerPrefs.maxDistanceKm)
+        : "50",
+    );
     setIsEditing(true);
   };
 
   // Save Edit Changes
   const handleSaveEdit = async () => {
     const updated = { ...editForm };
-    const updatedPartner = { ...editPartnerForm };
+    const parsedMaxAge = parseInt(partnerMaxAgeText, 10);
+    const parsedDistance = parseInt(partnerDistanceText, 10);
+    const updatedPartner = {
+      ...editPartnerForm,
+      maxAge:
+        !isNaN(parsedMaxAge) && parsedMaxAge > 0
+          ? parsedMaxAge
+          : partnerPrefs.maxAge || 35,
+      maxDistanceKm:
+        !isNaN(parsedDistance) && parsedDistance > 0
+          ? parsedDistance
+          : partnerPrefs.maxDistanceKm || 50,
+    };
 
     try {
       const backendPayload = {
@@ -342,9 +513,11 @@ export default function MeScreen({
         city: updated.location?.split(",")[0]?.trim() || undefined,
         state: updated.location?.split(",")[1]?.trim() || undefined,
         country: updated.location?.split(",")[2]?.trim() || undefined,
+        vibes: updated.nature || updated.vibes,
+        nature: updated.nature,
       };
 
-      await updateCurrentProfile(backendPayload).catch((e) => {
+      await updateCurrentProfile(backendPayload as any).catch((e) => {
         console.warn("Backend sync warning on profile update:", e);
       });
 
@@ -356,11 +529,23 @@ export default function MeScreen({
         console.warn("Backend sync warning on education update:", e);
       });
 
+      const preferredInterestIds = (updatedPartner.preferredInterests || [])
+        .map(
+          (name) =>
+            interestsCatalog.find(
+              (c) => c.name.toLowerCase() === name.toLowerCase(),
+            )?.id,
+        )
+        .filter((id): id is number => typeof id === "number");
+
       await updateDatingPreferences({
         maxAge: updatedPartner.maxAge,
         minAge: updatedPartner.minAge,
         maxDistanceKm: updatedPartner.maxDistanceKm,
         religionPreferences: updatedPartner.religionPreferences,
+        relationshipIntentions: updated.lookingFor,
+        preferredInterestIds:
+          preferredInterestIds.length > 0 ? preferredInterestIds : undefined,
       }).catch((e) => {
         console.warn("Backend sync warning on dating preferences update:", e);
       });
@@ -386,6 +571,8 @@ export default function MeScreen({
       setEditForm(savedUser);
       setPartnerPrefs(savedPartner);
       setEditPartnerForm(savedPartner);
+      setPartnerMaxAgeText(String(savedPartner.maxAge));
+      setPartnerDistanceText(String(savedPartner.maxDistanceKm));
       setIsEditing(false);
       setShowToast(true);
       setTimeout(() => {
@@ -398,10 +585,12 @@ export default function MeScreen({
       setEditForm(fallbackUser);
       setPartnerPrefs(fallbackPartner);
       setEditPartnerForm(fallbackPartner);
+      setPartnerMaxAgeText(String(fallbackPartner.maxAge));
+      setPartnerDistanceText(String(fallbackPartner.maxDistanceKm));
       setIsEditing(false);
       Alert.alert(
-        "Profile sync warning",
-        "Your local profile was saved, but the backend could not be reached.",
+        t("errors.profileSyncWarningTitle"),
+        t("errors.profileSyncWarningDesc"),
       );
     }
   };
@@ -409,6 +598,17 @@ export default function MeScreen({
   // Cancel Edit
   const handleCancelEdit = () => {
     setIsEditing(false);
+    setPartnerMaxAgeText(
+      partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
+        ? String(partnerPrefs.maxAge)
+        : "35",
+    );
+    setPartnerDistanceText(
+      partnerPrefs.maxDistanceKm !== undefined &&
+        partnerPrefs.maxDistanceKm !== null
+        ? String(partnerPrefs.maxDistanceKm)
+        : "50",
+    );
   };
 
   // Toggle Interest Chip in Edit Mode
@@ -422,6 +622,59 @@ export default function MeScreen({
         };
       } else {
         return { ...prev, interests: [...prev.interests, interest] };
+      }
+    });
+  };
+
+  // Toggle Nature Trait in Edit Mode (max 5)
+  const toggleNature = (trait: string) => {
+    setEditForm((prev) => {
+      const current = Array.isArray(prev.nature)
+        ? prev.nature
+        : Array.isArray(prev.vibes)
+          ? prev.vibes
+          : [];
+      if (current.includes(trait)) {
+        const next = current.filter((t) => t !== trait);
+        return { ...prev, nature: next, vibes: next };
+      } else {
+        if (current.length < 5) {
+          const next = [...current, trait];
+          return { ...prev, nature: next, vibes: next };
+        }
+        return prev;
+      }
+    });
+  };
+
+  // Toggle What I'm Looking For Option in Edit Mode
+  const toggleLookingFor = (option: string) => {
+    setEditForm((prev) => {
+      const current = Array.isArray(prev.lookingFor) ? prev.lookingFor : [];
+      if (current.includes(option)) {
+        return { ...prev, lookingFor: current.filter((o) => o !== option) };
+      } else {
+        return { ...prev, lookingFor: [...current, option] };
+      }
+    });
+  };
+
+  // Toggle Preferred Partner Interest in Edit Mode
+  const togglePartnerInterest = (interest: string) => {
+    setEditPartnerForm((prev) => {
+      const current = Array.isArray(prev.preferredInterests)
+        ? prev.preferredInterests
+        : [];
+      if (current.includes(interest)) {
+        return {
+          ...prev,
+          preferredInterests: current.filter((i) => i !== interest),
+        };
+      } else {
+        return {
+          ...prev,
+          preferredInterests: [...current, interest],
+        };
       }
     });
   };
@@ -456,14 +709,14 @@ export default function MeScreen({
                 <Ionicons name="arrow-back" size={22} color="#111827" />
               </TouchableOpacity>
               <Text style={styles.editHeaderTitle}>
-                Edit Profile & Preferences
+                {t('profile.editTitle')}
               </Text>
               <TouchableOpacity
                 style={styles.saveBtnTouch}
                 onPress={handleSaveEdit}
                 activeOpacity={0.8}
               >
-                <Text style={styles.saveBtnText}>Save</Text>
+                <Text style={styles.saveBtnText}>{t('common.save')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -478,38 +731,39 @@ export default function MeScreen({
                   source={editAvatarSource}
                   style={styles.editAvatarImage}
                   contentFit="cover"
-                  placeholder={ASSET_IMAGES.userProfile}
-                  transition={150}
+                  priority="high"
+                  cachePolicy="memory-disk"
+                  transition={0}
                 />
-                <TouchableOpacity
+                {/* <TouchableOpacity
                   style={styles.changePhotoButton}
                   onPress={() => setShowPhotoModal(true)}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="camera-outline" size={16} color="#0F766E" />
-                  <Text style={styles.changePhotoText}>Change Photo</Text>
-                </TouchableOpacity>
+                  <Text style={styles.changePhotoText}>{t('profile.changePhoto')}</Text>
+                </TouchableOpacity> */}
               </View>
 
               {/* Basic Info Inputs */}
-              <Text style={styles.editSectionTitle}>User Personal Details</Text>
+              <Text style={styles.editSectionTitle}>{t('editScreens.details.title')}</Text>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Name</Text>
+                <Text style={styles.formLabel}>{t('profile.name')}</Text>
                 <TextInput
                   style={styles.formInput}
                   value={editForm.name}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, name: val })
                   }
-                  placeholder="Enter name"
+                  placeholder={t('profile.enterName')}
                   placeholderTextColor="#9CA3AF"
                 />
               </View>
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Age</Text>
+                  <Text style={styles.formLabel}>{t('profile.age')}</Text>
                   <TextInput
                     style={[styles.formInput, styles.readOnlyInput]}
                     value={String(
@@ -521,14 +775,14 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 2 }]}>
-                  <Text style={styles.formLabel}>Location</Text>
+                  <Text style={styles.formLabel}>{t('profile.location')}</Text>
                   <TextInput
                     style={styles.formInput}
                     value={editForm.location}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, location: val })
                     }
-                    placeholder="City, Country"
+                    placeholder={t('profile.cityCountry')}
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
@@ -536,26 +790,26 @@ export default function MeScreen({
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Profession</Text>
+                  <Text style={styles.formLabel}>{t('profile.profession')}</Text>
                   <TextInput
                     style={styles.formInput}
                     value={editForm.profession}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, profession: val })
                     }
-                    placeholder="Your occupation"
+                    placeholder={t('profile.yourOccupation')}
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Company</Text>
+                  <Text style={styles.formLabel}>{t('profile.company')}</Text>
                   <TextInput
                     style={styles.formInput}
                     value={editForm.company || ""}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, company: val })
                     }
-                    placeholder="Company name"
+                    placeholder={t('profile.companyName')}
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
@@ -563,7 +817,7 @@ export default function MeScreen({
 
               {/* About Bio Input */}
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>About Me</Text>
+                <Text style={styles.formLabel}>{t('profile.aboutMe')}</Text>
                 <TextInput
                   style={[styles.formInput, styles.multilineInput]}
                   value={editForm.about}
@@ -572,83 +826,173 @@ export default function MeScreen({
                   }
                   multiline
                   numberOfLines={4}
-                  placeholder="Tell us about yourself..."
+                  placeholder={t('profile.tellAboutYourself')}
                   placeholderTextColor="#9CA3AF"
                   textAlignVertical="top"
                 />
               </View>
 
+              {/* My Nature Section in Edit Mode */}
+              <View style={styles.editSectionTitleRow}>
+                <Text style={styles.editSectionTitle}>{t('profile.myNature')}</Text>
+                <Text style={styles.editCounterBadge}>
+                  {(editForm.nature || editForm.vibes || []).length} / 5
+                </Text>
+              </View>
+              <View style={styles.interestsSelectionWrap}>
+                {ALL_NATURE_OPTIONS.map((trait) => {
+                  const currentNature = editForm.nature || editForm.vibes || [];
+                  const isSelected = currentNature.includes(trait);
+                  return (
+                    <TouchableOpacity
+                      key={trait}
+                      style={[
+                        styles.editInterestChip,
+                        isSelected && styles.editInterestChipSelected,
+                      ]}
+                      onPress={() => toggleNature(trait)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name={getVibeIcon(trait)}
+                        size={15}
+                        color={isSelected ? "#0F766E" : "#6B7280"}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text
+                        style={[
+                          styles.editInterestText,
+                          isSelected && styles.editInterestTextSelected,
+                        ]}
+                      >
+                        {getNatureLabel(trait, t)}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={16}
+                          color="#0F766E"
+                          style={{ marginLeft: 6 }}
+                        />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* What I'm Looking For Section in Edit Mode */}
+              <Text style={styles.editSectionTitle}>{t('profile.lookingFor')}</Text>
+              <View style={styles.interestsSelectionWrap}>
+                {ALL_LOOKING_FOR_OPTIONS.map((option) => {
+                  const isSelected = (editForm.lookingFor || []).includes(option);
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      style={[
+                        styles.editInterestChip,
+                        isSelected && styles.editInterestChipSelected,
+                      ]}
+                      onPress={() => toggleLookingFor(option)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="heart"
+                        size={15}
+                        color={isSelected ? "#0F766E" : "#6B7280"}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text
+                        style={[
+                          styles.editInterestText,
+                          isSelected && styles.editInterestTextSelected,
+                        ]}
+                      >
+                        {getLookingForLabel(option, t)}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={16}
+                          color="#0F766E"
+                          style={{ marginLeft: 6 }}
+                        />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               {/* Profile Details Inputs */}
-              <Text style={styles.editSectionTitle}>Profile Attributes</Text>
+              <Text style={styles.editSectionTitle}>{t('profile.profileAttributes')}</Text>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Education</Text>
+                <Text style={styles.formLabel}>{t('profile.education')}</Text>
                 <TextInput
                   style={styles.formInput}
                   value={editForm.education}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, education: val })
                   }
-                  placeholder="Highest qualification"
+                  placeholder={t('profile.highestQualification')}
                   placeholderTextColor="#9CA3AF"
                 />
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Languages</Text>
+                <Text style={styles.formLabel}>{t('profile.languages')}</Text>
                 <TextInput
                   style={styles.formInput}
                   value={editForm.languages}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, languages: val })
                   }
-                  placeholder="Languages spoken"
+                  placeholder={t('profile.languagesSpoken')}
                   placeholderTextColor="#9CA3AF"
                 />
               </View>
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Religion</Text>
+                  <Text style={styles.formLabel}>{t('profile.religion')}</Text>
                   <TextInput
                     style={styles.formInput}
                     value={editForm.religion}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, religion: val })
                     }
-                    placeholder="Religion"
+                    placeholder={t('profile.religion')}
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Height</Text>
+                  <Text style={styles.formLabel}>{t('profile.height')}</Text>
                   <TextInput
                     style={styles.formInput}
                     value={editForm.height}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, height: val })
                     }
-                    placeholder="Height"
+                    placeholder={t('profile.height')}
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Relationship Status</Text>
+                <Text style={styles.formLabel}>{t('profile.relationshipStatus')}</Text>
                 <TextInput
                   style={styles.formInput}
                   value={editForm.relationshipStatus}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, relationshipStatus: val })
                   }
-                  placeholder="Status"
+                  placeholder={t('profile.status')}
                   placeholderTextColor="#9CA3AF"
                 />
               </View>
 
               {/* Select Interests */}
-              <Text style={styles.editSectionTitle}>My Interests</Text>
+              <Text style={styles.editSectionTitle}>{t('profile.myInterests')}</Text>
               <View style={styles.interestsSelectionWrap}>
                 {availableInterests.map((item) => {
                   const isSelected = editForm.interests.includes(item);
@@ -668,7 +1012,7 @@ export default function MeScreen({
                           isSelected && styles.editInterestTextSelected,
                         ]}
                       >
-                        {item}
+                        {getInterestLabel(item)}
                       </Text>
                       {isSelected && (
                         <Ionicons
@@ -685,41 +1029,46 @@ export default function MeScreen({
 
               {/* Partner Preferences Section in Edit Mode */}
               <Text style={styles.editSectionTitle}>
-                Ideal Partner Match Preferences
+                {t('profile.idealPartnerPreferences')}
               </Text>
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Partner Max Age</Text>
+                  <Text style={styles.formLabel}>{t('profile.partnerMaxAge')}</Text>
                   <TextInput
                     style={styles.formInput}
-                    value={String(editPartnerForm.maxAge)}
+                    value={partnerMaxAgeText}
                     onChangeText={(val) => {
-                      const num = parseInt(val, 10);
-                      if (!isNaN(num)) {
-                        setEditPartnerForm({ ...editPartnerForm, maxAge: num });
-                      }
+                      const clean = val.replace(/[^0-9]/g, "").slice(0, 2);
+                      setPartnerMaxAgeText(clean);
+                      const num = parseInt(clean, 10);
+                      setEditPartnerForm((prev) => ({
+                        ...prev,
+                        maxAge: !isNaN(num) ? num : (undefined as any),
+                      }));
                     }}
                     keyboardType="numeric"
+                    maxLength={2}
                     placeholder="35"
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Max Distance (km)</Text>
+                  <Text style={styles.formLabel}>{t('profile.maxDistance')}</Text>
                   <TextInput
                     style={styles.formInput}
-                    value={String(editPartnerForm.maxDistanceKm)}
+                    value={partnerDistanceText}
                     onChangeText={(val) => {
-                      const num = parseInt(val, 10);
-                      if (!isNaN(num)) {
-                        setEditPartnerForm({
-                          ...editPartnerForm,
-                          maxDistanceKm: num,
-                        });
-                      }
+                      const clean = val.replace(/[^0-9]/g, "").slice(0, 2);
+                      setPartnerDistanceText(clean);
+                      const num = parseInt(clean, 10);
+                      setEditPartnerForm((prev) => ({
+                        ...prev,
+                        maxDistanceKm: !isNaN(num) ? num : (undefined as any),
+                      }));
                     }}
                     keyboardType="numeric"
+                    maxLength={2}
                     placeholder="50"
                     placeholderTextColor="#9CA3AF"
                   />
@@ -728,7 +1077,7 @@ export default function MeScreen({
 
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>
-                  Partner Religion Preference
+                  {t('profile.partnerReligionPreference')}
                 </Text>
                 <TextInput
                   style={styles.formInput}
@@ -741,9 +1090,57 @@ export default function MeScreen({
                       religionPreferences: [val],
                     })
                   }
-                  placeholder="Open to all, Hindu, etc."
+                  placeholder={t('profile.openToAllPlaceholder')}
                   placeholderTextColor="#9CA3AF"
                 />
+              </View>
+
+              {/* Preferred Partner Interests Section in Edit Mode */}
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>
+                  {t('profile.preferredInterests')}
+                </Text>
+                <View style={styles.interestsSelectionWrap}>
+                  {availableInterests.map((item) => {
+                    const isSelected = (
+                      editPartnerForm.preferredInterests || []
+                    ).includes(item);
+                    return (
+                      <TouchableOpacity
+                        key={item}
+                        style={[
+                          styles.editInterestChip,
+                          isSelected && styles.editPartnerChipSelected,
+                        ]}
+                        onPress={() => togglePartnerInterest(item)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name="heart"
+                          size={14}
+                          color={isSelected ? "#F9C4EC" : "#6B7280"}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.editInterestText,
+                            isSelected && styles.editPartnerTextSelected,
+                          ]}
+                        >
+                          {getInterestLabel(item)}
+                        </Text>
+                        {isSelected && (
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={16}
+                            color="#F9C4EC"
+                            style={{ marginLeft: 6 }}
+                          />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
 
               {/* Bottom Action Save Button */}
@@ -752,7 +1149,7 @@ export default function MeScreen({
                 onPress={handleSaveEdit}
                 activeOpacity={0.85}
               >
-                <Text style={styles.fullSaveButtonText}>Save Changes</Text>
+                <Text style={styles.fullSaveButtonText}>{t('profile.saveChanges')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -764,9 +1161,10 @@ export default function MeScreen({
   const userAge = calculateAge(profile.dateOfBirth);
   const displayName = profile.name?.trim() || "User";
   const displayLocation = profile.location?.trim() || "Location not set";
+  const localizedProfession = getProfessionLabel(profile.profession, t);
   const displayProfession = profile.company?.trim()
-    ? `${profile.profession?.trim() || "Profession"} at ${profile.company.trim()}`
-    : profile.profession?.trim() || "Profession not set";
+    ? `${localizedProfession || profile.profession?.trim() || "Profession"} at ${profile.company.trim()}`
+    : localizedProfession || profile.profession?.trim() || "Profession not set";
 
   // RENDER MAIN PROFILE SCREEN
   return (
@@ -776,7 +1174,7 @@ export default function MeScreen({
         {showHeaderBar && (
           <View style={styles.topHeaderNav}>
             <View style={styles.headerIconButtonSpacer} />
-            <Text style={styles.headerTitle}>My Profile</Text>
+            <Text style={styles.headerTitle}>{t('profile.title')}</Text>
             <TouchableOpacity
               style={styles.headerIconButton}
               onPress={() => router.push("/settings")}
@@ -797,7 +1195,7 @@ export default function MeScreen({
               style={{ marginRight: 6 }}
             />
             <Text style={styles.toastBannerText}>
-              Profile & preferences updated successfully!
+              {t('profile.updatedSuccess')}
             </Text>
           </View>
         )}
@@ -820,8 +1218,9 @@ export default function MeScreen({
                 source={avatarSource}
                 style={styles.avatarImage}
                 contentFit="cover"
-                placeholder={ASSET_IMAGES.userProfile}
-                transition={150}
+                priority="high"
+                cachePolicy="memory-disk"
+                transition={0}
                 onError={() => setImageError(true)}
               />
               <TouchableOpacity
@@ -880,12 +1279,12 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{t('profile.aboutMe')}</Text>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => router.push("/edit-about")}
                 activeOpacity={0.7}
               >
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
             <View style={styles.aboutCard}>
               {profile.about?.trim() ? (
@@ -909,12 +1308,12 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{t('profile.myNature')}</Text>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => router.push("/edit-nature" as any)}
                 activeOpacity={0.7}
               >
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             <View style={styles.vibesRow}>
@@ -922,27 +1321,23 @@ export default function MeScreen({
                 ? profile.nature
                 : profile.vibes && profile.vibes.length > 0
                   ? profile.vibes
-                  : [
-                      "Caring",
-                      "Fun & Funny",
-                      "Peaceful",
-                      "Deep Talks",
-                      "Positive",
-                    ]
-              ).map((trait, index) => (
-                <View key={index} style={styles.vibeItem}>
-                  <View style={styles.vibeIconCircle}>
-                    <Ionicons
-                      name={getVibeIcon(trait)}
-                      size={22}
-                      color="#0F766E"
-                    />
+                  : []
+              )
+                .slice(0, 5)
+                .map((trait, index) => (
+                  <View key={index} style={styles.vibeItem}>
+                    <View style={styles.vibeIconCircle}>
+                      <Ionicons
+                        name={getVibeIcon(trait)}
+                        size={22}
+                        color="#0F766E"
+                      />
+                    </View>
+                    <Text style={styles.vibeLabel} numberOfLines={1}>
+                      {getNatureLabel(trait, t)}
+                    </Text>
                   </View>
-                  <Text style={styles.vibeLabel} numberOfLines={1}>
-                    {trait}
-                  </Text>
-                </View>
-              ))}
+                ))}
             </View>
           </View>
 
@@ -950,18 +1345,18 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{t('profile.lookingFor')}</Text>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => router.push("/edit-looking-for")}
                 activeOpacity={0.7}
               >
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             <View style={styles.lookingForChipsContainer}>
               {(profile.lookingFor && profile.lookingFor.length > 0
                 ? profile.lookingFor
-                : ["Meaningful Connection"]
+                : []
               ).map((item, idx) => (
                 <View key={idx} style={styles.lookingForPill}>
                   <Ionicons
@@ -970,7 +1365,9 @@ export default function MeScreen({
                     color="#0F766E"
                     style={{ marginRight: 6 }}
                   />
-                  <Text style={styles.lookingForPillText}>{item}</Text>
+                  <Text style={styles.lookingForPillText}>
+                    {getLookingForLabel(item, t)}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -980,12 +1377,12 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{t('profile.personalDetails')}</Text>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => router.push("/edit-details")}
                 activeOpacity={0.7}
               >
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             <View style={styles.detailsGrid}>
@@ -995,7 +1392,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.education')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.education || t('profile.notSpecified')}
+                  {getEducationLabel(profile.education, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
@@ -1005,7 +1402,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.languages')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.languages || t('profile.notSpecified')}
+                  {getLanguagesLabel(profile.languages, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
@@ -1019,7 +1416,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.religion')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.religion || t('profile.notSpecified')}
+                  {getReligionLabel(profile.religion, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
@@ -1033,7 +1430,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.profession')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.profession || t('profile.notSpecified')}
+                  {getProfessionLabel(profile.profession, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
@@ -1043,7 +1440,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.relationshipStatus')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.relationshipStatus || "Single"}
+                  {getRelationshipLabel(profile.relationshipStatus, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
@@ -1067,7 +1464,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.foodPreferences')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.foodPreference || "Foodie / Veg"}
+                  {getFoodPreferenceLabel(profile.foodPreference, t) || t('onboarding.steps.foodPreference.foodieVeg')}
                 </Text>
               </View>
 
@@ -1077,7 +1474,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.drink')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.drinking || "Socially"}
+                  {getDrinkingLabel(profile.drinking, t) || t('onboarding.steps.lifestyle.socially')}
                 </Text>
               </View>
 
@@ -1087,7 +1484,7 @@ export default function MeScreen({
                   <Text style={styles.detailBoxTitle}>{t('profile.smoke')}</Text>
                 </View>
                 <Text style={styles.detailBoxValue}>
-                  {profile.smoking || "No"}
+                  {getSmokingLabel(profile.smoking, t) || t('onboarding.steps.lifestyle.no')}
                 </Text>
               </View>
             </View>
@@ -1097,12 +1494,12 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{t('profile.myInterests')}</Text>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => router.push("/edit-interests")}
                 activeOpacity={0.7}
               >
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             <View style={styles.interestsWrap}>
@@ -1111,7 +1508,7 @@ export default function MeScreen({
                 : ["Music", "Movies", "Travel"]
               ).map((interest, index) => (
                 <View key={index} style={styles.interestChip}>
-                  <Text style={styles.interestChipText}>{interest}</Text>
+                  <Text style={styles.interestChipText}>{getInterestLabel(interest)}</Text>
                   <Ionicons
                     name="checkmark-circle"
                     size={16}
@@ -1127,26 +1524,26 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.partnerTitleRow}>
-                <Ionicons name="sparkles" size={17} color="#E11D48" />
-                <Text style={[styles.sectionTitle, { color: "#BE123C" }]}>
+                <Ionicons name="sparkles" size={17} color="#FF1FC7" />
+                <Text style={[styles.sectionTitle, { color: "#FF1FC7" }]}>
                   {t('profile.idealPartnerPreferences')}
                 </Text>
               </View>
-              <TouchableOpacity onPress={handleOpenEdit} activeOpacity={0.7}>
+              {/* <TouchableOpacity onPress={handleOpenEdit} activeOpacity={0.7}>
                 <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
             </View>
 
             <View style={styles.partnerCard}>
               <View style={styles.partnerGrid}>
                 <View style={styles.partnerItem}>
                   <View style={styles.partnerItemIconCircle}>
-                    <Ionicons name="people-outline" size={16} color="#BE123C" />
+                    <Ionicons name="people-outline" size={16} color="#FF1FC7" />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
                     <Text style={styles.partnerItemLabel}>{t('profile.ageRange')}</Text>
                     <Text style={styles.partnerItemValue}>
-                      {partnerPrefs.minAge} – {partnerPrefs.maxAge} yrs
+                      {partnerPrefs.minAge} – {partnerPrefs.maxAge} {t('profile.yrs')}
                     </Text>
                   </View>
                 </View>
@@ -1156,7 +1553,7 @@ export default function MeScreen({
                     <Ionicons
                       name="navigate-outline"
                       size={16}
-                      color="#BE123C"
+                      color="#FF1FC7"
                     />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
@@ -1174,7 +1571,7 @@ export default function MeScreen({
                     <MaterialCommunityIcons
                       name="hands-pray"
                       size={16}
-                      color="#BE123C"
+                      color="#FF1FC7"
                     />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
@@ -1183,8 +1580,10 @@ export default function MeScreen({
                     </Text>
                     <Text style={styles.partnerItemValue}>
                       {partnerPrefs.religionPreferences &&
-                      partnerPrefs.religionPreferences.length > 0
-                        ? partnerPrefs.religionPreferences.join(", ")
+                        partnerPrefs.religionPreferences.length > 0
+                        ? partnerPrefs.religionPreferences
+                          .map((r: string) => getReligionLabel(r, t))
+                          .join(", ")
                         : t('profile.openToAll')}
                     </Text>
                   </View>
@@ -1201,9 +1600,9 @@ export default function MeScreen({
                     <View style={styles.partnerInterestsChipsRow}>
                       {partnerPrefs.preferredInterests.map((item, idx) => (
                         <View key={idx} style={styles.partnerInterestPill}>
-                          <Ionicons name="heart" size={13} color="#E11D48" />
+                          <Ionicons name="heart" size={13} color="#FF1FC7" />
                           <Text style={styles.partnerInterestPillText}>
-                            {item}
+                            {getInterestLabel(item)}
                           </Text>
                         </View>
                       ))}
@@ -1559,11 +1958,11 @@ const styles = StyleSheet.create({
   },
   /* Partner Match Preferences Card */
   partnerCard: {
-    backgroundColor: "#FFF1F2",
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#FFE4E6",
+    borderColor: "#F9C4EC",
     gap: 14,
   },
   partnerGrid: {
@@ -1578,9 +1977,10 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#FFE4E6",
+    backgroundColor: "#FFFFFF",
     justifyContent: "center",
     alignItems: "center",
+    borderColor: "#FECDD3",
   },
   partnerItemTextWrap: {
     flex: 1,
@@ -1588,7 +1988,7 @@ const styles = StyleSheet.create({
   partnerItemLabel: {
     fontFamily: "DM_Sans_500Medium",
     fontSize: 11.5,
-    color: "#9F1239",
+    color: "#FF1FC7",
   },
   partnerItemValue: {
     fontFamily: "DM_Sans_700Bold",
@@ -1604,7 +2004,7 @@ const styles = StyleSheet.create({
   partnerInterestsLabel: {
     fontFamily: "DM_Sans_700Bold",
     fontSize: 12,
-    color: "#9F1239",
+    color: "#FF1FC7",
   },
   partnerInterestsChipsRow: {
     flexDirection: "row",
@@ -1625,7 +2025,7 @@ const styles = StyleSheet.create({
   partnerInterestPillText: {
     fontFamily: "DM_Sans_500Medium",
     fontSize: 12,
-    color: "#BE123C",
+    color: "#FF1FC7",
   },
   /* Identity Verified Banner */
   verifiedBannerCard: {
@@ -1796,6 +2196,28 @@ const styles = StyleSheet.create({
   },
   editInterestTextSelected: {
     color: "#0F766E",
+    fontWeight: "700",
+    fontFamily: "DM_Sans_700Bold",
+  },
+  editSectionTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 14,
+    marginBottom: 12,
+  },
+  editCounterBadge: {
+    fontSize: 13,
+    color: "#0F766E",
+    fontWeight: "700",
+    fontFamily: "DM_Sans_700Bold",
+  },
+  editPartnerChipSelected: {
+    backgroundColor: "#FFF1F2",
+    borderColor: "#E11D48",
+  },
+  editPartnerTextSelected: {
+    color: "#F9C4EC",
     fontWeight: "700",
     fontFamily: "DM_Sans_700Bold",
   },

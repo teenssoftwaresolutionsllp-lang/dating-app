@@ -8,6 +8,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 
 interface DatePickerProps {
   value: Date | null;
@@ -47,7 +48,7 @@ const SHORT_MONTH_NAMES = [
   'Dec',
 ];
 
-const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Years range for birthdate (e.g., 100 years back from 18 years ago)
 const currentYear = new Date().getFullYear();
@@ -60,13 +61,18 @@ export function DatePicker({
   placeholder = 'DD/MM/YY',
   hasError = false,
 }: DatePickerProps) {
+  const { t } = useTranslation();
+  const months: string[] = (t('datePicker.months', { returnObjects: true }) as string[]) || MONTH_NAMES;
+  const shortMonths: string[] = (t('datePicker.shortMonths', { returnObjects: true }) as string[]) || SHORT_MONTH_NAMES;
+  const weekdays: string[] = (t('datePicker.weekdays', { returnObjects: true }) as string[]) || DAYS_OF_WEEK;
+
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(value || new Date(2000, 5, 15));
   const [viewDate, setViewDate] = useState<Date>(value || new Date(2000, 5, 15));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
 
   const formattedDateString = value
-    ? `${value.getDate()} ${SHORT_MONTH_NAMES[value.getMonth()]} ${value.getFullYear()}`
+    ? `${value.getDate()} ${shortMonths[value.getMonth()] || SHORT_MONTH_NAMES[value.getMonth()]} ${value.getFullYear()}`
     : placeholder;
 
   const handleOpen = () => {
@@ -89,7 +95,7 @@ export function DatePicker({
 
   const handlePrevMonth = () => {
     setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-    
+
   };
 
   const handleNextMonth = () => {
@@ -175,7 +181,7 @@ export function DatePicker({
           >
             {/* Modal Header */}
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Date of Birth</Text>
+              <Text style={styles.modalTitle}>{t('modals.selectDob')}</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <Ionicons name="close" size={22} color="#6B7280" />
               </TouchableOpacity>
@@ -185,7 +191,7 @@ export function DatePicker({
             <View style={styles.selectedBanner}>
               <Text style={styles.selectedBannerYear}>{selectedDate.getFullYear()}</Text>
               <Text style={styles.selectedBannerDate}>
-                {`${DAYS_OF_WEEK[selectedDate.getDay()]}, ${SHORT_MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getDate()}`}
+                {`${weekdays[selectedDate.getDay()] || DAYS_OF_WEEK[selectedDate.getDay()]}, ${shortMonths[selectedDate.getMonth()] || SHORT_MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getDate()}`}
               </Text>
             </View>
 
@@ -196,7 +202,7 @@ export function DatePicker({
                 onPress={() => setShowYearDropdown(!showYearDropdown)}
               >
                 <Text style={styles.monthYearText}>
-                  {MONTH_NAMES[month]} {year}
+                  {months[month] || MONTH_NAMES[month]} {year}
                 </Text>
                 <Ionicons
                   name={showYearDropdown ? 'chevron-up' : 'chevron-down'}
@@ -246,7 +252,7 @@ export function DatePicker({
               <View style={styles.calendarContainer}>
                 {/* Days of Week Header */}
                 <View style={styles.weekHeader}>
-                  {DAYS_OF_WEEK.map((d, i) => (
+                  {weekdays.map((d, i) => (
                     <Text key={i} style={styles.weekDayText}>
                       {d}
                     </Text>
@@ -288,10 +294,10 @@ export function DatePicker({
                 style={styles.cancelButton}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.confirmButton} onPress={handleConfirm}>
-                <Text style={styles.confirmButtonText}>Confirm</Text>
+                <Text style={styles.confirmButtonText}>{t('common.confirm')}</Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>

@@ -15,13 +15,16 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType>({
   language: 'en',
-  changeLanguage: async () => {},
-  applyUserLanguage: async () => {},
+  changeLanguage: async () => { },
+  applyUserLanguage: async () => { },
   isLoading: true,
 });
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<SupportedLanguage>('en');
+  const [language, setLanguageState] = useState<SupportedLanguage>(() => {
+    const cur = i18n.language;
+    return cur === 'te' || cur === 'hi' ? cur : 'en';
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   // Initialize language from AsyncStorage or authenticated user state
@@ -31,16 +34,19 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const initLanguage = async () => {
       try {
         const storedLang = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
-        const authState = await getAuthState();
-        const userLang = authState?.user?.preferredLanguage;
-
         let targetLang: SupportedLanguage = 'en';
 
-        // If user is logged in and has a preferred language, use it
-        if (authState?.isLoggedIn && userLang && (userLang === 'en' || userLang === 'te')) {
-          targetLang = userLang;
-        } else if (storedLang && (storedLang === 'en' || storedLang === 'te')) {
+        // 1. AsyncStorage is the device source of truth across logout, app restart, and different user logins
+        if (storedLang && (storedLang === 'en' || storedLang === 'te' || storedLang === 'hi')) {
           targetLang = storedLang as SupportedLanguage;
+        } else {
+          // Fallback only if no language has ever been saved in AsyncStorage on this device
+          const authState = await getAuthState();
+          const userLang = authState?.user?.preferredLanguage;
+          if (userLang && (userLang === 'en' || userLang === 'te' || userLang === 'hi')) {
+            targetLang = userLang as SupportedLanguage;
+            await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, targetLang);
+          }
         }
 
         if (active) {
@@ -65,7 +71,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const changeLanguage = async (newLang: SupportedLanguage, syncBackend = true) => {
     try {
-      const validLang: SupportedLanguage = newLang === 'te' ? 'te' : 'en';
+      const validLang: SupportedLanguage = (newLang === 'te' || newLang === 'hi') ? newLang : 'en';
 
       // 1. Immediately apply globally in i18next
       await i18n.changeLanguage(validLang);
@@ -99,8 +105,14 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const applyUserLanguage = async (userLang?: string | null) => {
-    if (userLang && (userLang === 'en' || userLang === 'te')) {
-      await changeLanguage(userLang as SupportedLanguage, false);
+    try {
+      const storedLang = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+      // Only apply backend language if user hasn't already saved a language on this device
+      if (!storedLang && userLang && (userLang === 'en' || userLang === 'te' || userLang === 'hi')) {
+        await changeLanguage(userLang as SupportedLanguage, false);
+      }
+    } catch {
+      // Ignore
     }
   };
 

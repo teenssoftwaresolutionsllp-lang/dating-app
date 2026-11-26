@@ -10,8 +10,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { getStoredUserProfile, updateStoredUserProfile } from '@/constants/userProfile';
+import { useTranslation } from 'react-i18next';
+import {
+  getStoredUserProfile,
+  updateStoredUserProfile,
+  updateStoredPartnerPreferences,
+} from '@/constants/userProfile';
 import { updateDatingPreferences } from '@/services/profileApi';
+import { getLookingForLabel, getLookingForDesc } from '@/utils/localizationHelpers';
 
 interface LookingForOption {
   id: string;
@@ -67,19 +73,16 @@ const LOOKING_FOR_OPTIONS: LookingForOption[] = [
 
 export default function EditLookingForScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const profile = getStoredUserProfile();
   const [selectedOptions, setSelectedOptions] = useState<string[]>(
-    profile.lookingFor && profile.lookingFor.length > 0
-      ? profile.lookingFor
-      : ['Serious Relationship', 'Meaningful Connection']
+    Array.isArray(profile.lookingFor) ? profile.lookingFor : []
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const toggleOption = (id: string) => {
     if (selectedOptions.includes(id)) {
-      if (selectedOptions.length > 1) {
-        setSelectedOptions(selectedOptions.filter((item) => item !== id));
-      }
+      setSelectedOptions(selectedOptions.filter((item) => item !== id));
     } else {
       setSelectedOptions([...selectedOptions, id]);
     }
@@ -90,6 +93,7 @@ export default function EditLookingForScreen() {
     setIsSubmitting(true);
     try {
       updateStoredUserProfile({ lookingFor: selectedOptions });
+      updateStoredPartnerPreferences({ relationshipIntentions: selectedOptions });
       await updateDatingPreferences({
         relationshipIntentions: selectedOptions,
       }).catch((e) => {
@@ -110,9 +114,9 @@ export default function EditLookingForScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
             <Ionicons name="chevron-back" size={24} color="#0D7A74" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{"What I'm Looking For"}</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.lookingFor.title')}</Text>
           <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave} activeOpacity={0.8}>
-            <Text style={styles.saveHeaderBtnText}>Save</Text>
+            <Text style={styles.saveHeaderBtnText}>{t('common.save')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -120,9 +124,9 @@ export default function EditLookingForScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionHeading}>Relationship Goals</Text>
+          <Text style={styles.sectionHeading}>{t('editScreens.lookingFor.title')}</Text>
           <Text style={styles.sectionSubtitle}>
-            Be clear about what you are seeking so we can find matches aligned with your intentions.
+            {t('editScreens.lookingFor.desc')}
           </Text>
 
           {/* Options List */}
@@ -158,9 +162,11 @@ export default function EditLookingForScreen() {
                         isSelected && styles.optionTitleSelected,
                       ]}
                     >
-                      {item.title}
+                      {getLookingForLabel(item.id, t)}
                     </Text>
-                    <Text style={styles.optionDesc}>{item.description}</Text>
+                    <Text style={styles.optionDesc}>
+                      {getLookingForDesc(item.id, t, item.description)}
+                    </Text>
                   </View>
                   <View
                     style={[
@@ -179,7 +185,7 @@ export default function EditLookingForScreen() {
 
           {/* Bottom Save Button */}
           <TouchableOpacity style={styles.bottomSaveBtn} onPress={handleSave} activeOpacity={0.85}>
-            <Text style={styles.bottomSaveBtnText}>Save Goals ({selectedOptions.length} selected)</Text>
+            <Text style={styles.bottomSaveBtnText}>{t('editScreens.lookingFor.saveGoals')} ({selectedOptions.length})</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>

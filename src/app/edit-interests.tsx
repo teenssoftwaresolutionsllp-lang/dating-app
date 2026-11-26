@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
@@ -49,7 +50,14 @@ const ALL_AVAILABLE_INTERESTS = [
 
 export default function EditInterestsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const profile = getStoredUserProfile();
+
+  const getInterestLabel = (item: string) => {
+    const key = 'common.interests.' + item.toLowerCase().trim();
+    const tr = t(key);
+    return tr !== key ? tr : item;
+  };
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [selectedInterests, setSelectedInterests] = useState<string[]>(
     profile.interests && profile.interests.length > 0 ? profile.interests : [],
@@ -123,13 +131,13 @@ export default function EditInterestsScreen() {
           >
             <Ionicons name="chevron-back" size={24} color="#0D7A74" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit My Interests</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.interests.title')}</Text>
           <TouchableOpacity
             style={styles.saveHeaderBtn}
             onPress={handleSave}
             activeOpacity={0.8}
           >
-            <Text style={styles.saveHeaderBtnText}>Save</Text>
+            <Text style={styles.saveHeaderBtnText}>{t('common.save')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -138,11 +146,10 @@ export default function EditInterestsScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.sectionHeading}>
-            What are you passionate about?
+            {t('editScreens.interests.heading')}
           </Text>
           <Text style={styles.sectionSubtitle}>
-            Choose the interests that make you unique and help connect with
-            people who share your passions.
+            {t('editScreens.interests.desc')}
           </Text>
 
           {/* Chips Grid */}
@@ -165,7 +172,7 @@ export default function EditInterestsScreen() {
                       isSelected && styles.interestChipTextSelected,
                     ]}
                   >
-                    {interest}
+                    {getInterestLabel(interest)}
                   </Text>
                   {isSelected && (
                     <Ionicons
@@ -187,7 +194,7 @@ export default function EditInterestsScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.bottomSaveBtnText}>
-              Save Interests ({selectedInterests.length} selected)
+              {t('editScreens.interests.saveSelected')} ({selectedInterests.length})
             </Text>
           </TouchableOpacity>
         </ScrollView>

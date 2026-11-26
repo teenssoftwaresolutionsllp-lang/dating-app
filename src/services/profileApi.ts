@@ -1,4 +1,11 @@
 import { apiRequest } from "./api";
+import {
+  type UserProfile,
+  type PartnerPreferences,
+  getStoredUserProfile,
+  updateStoredUserProfile,
+  updateStoredPartnerPreferences,
+} from "@/constants/userProfile";
 
 export interface BackendProfile {
   id: string;
@@ -246,8 +253,8 @@ export async function validatePhotoApi(formData: FormData) {
   );
 }
 
-export async function uploadPhotos(formData: FormData) {
-  return apiRequest<any[]>("/api/v1/profile/photos", {
+export async function uploadPhotos(formData: FormData): Promise<any> {
+  return apiRequest<any>("/api/v1/profile/photos", {
     method: "POST",
     body: formData,
   });
@@ -286,4 +293,126 @@ export async function completeOnboarding(): Promise<{
   return apiRequest("/api/v1/profile/onboarding/complete", {
     method: "POST",
   });
+}
+
+export async function syncAndStoreUserProfile(): Promise<UserProfile | null> {
+  try {
+    const fullData = await getMyProfile();
+    if (fullData) {
+      const current = getStoredUserProfile();
+      const p = fullData.profile || {};
+      const edu = fullData.education || {};
+      const photos = Array.isArray(fullData.photos) ? fullData.photos : [];
+      const primaryPhoto =
+        [...photos]
+          .filter((ph: any) => ph.isPrimary)
+          .sort(
+            (a: any, b: any) =>
+              new Date(b.createdAt || 0).getTime() -
+              new Date(a.createdAt || 0).getTime(),
+          )[0] ||
+        [...photos].sort(
+          (a: any, b: any) =>
+            new Date(b.createdAt || 0).getTime() -
+            new Date(a.createdAt || 0).getTime(),
+        )[0] ||
+        photos[0];
+      const prefs = fullData.datingPreferences || {};
+
+      const langs =
+        Array.isArray(fullData.languages) && fullData.languages.length > 0
+          ? fullData.languages
+              .map((l: any) => (typeof l === "string" ? l : l.name))
+              .filter(Boolean)
+              .join(", ")
+          : current.languages;
+
+      const ints =
+        Array.isArray(fullData.interests) && fullData.interests.length > 0
+          ? fullData.interests
+              .map((i: any) => (typeof i === "string" ? i : i.name))
+              .filter(Boolean)
+          : current.interests;
+
+      const educationStr =
+        edu.educationLevel || edu.qualification
+          ? [edu.educationLevel, edu.qualification].filter(Boolean).join(" - ")
+          : current.education;
+
+      const user: UserProfile = {
+        ...current,
+        name: p.name || current.name || "User",
+        dateOfBirth: p.dateOfBirth || current.dateOfBirth,
+        gender: p.gender || current.gender,
+        religion: p.religion || current.religion,
+        about:
+          p.bio !== undefined && p.bio !== null && p.bio !== ""
+            ? p.bio
+            : current.about,
+        relationshipStatus: p.relationshipStatus || current.relationshipStatus,
+        foodPreference:
+          p.foodPreference || current.foodPreference || "Foodie / Veg",
+        drinking: p.drinking || current.drinking || "Socially",
+        smoking: p.smoking || current.smoking || "No",
+        vibes:
+          Array.isArray(p.vibes)
+            ? p.vibes
+            : Array.isArray(current.vibes)
+              ? current.vibes
+              : [],
+        nature:
+          Array.isArray(p.nature)
+            ? p.nature
+            : Array.isArray(p.vibes)
+              ? p.vibes
+              : Array.isArray(current.nature)
+                ? current.nature
+                : [],
+        lookingFor:
+          Array.isArray(p.lookingFor)
+            ? p.lookingFor
+            : Array.isArray(prefs.relationshipIntentions)
+              ? prefs.relationshipIntentions
+              : Array.isArray(current.lookingFor)
+                ? current.lookingFor
+                : [],
+        profession: edu.profession || edu.occupation || current.profession,
+        company: edu.companyName || current.company,
+        education: educationStr || current.education,
+        languages: langs || current.languages,
+        interests: ints && ints.length > 0 ? ints : current.interests,
+        avatarUri: primaryPhoto?.url || current.avatarUri,
+      };
+
+      const saved = updateStoredUserProfile(user);
+
+      const partner: Partial<PartnerPreferences> = {};
+      if (prefs.maxAge) partner.maxAge = prefs.maxAge;
+      if (prefs.minAge) partner.minAge = prefs.minAge;
+      if (prefs.maxDistanceKm) partner.maxDistanceKm = prefs.maxDistanceKm;
+      if (
+        Array.isArray(prefs.religionPreferences) &&
+        prefs.religionPreferences.length > 0
+      ) {
+        partner.religionPreferences = prefs.religionPreferences;
+      }
+      if (
+        Array.isArray(prefs.relationshipIntentions) &&
+        prefs.relationshipIntentions.length > 0
+      ) {
+        partner.relationshipIntentions = prefs.relationshipIntentions;
+      }
+      if (Array.isArray(prefs.preferredInterests)) {
+        partner.preferredInterests = prefs.preferredInterests;
+      }
+      if (Object.keys(partner).length > 0) {
+        updateStoredPartnerPreferences(partner);
+      }
+
+      return saved;
+    }
+  } catch (err) {
+    console.warn("syncAndStoreUserProfile error:", err);
+  }
+  return null;
 }

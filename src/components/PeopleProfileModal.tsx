@@ -11,8 +11,13 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { startMatchChat, swipeUser } from "@/services/matchApi";
 import { formatApiImageUrl } from "@/services/api";
+import {
+  getLocalizedErrorMessage,
+  getLocalizedErrorTitle,
+} from "@/utils/localizationHelpers";
 
 export interface PeopleProfilePreview {
   id: string;
@@ -36,6 +41,7 @@ export function PeopleProfileModal({
   onClose,
   onUnlike,
 }: PeopleProfileModalProps) {
+  const { t } = useTranslation();
   const [isSavingLike, setIsSavingLike] = useState(false);
   const [likedProfileId, setLikedProfileId] = useState<string | null>(null);
   const isLiked =
@@ -49,13 +55,13 @@ export function PeopleProfileModal({
       const result = await swipeUser(profile.id, "like");
       setLikedProfileId(profile.id);
       if (result.isMatch) {
-        Alert.alert("It's a match!", `You and ${profile.name} liked each other.`);
+        Alert.alert(t('modals.itsAMatch'), t('modals.youBothMatch'));
       }
     } catch (error) {
       console.warn("Failed to like People profile:", error);
       Alert.alert(
-        "Couldn't send like",
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorTitle("Couldn't send like", t),
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSavingLike(false);
@@ -73,8 +79,8 @@ export function PeopleProfileModal({
     } catch (error) {
       console.warn("Failed to unlike People profile:", error);
       Alert.alert(
-        "Couldn't remove like",
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorTitle("Couldn't remove like", t),
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSavingLike(false);
@@ -91,8 +97,8 @@ export function PeopleProfileModal({
     if (profile.isMatched) {
       if (!profile.matchId) {
         Alert.alert(
-          "Couldn't open match",
-          "The match details are unavailable. Please refresh and try again.",
+          getLocalizedErrorTitle("Couldn't open match", t),
+          t("errors.couldntOpenMatch"),
         );
         return;
       }
@@ -102,8 +108,8 @@ export function PeopleProfileModal({
       } catch (error) {
         console.warn("Failed to start matched chat:", error);
         Alert.alert(
-          "Couldn't open chat",
-          error instanceof Error ? error.message : "Please try again.",
+          getLocalizedErrorTitle("Couldn't open chat", t),
+          getLocalizedErrorMessage(error, t),
         );
         return;
       }
@@ -159,7 +165,7 @@ export function PeopleProfileModal({
               {profile.isMatched ? (
                 <View style={styles.matchBadge}>
                   <Ionicons name="heart" size={16} color="#168A62" />
-                  <Text style={styles.matchBadgeText}>You both have a match</Text>
+                  <Text style={styles.matchBadgeText}>{t('modals.youBothMatch')}</Text>
                 </View>
               ) : null}
 
@@ -198,10 +204,10 @@ export function PeopleProfileModal({
                     )}
                     <Text style={styles.actionButtonText}>
                       {profile.alreadyLiked
-                        ? "Unlike"
+                        ? t('common.unlike')
                         : isLiked
-                          ? "Liked"
-                          : "Like"}
+                          ? t('common.liked')
+                          : t('common.like')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -219,7 +225,7 @@ export function PeopleProfileModal({
                     color="#0D7A74"
                   />
                   <Text style={[styles.actionButtonText, styles.messageText]}>
-                    Message
+                    {t('modals.message')}
                   </Text>
                 </TouchableOpacity>
               </View>

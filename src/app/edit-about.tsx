@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { getStoredUserProfile, updateStoredUserProfile } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 
@@ -25,6 +26,7 @@ const SUGGESTIONS = [
 
 export default function EditAboutScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const profile = getStoredUserProfile();
   const [aboutText, setAboutText] = useState(profile.about || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,9 +70,9 @@ export default function EditAboutScreen() {
             <TouchableOpacity style={styles.backBtn} onPress={handleBack} activeOpacity={0.7}>
               <Ionicons name="chevron-back" size={24} color="#0D7A74" />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Edit About</Text>
+            <Text style={styles.headerTitle}>{t('editScreens.about.title')}</Text>
             <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave} activeOpacity={0.8}>
-              <Text style={styles.saveHeaderBtnText}>Save</Text>
+              <Text style={styles.saveHeaderBtnText}>{t('common.save')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -79,9 +81,9 @@ export default function EditAboutScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.sectionHeading}>About You</Text>
+            <Text style={styles.sectionHeading}>{t('editScreens.about.aboutYou')}</Text>
             <Text style={styles.sectionSubtitle}>
-              Write a short bio to introduce yourself, your passions, and what brings you joy.
+              {t('editScreens.about.desc')}
             </Text>
 
             {/* Bio Text Input */}
@@ -92,7 +94,7 @@ export default function EditAboutScreen() {
                 numberOfLines={6}
                 value={aboutText}
                 onChangeText={setAboutText}
-                placeholder="Tell others about yourself..."
+                placeholder={t('editScreens.about.placeholder')}
                 placeholderTextColor="#94A3B8"
                 textAlignVertical="top"
                 maxLength={500}
@@ -101,7 +103,7 @@ export default function EditAboutScreen() {
             </View>
 
             {/* Quick Inspiration Prompts */}
-            <Text style={styles.suggestionsHeading}>Quick Inspiration Ideas</Text>
+            <Text style={styles.suggestionsHeading}>{t('editScreens.about.inspiration')}</Text>
             <View style={styles.suggestionsWrapper}>
               {SUGGESTIONS.map((item, idx) => (
                 <TouchableOpacity
@@ -118,7 +120,7 @@ export default function EditAboutScreen() {
 
             {/* Bottom Save Button */}
             <TouchableOpacity style={styles.bottomSaveBtn} onPress={handleSave} activeOpacity={0.85}>
-              <Text style={styles.bottomSaveBtnText}>Save Changes</Text>
+              <Text style={styles.bottomSaveBtnText}>{t('editScreens.about.saveChanges')}</Text>
             </TouchableOpacity>
           </ScrollView>
         </View>

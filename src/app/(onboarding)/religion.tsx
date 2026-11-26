@@ -43,6 +43,13 @@ export default function ReligionScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const getReligionLabel = (rel: string) => {
+    if (!rel) return '';
+    const key = 'common.religions.' + rel.toLowerCase().replace(/[\s\/-]+/g, '_');
+    const tr = t(key);
+    return tr !== key ? tr : rel;
+  };
+
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
@@ -164,7 +171,7 @@ export default function ReligionScreen() {
                 },
               ]}
             >
-              {selectedReligion || t('onboarding.steps.religion.placeholder')}
+              {selectedReligion ? getReligionLabel(selectedReligion) : t('onboarding.steps.religion.placeholder')}
             </Text>
             <Ionicons
               name="chevron-down"
@@ -254,7 +261,7 @@ export default function ReligionScreen() {
                             },
                           ]}
                         >
-                          {item}
+                          {getReligionLabel(item)}
                         </Text>
                         {isSelected && (
                           <Ionicons name="checkmark-circle" size={20} color={theme.primaryButton} />

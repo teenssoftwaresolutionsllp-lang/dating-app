@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 
 export const getBaseUrl = (): string => {
   // 1. Explicit environment variable (highest priority)
@@ -153,18 +154,25 @@ export async function uploadFormData<T>(
       if (xhr.status >= 200 && xhr.status < 300 && payload.success !== false) {
         resolve((payload.data ?? payload) as T);
       } else {
-        const errorMsg =
+        const rawMsg =
           payload?.message || `Upload failed with status ${xhr.status}`;
-        reject(new Error(errorMsg));
+        const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
+        const err = new Error(errorMsg);
+        (err as any).code = payload?.code;
+        reject(err);
       }
     };
 
     xhr.onerror = () => {
-      reject(new Error('Network request failed during file upload. Please check your connection.'));
+      const err = new Error(getLocalizedErrorMessage('Network request failed during file upload. Please check your connection.'));
+      (err as any).code = 'NETWORK_ERROR';
+      reject(err);
     };
 
     xhr.ontimeout = () => {
-      reject(new Error('Upload timed out. Please try again.'));
+      const err = new Error(getLocalizedErrorMessage('Upload timed out. Please try again.'));
+      (err as any).code = 'TIMEOUT';
+      reject(err);
     };
 
     xhr.timeout = 60000;
@@ -182,8 +190,8 @@ export async function apiRequest<T>(
     (Boolean(options.body) && typeof (options.body as any).append === 'function') ||
     (options.body as any)?.constructor?.name === 'FormData';
 
-  if (isFormData && options.body instanceof FormData) {
-    return uploadFormData<T>(path, options.body);
+  if (isFormData) {
+    return uploadFormData<T>(path, options.body as FormData);
   }
 
   const requestHeaders: Record<string, string> = {
@@ -240,8 +248,11 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || payload.success === false) {
-    const errorMsg = payload?.message || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    const rawMsg = payload?.message || `Request failed with status ${response.status}`;
+    const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
+    const err = new Error(errorMsg);
+    (err as any).code = payload?.code;
+    throw err;
   }
 
   return payload.data as T;

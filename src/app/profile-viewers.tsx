@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 
 interface ViewerItem {
   id: string;
@@ -40,6 +41,7 @@ const VIEWERS_DATA: ViewerItem[] = [
 
 export default function ProfileViewersScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -75,7 +77,7 @@ export default function ProfileViewersScreen() {
           >
             <Ionicons name="arrow-back" size={24} color="#111827" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Profile Viewers</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.profileViewers.title')}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
@@ -85,7 +87,7 @@ export default function ProfileViewersScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>Recent viewers</Text>
+          <Text style={styles.sectionTitle}>{t('editScreens.profileViewers.recent')}</Text>
 
           <View style={styles.viewersList}>
             {VIEWERS_DATA.map((item) => (

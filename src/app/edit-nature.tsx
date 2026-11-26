@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
@@ -35,9 +36,28 @@ export const NATURE_OPTIONS: NatureOption[] = [
   { id: "Creative", label: "Creative", iconName: "color-palette" },
 ];
 
+const NATURE_KEY_MAP: Record<string, string> = {
+  Caring: "onboarding.steps.nature.caring",
+  "Fun & Funny": "onboarding.steps.nature.funFunny",
+  Peaceful: "onboarding.steps.nature.peaceful",
+  "Deep Talks": "onboarding.steps.nature.deepTalks",
+  Romantic: "onboarding.steps.nature.romantic",
+  Adventurous: "onboarding.steps.nature.adventurous",
+  Classy: "onboarding.steps.nature.classy",
+  Chill: "onboarding.steps.nature.chill",
+  Positive: "onboarding.steps.nature.positive",
+  Creative: "onboarding.steps.nature.creative",
+};
+
 export default function EditNatureScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const profile = getStoredUserProfile();
+
+  const getNatureLabel = (trait: string) => {
+    const key = NATURE_KEY_MAP[trait];
+    return key ? t(key) : trait;
+  };
   const initialSelected =
     profile.nature && profile.nature.length > 0
       ? profile.nature
@@ -92,14 +112,14 @@ export default function EditNatureScreen() {
           >
             <Ionicons name="chevron-back" size={24} color="#0D7A74" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit My Nature</Text>
+          <Text style={styles.headerTitle}>{t('editScreens.nature.title')}</Text>
           <TouchableOpacity
             style={styles.saveHeaderBtn}
             onPress={handleSave}
             activeOpacity={0.8}
           >
             <Text style={styles.saveHeaderBtnText}>
-              {isSubmitting ? "Saving..." : "Save"}
+              {isSubmitting ? t('common.saving') : t('common.save')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -109,14 +129,13 @@ export default function EditNatureScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleCountRow}>
-            <Text style={styles.sectionHeading}>Your Nature Traits</Text>
+            <Text style={styles.sectionHeading}>{t('editScreens.nature.heading')}</Text>
             <Text style={styles.counterText}>
-              {selectedTraits.length} / 5 selected
+              {selectedTraits.length} / 5
             </Text>
           </View>
           <Text style={styles.sectionSubtitle}>
-            Select up to 5 traits that describe your personality, vibe, and
-            daily lifestyle.
+            {t('editScreens.nature.desc')}
           </Text>
 
           {/* Nature Grid */}
@@ -151,7 +170,7 @@ export default function EditNatureScreen() {
                       isSelected && styles.traitLabelSelected,
                     ]}
                   >
-                    {item.label}
+                    {getNatureLabel(item.id)}
                   </Text>
                   {isSelected && (
                     <View style={styles.checkBadge}>

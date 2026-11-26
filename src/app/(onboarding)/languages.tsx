@@ -54,6 +54,12 @@ export default function ChooseLanguagesScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [languageError, setLanguageError] = useState(false);
 
+  const getLanguageLabel = (l: string) => {
+    const key = 'common.languages.' + l.toLowerCase().trim();
+    const tr = t(key);
+    return tr !== key ? tr : l;
+  };
+
   const [languageShakeAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -233,7 +239,7 @@ export default function ChooseLanguagesScreen() {
                       },
                     ]}
                   >
-                    {lang}
+                    {getLanguageLabel(lang)}
                   </Text>
                 </Pressable>
               );
