@@ -21,6 +21,7 @@ import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
 import { CustomTabBar } from './CustomTabBar';
 import { useTranslation } from 'react-i18next';
 import { formatApiImageUrl } from '@/services/api';
+import { viewerService } from '@/services/viewerService';
 import {
   getInterestLabel,
   getInterestEnglishLabel,
@@ -289,6 +290,14 @@ export default function DatingProfileScreen() {
   } | null>(null);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [safetyActionStatus, setSafetyActionStatus] = useState<string | null>(null);
+  const [viewersCount, setViewersCount] = useState(0);
+
+  React.useEffect(() => {
+    const unsubscribe = viewerService.subscribe((count) => {
+      setViewersCount(count);
+    });
+    return unsubscribe;
+  }, []);
 
   const loadProfiles = React.useCallback(() => {
     setIsLoading(true);
@@ -355,6 +364,13 @@ export default function DatingProfileScreen() {
   const currentProfile = cards.length > 0
     ? cards[currentProfileIndex % cards.length]
     : undefined;
+
+  // Record profile view when viewing a candidate profile (triggers real-time badge on their device)
+  React.useEffect(() => {
+    if (currentProfile?.userId) {
+      void viewerService.recordProfileView(currentProfile.userId);
+    }
+  }, [currentProfile?.userId]);
 
   // Responsive container width calculation
   const [cardWidth, setCardWidth] = useState<number>(
@@ -646,9 +662,16 @@ export default function DatingProfileScreen() {
                   onPress={() => router.push('/profile-viewers' as any)}
                   activeOpacity={0.7}
                   accessibilityRole="button"
-                  accessibilityLabel="View Profile Viewers"
+                  accessibilityLabel={`View Profile Viewers${viewersCount > 0 ? `, ${viewersCount} new` : ''}`}
                 >
                   <Ionicons name="eye-outline" size={20} color="#0D7A74" />
+                  {viewersCount > 0 && (
+                    <View style={styles.viewersBadge}>
+                      <Text style={styles.viewersBadgeText}>
+                        {viewersCount > 99 ? '99+' : viewersCount}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               </View>
 
@@ -764,6 +787,7 @@ export default function DatingProfileScreen() {
                       </View>
                     )}
                   </View>
+                   
 
                   {/* About Me Section */}
                   {(currentProfile.about || currentProfile.interests.length > 0) && (
@@ -1098,14 +1122,14 @@ export default function DatingProfileScreen() {
               <Ionicons name="sparkles-outline" size={44} color="#FF6584" style={{ marginBottom: 12 }} />
               <Text style={styles.emptyFeedTitle}>
                 {isLoading
-                  ? t('matches.loadingProfiles')
+                  ? 'Loading profiles…'
                   : feedError
-                    ? t('matches.unableToLoad')
-                    : t('matches.noProfilesAvailable')}
+                    ? 'Unable to load profiles'
+                    : 'No more new profiles'}
               </Text>
               {!isLoading && !feedError && (
                 <Text style={styles.emptyFeedMessage}>
-                  {t('matches.profilesAppearHere')}
+                  You've swiped through all available candidates. Tap below to reload and explore profiles again!
                 </Text>
               )}
               {!isLoading && feedError && (
@@ -1457,6 +1481,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
+  },
+  viewersBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  viewersBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '700',
   },
   backButton: {
     width: 36,

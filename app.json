@@ -32,7 +32,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "package": "com.lavanya1272.datingapp",
+      "package": "com.lavanyagali.datingapp",
       "googleServicesFile": "./google-services.json"
     },
     "web": {

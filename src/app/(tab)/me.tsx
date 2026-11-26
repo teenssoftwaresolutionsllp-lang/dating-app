@@ -432,27 +432,21 @@ export default function MeScreen({
         } as any);
       }
       formData.append("isPrimary", "true");
-      const uploaded: any = await uploadPhotos(formData);
-      const photoList: any[] = Array.isArray(uploaded)
-        ? uploaded
-        : Array.isArray(uploaded?.photos)
-          ? uploaded.photos
-          : Array.isArray(uploaded?.data?.photos)
-            ? uploaded.data.photos
-            : [];
-      const primaryUploaded =
-        photoList.find((p: any) => p.isPrimary) ||
-        photoList[0];
-      if (primaryUploaded?.url) {
-        setImageError(false);
-        const withBackendUrl = updateStoredUserProfile({
-          avatarUri: primaryUploaded.url,
-        });
-        setProfile(withBackendUrl);
-        setEditForm((prev) => ({ ...prev, avatarUri: primaryUploaded.url }));
+      const uploaded = await uploadPhotos(formData);
+      if (Array.isArray(uploaded) && uploaded.length > 0 && uploaded[0].url) {
+        updateStoredUserProfile({ avatarUri: uploaded[0].url });
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn("Backend sync warning on photo upload:", e);
+      const previousAvatar = profile.avatarUri;
+      updateStoredUserProfile({ avatarUri: previousAvatar });
+      setProfile((prev) => ({ ...prev, avatarUri: previousAvatar }));
+      setEditForm((prev) => ({ ...prev, avatarUri: previousAvatar }));
+      Alert.alert(
+        "Photo Verification Failed",
+        e?.message ||
+          "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
+      );
     }
   };
 

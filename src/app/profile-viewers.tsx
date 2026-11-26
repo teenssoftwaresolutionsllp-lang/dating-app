@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -38,9 +38,11 @@ const VIEWERS_DATA: ViewerItem[] = [
     avatar: require('../../assets/images/login2.png'),
   },
 ];
+import { viewerService, FALLBACK_VIEWERS, type ProfileViewerItem } from '@/services/viewerService';
 
 export default function ProfileViewersScreen() {
   const router = useRouter();
+  const [viewers, setViewers] = useState<ProfileViewerItem[]>(FALLBACK_VIEWERS);
   const { t } = useTranslation();
 
   const handleBack = () => {
@@ -50,6 +52,15 @@ export default function ProfileViewersScreen() {
       router.replace('/(tab)/matches' as any);
     }
   };
+
+  useEffect(() => {
+    viewerService.markAsSeen();
+    viewerService.loadViewers().then((data) => {
+      if (Array.isArray(data) && data.length > 0) {
+        setViewers(data);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const onBackPress = () => {
@@ -90,7 +101,7 @@ export default function ProfileViewersScreen() {
           <Text style={styles.sectionTitle}>{t('editScreens.profileViewers.recent')}</Text>
 
           <View style={styles.viewersList}>
-            {VIEWERS_DATA.map((item) => (
+            {viewers.map((item) => (
               <View key={item.id} style={styles.viewerCard}>
                 <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
                 <View style={styles.infoContainer}>

@@ -2,17 +2,18 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
+import { classifyError } from '@/utils/errorHandler';
 
 export const getBaseUrl = (): string => {
   // 1. Explicit environment variable (highest priority)
   if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
   }
 
   // 2. Explicit app.json extra config
   const extraUrl = Constants.expoConfig?.extra?.apiUrl;
   if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim().length > 0) {
-    return extraUrl.replace(/\/+$/, '');
+    return extraUrl.trim().replace(/\/+$/, '');
   }
 
   // 3. On Web, standard localhost
@@ -164,15 +165,11 @@ export async function uploadFormData<T>(
     };
 
     xhr.onerror = () => {
-      const err = new Error(getLocalizedErrorMessage('Network request failed during file upload. Please check your connection.'));
-      (err as any).code = 'NETWORK_ERROR';
-      reject(err);
+      reject(new Error('Network request failed during file upload. Please check your connection.'));
     };
 
     xhr.ontimeout = () => {
-      const err = new Error(getLocalizedErrorMessage('Upload timed out. Please try again.'));
-      (err as any).code = 'TIMEOUT';
-      reject(err);
+      reject(new Error('Upload timed out. Please try again.'));
     };
 
     xhr.timeout = 60000;
@@ -221,10 +218,21 @@ export async function apiRequest<T>(
   }
 
   const baseUrl = getBaseUrl();
-  const response = await fetch(`${baseUrl}${path.startsWith('/') ? path : `/${path}`}`, {
-    ...options,
-    headers: requestHeaders,
-  });
+  const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: requestHeaders,
+    });
+  } catch (fetchErr: any) {
+    if (__DEV__) {
+      console.warn(`[API Network Error] ${path}:`, fetchErr);
+    }
+    const classified = classifyError(fetchErr);
+    throw new Error(classified.userMessage);
+  }
 
   let payload: any = {};
   try {
@@ -248,11 +256,8 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || payload.success === false) {
-    const rawMsg = payload?.message || `Request failed with status ${response.status}`;
-    const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
-    const err = new Error(errorMsg);
-    (err as any).code = payload?.code;
-    throw err;
+    const errorMsg = payload?.message || `Request failed with status ${response.status}`;
+    throw new Error(errorMsg);
   }
 
   return payload.data as T;

@@ -17,7 +17,7 @@ const LANGUAGE_STORAGE_KEY = '@app_language';
 
 if (!i18n.isInitialized) {
   i18n.use(initReactI18next).init({
-    compatibilityJSON: 'v4',
+    compatibilityJSON: 'v4' as any,
     resources,
     lng: 'en',
     fallbackLng: 'en',

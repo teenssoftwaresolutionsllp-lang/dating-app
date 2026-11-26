@@ -29,9 +29,11 @@ import { useTheme } from "@/hooks/use-theme";
 import { resendOtp, verifyOtp, updateUserLanguage } from "@/utils/api";
 import { getAuthState, setUserLoggedIn } from "@/utils/authPersistence";
 import { registerForPushNotifications } from "@/services/notificationService";
+import { classifyError } from "@/utils/errorHandler";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/context/LanguageContext";
 import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
+import { getOnboardingStatus } from "@/services/profileApi";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;
