@@ -26,9 +26,11 @@ import {
   getConversations,
   getConversation,
   likeConversation,
+  markConversationAsRead,
   sendMessage,
 } from '@/services/messageApi';
 import { callApi, type IncomingCallData, type CallHistoryItem } from '@/services/callApi';
+import { blockUser, reportUser, unmatchUser } from '@/services/matchApi';
 import { authStorage } from '@/services/authStorage';
 import { rtmChatService } from '@/services/rtmChatService';
 
@@ -39,11 +41,14 @@ interface ChatScreenProps {
 
 interface SelectedConversation {
   partnerId: string;
+  matchId?: string | null;
   name: string;
   avatar: ImageSourcePropType;
   isOnline: boolean;
   isMatched: boolean;
   messagesRemaining: number | null;
+  isUnavailable?: boolean;
+  unavailableReason?: string;
   messages: {
     id: string;
     sender: 'user' | 'contact';
@@ -61,8 +66,11 @@ interface SelectedConversation {
 
 interface ChatListItem extends ChatMessage {
   partnerId: string;
+  matchId?: string | null;
   isMatched: boolean;
   messagesRemaining: number | null;
+  isUnavailable?: boolean;
+  unavailableReason?: string;
 }
 
 export default function ChatScreen({
@@ -104,8 +112,16 @@ export default function ChatScreen({
   const [selectedCall, setSelectedCall] = useState<CallHistoryItem | null>(null);
   const [inputText, setInputText] = useState('');
   const [isCalling, setIsCalling] = useState(false);
+  const [showSafetyMenu, setShowSafetyMenu] = useState(false);
+  const [safetyModalView, setSafetyModalView] = useState<'menu' | 'report'>('menu');
+  const [reportReason, setReportReason] = useState<string>('harassment');
+  const [reportDetails, setReportDetails] = useState<string>('');
+  const [isSafetySubmitting, setIsSafetySubmitting] = useState(false);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
   const messagesScrollRef = useRef<ScrollView>(null);
   const lastOpenedPartnerId = useRef<string | null>(null);
+  const activePartnerIdRef = useRef<string | null>(null);
+  const seenRealtimeMsgIdsRef = useRef<Set<string>>(new Set());
 
   const handleStartCall = async (
     type: 'audio' | 'video',
@@ -170,36 +186,13 @@ export default function ChatScreen({
     }
   };
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!selectedConversation && !selectedCall) return;
-
-      const subscription = BackHandler.addEventListener(
-        'hardwareBackPress',
-        () => {
-          if (selectedConversation) {
-            setSelectedConversation(null);
-            setMessageError(null);
-            return true;
-          }
-          if (selectedCall) {
-            setSelectedCall(null);
-            return true;
-          }
-          return false;
-        },
-      );
-
-      return () => subscription.remove();
-    }, [selectedConversation, selectedCall]),
-  );
-
   const loadChats = useCallback(async () => {
     const conversations = await getConversations();
     setChats(
       conversations.map((conversation) => ({
         id: conversation.conversationId,
         partnerId: conversation.partner.id,
+        matchId: conversation.matchId ?? null,
         name: conversation.partner.name,
         avatar: conversation.partner.primaryPhoto
           ? { uri: formatApiImageUrl(conversation.partner.primaryPhoto) }
@@ -213,16 +206,47 @@ export default function ChatScreen({
           : '',
         unreadCount:
           conversation.unreadCount > 0 ? conversation.unreadCount : undefined,
-        isOnline: conversation.partner.isOnline,
+        isOnline: conversation.isUnavailable ? false : conversation.partner.isOnline,
         isMatched: conversation.isMatched,
         messagesRemaining: conversation.messagesRemaining,
+        isUnavailable: Boolean(conversation.isUnavailable || conversation.partner.isUnavailable),
+        unavailableReason: conversation.unavailableReason,
       })),
     );
     setChatsError(null);
     conversations.forEach((conv) => {
-      void rtmChatService.subscribeToConversation(conv.partner.id);
+      if (conv.conversationId) {
+        void rtmChatService.subscribeToConversation(conv.conversationId);
+      }
     });
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectedConversation && !selectedCall) return;
+
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        () => {
+          if (selectedConversation) {
+            activePartnerIdRef.current = null;
+            badgeService.setActiveConversation(null, null);
+            setSelectedConversation(null);
+            setMessageError(null);
+            void loadChats().finally(() => void badgeService.refresh());
+            return true;
+          }
+          if (selectedCall) {
+            setSelectedCall(null);
+            return true;
+          }
+          return false;
+        },
+      );
+
+      return () => subscription.remove();
+    }, [selectedConversation, selectedCall, loadChats]),
+  );
 
   const loadCalls = useCallback(async () => {
     try {
@@ -310,11 +334,22 @@ export default function ChatScreen({
                   metadata: message.metadata,
                 })),
               isMatched: history.isMatched,
+              matchId: history.matchId ?? current.matchId ?? null,
               messagesRemaining: history.messagesRemaining,
+              isUnavailable: Boolean(history.isUnavailable),
+              unavailableReason: history.unavailableReason,
+              ...(history.isUnavailable
+                ? {
+                  name: 'Account unavailable',
+                  avatar: ASSET_IMAGES.userProfile,
+                  isOnline: false,
+                }
+                : {}),
             }
             : current,
         );
         setMessageError(null);
+        void badgeService.refresh();
       } catch (error) {
         if (isActive) {
           setMessageError(
@@ -350,7 +385,30 @@ export default function ChatScreen({
 
         if (!isMounted) return;
         unsubscribe = rtmChatService.onMessage((incomingMsg) => {
-          // If the message is from the active partner, append to chat immediately
+          if (
+            incomingMsg.messageType === 'call' &&
+            incomingMsg.metadata?.event === 'INCOMING_CALL'
+          ) {
+            return;
+          }
+          if (incomingMsg.senderId === myId) {
+            return;
+          }
+          if (incomingMsg.id) {
+            if (seenRealtimeMsgIdsRef.current.has(incomingMsg.id)) {
+              return;
+            }
+            seenRealtimeMsgIdsRef.current.add(incomingMsg.id);
+            if (seenRealtimeMsgIdsRef.current.size > 500) {
+              const oldest = seenRealtimeMsgIdsRef.current.values().next().value;
+              if (oldest) seenRealtimeMsgIdsRef.current.delete(oldest);
+            }
+          }
+
+          const isViewingSender =
+            activePartnerIdRef.current === incomingMsg.senderId;
+
+          // If the message is from the active partner, append and mark read immediately
           setSelectedConversation((current) => {
             if (!current || current.partnerId !== incomingMsg.senderId) return current;
             if (current.messages.some((m) => m.id === incomingMsg.id)) return current;
@@ -373,7 +431,13 @@ export default function ChatScreen({
             };
           });
 
-          // Also update the chat list preview instantly
+          if (isViewingSender) {
+            void markConversationAsRead(incomingMsg.senderId).then(
+              () => void badgeService.refresh(),
+            );
+          }
+
+          // Update chat preview; never increment unread count for the currently open chat
           setChats((prevChats) =>
             prevChats.map((c) =>
               c.partnerId === incomingMsg.senderId
@@ -384,7 +448,7 @@ export default function ChatScreen({
                     hour: '2-digit',
                     minute: '2-digit',
                   }),
-                  unreadCount: (c.unreadCount || 0) + 1,
+                  unreadCount: isViewingSender ? undefined : (c.unreadCount || 0) + 1,
                 }
                 : c
             )
@@ -403,32 +467,54 @@ export default function ChatScreen({
     };
   }, []);
 
-  // Subscribe to Agora RTM conversation channel whenever partner changes
+  // Subscribe to WebSocket conversation room whenever active conversation changes
   useEffect(() => {
     if (!activePartnerId) return;
-    void rtmChatService.subscribeToConversation(activePartnerId);
-  }, [activePartnerId]);
+    const matchedChat = chats.find((c) => c.partnerId === activePartnerId);
+    if (matchedChat?.id) {
+      void rtmChatService.subscribeToConversation(matchedChat.id);
+    }
+  }, [activePartnerId, chats]);
 
   // Handle open individual chat detail screen
   const openChatDetail = useCallback((chat: ChatListItem) => {
-    badgeService.setActiveConversation(chat.partnerId);
-    badgeService.decrementChats(chat.unreadCount || 1);
+    activePartnerIdRef.current = chat.partnerId;
+    badgeService.setActiveConversation(chat.partnerId, chat.id);
+    badgeService.decrementChats(chat.unreadCount || 0);
+    setChats((prevChats) =>
+      prevChats.map((c) =>
+        c.partnerId === chat.partnerId ? { ...c, unreadCount: undefined } : c,
+      ),
+    );
     setSelectedConversation({
       partnerId: chat.partnerId,
-      name: chat.name,
-      avatar: chat.avatar,
-      isOnline: Boolean(chat.isOnline),
+      matchId: chat.matchId ?? null,
+      name: chat.isUnavailable ? 'Account unavailable' : chat.name,
+      avatar: chat.isUnavailable ? ASSET_IMAGES.userProfile : chat.avatar,
+      isOnline: chat.isUnavailable ? false : Boolean(chat.isOnline),
       isMatched: chat.isMatched,
       messagesRemaining: chat.messagesRemaining,
+      isUnavailable: Boolean(chat.isUnavailable),
+      unavailableReason: chat.unavailableReason,
       messages: [],
     });
     setIsLoadingMessages(true);
     setMessageError(null);
+    void markConversationAsRead(chat.partnerId)
+      .then(() => void badgeService.refresh())
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
-    badgeService.setActiveConversation(selectedConversation?.partnerId || null);
-  }, [selectedConversation?.partnerId]);
+    activePartnerIdRef.current = selectedConversation?.partnerId || null;
+    const matchedChat = selectedConversation?.partnerId
+      ? chats.find((c) => c.partnerId === selectedConversation.partnerId)
+      : undefined;
+    badgeService.setActiveConversation(
+      selectedConversation?.partnerId || null,
+      matchedChat?.id || null,
+    );
+  }, [selectedConversation?.partnerId, chats]);
 
   useEffect(() => {
     if (!requestedPartnerId) {
@@ -484,11 +570,6 @@ export default function ChatScreen({
         receiverId: selectedConversation.partnerId,
         content: text.trim(),
       });
-      // Broadcast over Agora RTM for sub-second delivery
-      void rtmChatService.publishRealtimeMessage(
-        selectedConversation.partnerId,
-        result.message,
-      );
       setSelectedConversation((current) =>
         current?.partnerId === selectedConversation.partnerId
           ? {
@@ -567,6 +648,119 @@ export default function ChatScreen({
     selectedConversation.messagesRemaining === 0,
   );
 
+  const closeSafetyMenu = () => {
+    setShowSafetyMenu(false);
+    setSafetyModalView('menu');
+    setSafetyError(null);
+    setReportDetails('');
+    setReportReason('harassment');
+  };
+
+  const leaveConversationAfterAction = () => {
+    activePartnerIdRef.current = null;
+    badgeService.setActiveConversation(null, null);
+    setSelectedConversation(null);
+    setMessageError(null);
+    closeSafetyMenu();
+    void loadChats().finally(() => void badgeService.refresh());
+  };
+
+  const performUnmatch = async () => {
+    const matchId = selectedConversation?.matchId;
+    if (!matchId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await unmatchUser(matchId);
+      leaveConversationAfterAction();
+      Alert.alert('Unmatched', `You have unmatched with ${selectedConversation?.name || 'this user'}.`);
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to unmatch right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
+
+  const handleUnmatchFromChat = () => {
+    if (!selectedConversation?.matchId || isSafetySubmitting) return;
+    Alert.alert(
+      'Unmatch User',
+      `Are you sure you want to unmatch with ${selectedConversation.name}? This conversation will be removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unmatch',
+          style: 'destructive',
+          onPress: () => void performUnmatch(),
+        },
+      ],
+    );
+  };
+
+  const performBlock = async () => {
+    const partnerId = selectedConversation?.partnerId;
+    if (!partnerId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await blockUser(partnerId);
+      leaveConversationAfterAction();
+      Alert.alert(
+        'User Blocked',
+        `${selectedConversation?.name || 'This user'} has been blocked and can no longer contact you.`,
+      );
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to block user right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
+
+  const handleBlockFromChat = () => {
+    if (!selectedConversation?.partnerId || isSafetySubmitting) return;
+    Alert.alert(
+      'Block User',
+      `Block ${selectedConversation.name}? They will no longer see your profile, message, or call you. You can manage blocked users in Settings.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => void performBlock(),
+        },
+      ],
+    );
+  };
+
+  const handleSubmitReportFromChat = async () => {
+    const partnerId = selectedConversation?.partnerId;
+    if (!partnerId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await reportUser(
+        partnerId,
+        reportReason,
+        reportDetails.trim() || 'Reported from chat conversation',
+      );
+      closeSafetyMenu();
+      Alert.alert(
+        'Report Submitted',
+        'Thank you. Our safety team will review this report.',
+      );
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to submit report right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
+
   // RENDER DETAILED CHAT VIEW (WITH BACK NAVIGATION)
   if (selectedConversation) {
     return (
@@ -576,7 +770,13 @@ export default function ChatScreen({
           <View style={styles.detailHeader}>
             <TouchableOpacity
               style={styles.backBtn}
-              onPress={() => setSelectedConversation(null)}
+              onPress={() => {
+                activePartnerIdRef.current = null;
+                badgeService.setActiveConversation(null, null);
+                setSelectedConversation(null);
+                setMessageError(null);
+                void loadChats().finally(() => void badgeService.refresh());
+              }}
               activeOpacity={0.7}
             >
               <Ionicons name="chevron-back-outline" size={22} color="#111827" />
@@ -585,32 +785,55 @@ export default function ChatScreen({
             <View style={styles.detailHeaderInfo}>
               <Text style={styles.detailHeaderName}>{selectedConversation.name}</Text>
               <View style={styles.onlineStatusRow}>
-                  {selectedConversation.isOnline && <View style={styles.greenDot} />}
-                  <Text style={styles.onlineStatusText}>
-                    {selectedConversation.isOnline ? t('chats.activeNow') : t('chats.offline')}
-                  </Text>
+                {selectedConversation.isOnline && !selectedConversation.isUnavailable && (
+                  <View style={styles.greenDot} />
+                )}
+                <Text style={styles.onlineStatusText}>
+                  {selectedConversation.isUnavailable
+                    ? 'Unavailable'
+                    : selectedConversation.isOnline
+                      ? t('chats.activeNow')
+                      : t('chats.offline')}
+                </Text>
               </View>
             </View>
             <View style={styles.headerActions}>
+              {!selectedConversation.isUnavailable ? (
+                <>
+                  <TouchableOpacity
+                    style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Audio Call"
+                    onPress={() => void handleStartCall('audio')}
+                    disabled={isCalling}
+                  >
+                    <Ionicons name="call-outline" size={22} color="#111827" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Video Call"
+                    onPress={() => void handleStartCall('video')}
+                    disabled={isCalling}
+                  >
+                    <Ionicons name="videocam-outline" size={24} color="#111827" />
+                  </TouchableOpacity>
+                </>
+              ) : null}
               <TouchableOpacity
-                style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
+                style={styles.headerActionBtn}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Audio Call"
-                onPress={() => void handleStartCall('audio')}
-                disabled={isCalling}
+                accessibilityLabel="Chat safety options"
+                onPress={() => {
+                  setSafetyModalView('menu');
+                  setSafetyError(null);
+                  setShowSafetyMenu(true);
+                }}
               >
-                <Ionicons name="call-outline" size={22} color="#111827" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Video Call"
-                onPress={() => void handleStartCall('video')}
-                disabled={isCalling}
-              >
-                <Ionicons name="videocam-outline" size={24} color="#111827" />
+                <Ionicons name="ellipsis-vertical" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
           </View>
@@ -817,7 +1040,11 @@ export default function ChatScreen({
           ) : null}
 
           {/* Input Bar */}
-          {preMatchLimitReached ? (
+          {selectedConversation.isUnavailable ? (
+            <Text style={styles.messageLimitText}>
+              {selectedConversation.unavailableReason || 'Account unavailable. You cannot message or call this user right now.'}
+            </Text>
+          ) : preMatchLimitReached ? (
             <Text style={styles.messageLimitText}>
               {t('chats.limitReached', { name: selectedConversation.name })}
             </Text>
@@ -851,6 +1078,163 @@ export default function ChatScreen({
               </View>
             </>
           )}
+
+          {/* Chat Safety Menu Modal (Unmatch / Block / Report) */}
+          <Modal
+            visible={showSafetyMenu}
+            transparent
+            animationType="fade"
+            onRequestClose={closeSafetyMenu}
+          >
+            <View style={styles.safetyModalOverlay}>
+              <View style={styles.safetyModalCard}>
+                {safetyModalView === 'menu' ? (
+                  <>
+                    <Text style={styles.safetyModalTitle}>
+                      Manage Conversation
+                    </Text>
+                    <Text style={styles.safetyModalSubtitle}>
+                      Choose an action for {selectedConversation.name}
+                    </Text>
+
+                    {safetyError ? (
+                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                    ) : null}
+
+                    {selectedConversation.isMatched && selectedConversation.matchId ? (
+                      <TouchableOpacity
+                        style={styles.safetyMenuBtn}
+                        onPress={handleUnmatchFromChat}
+                        disabled={isSafetySubmitting}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons name="heart-dislike-outline" size={20} color="#F59E0B" />
+                        <Text style={styles.safetyMenuBtnText}>Unmatch</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    <TouchableOpacity
+                      style={styles.safetyMenuBtn}
+                      onPress={handleBlockFromChat}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="ban-outline" size={20} color="#DC2626" />
+                      <Text style={[styles.safetyMenuBtnText, { color: '#DC2626' }]}>
+                        Block User
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.safetyMenuBtn}
+                      onPress={() => {
+                        setSafetyError(null);
+                        setSafetyModalView('report');
+                      }}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="flag-outline" size={20} color="#EF4444" />
+                      <Text style={[styles.safetyMenuBtnText, { color: '#EF4444' }]}>
+                        Report User
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.safetyCancelBtn}
+                      onPress={closeSafetyMenu}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.safetyCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.safetyModalTitle}>
+                      Report {selectedConversation.name}
+                    </Text>
+                    <Text style={styles.safetyModalSubtitle}>
+                      Select a reason and share optional details with our safety team.
+                    </Text>
+
+                    {[
+                      { value: 'harassment', label: 'Harassment or abusive behavior' },
+                      { value: 'inappropriate_content', label: 'Inappropriate content' },
+                      { value: 'fake_profile', label: 'Fake profile or scam' },
+                      { value: 'spam', label: 'Spam or solicitation' },
+                    ].map((opt) => {
+                      const active = reportReason === opt.value;
+                      return (
+                        <TouchableOpacity
+                          key={opt.value}
+                          style={[
+                            styles.reportReasonOption,
+                            active && styles.reportReasonOptionActive,
+                          ]}
+                          onPress={() => setReportReason(opt.value)}
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons
+                            name={active ? 'radio-button-on' : 'radio-button-off'}
+                            size={18}
+                            color={active ? '#0D7A74' : '#9CA3AF'}
+                          />
+                          <Text
+                            style={[
+                              styles.reportReasonText,
+                              active && { color: '#0F172A', fontWeight: '600' },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+
+                    <TextInput
+                      style={styles.reportDetailsInput}
+                      placeholder="Optional details (what happened?)"
+                      placeholderTextColor="#9CA3AF"
+                      value={reportDetails}
+                      onChangeText={setReportDetails}
+                      multiline
+                      maxLength={500}
+                    />
+
+                    {safetyError ? (
+                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                    ) : null}
+
+                    <View style={styles.reportActionsRow}>
+                      <TouchableOpacity
+                        style={styles.reportBackBtn}
+                        onPress={() => {
+                          setSafetyError(null);
+                          setSafetyModalView('menu');
+                        }}
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text style={styles.safetyCancelText}>Back</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.reportSubmitBtn,
+                          isSafetySubmitting && { opacity: 0.6 },
+                        ]}
+                        onPress={() => void handleSubmitReportFromChat()}
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text style={styles.reportSubmitText}>
+                          {isSafetySubmitting ? 'Submitting...' : 'Submit Report'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </View>
+            </View>
+          </Modal>
         </View>
       </SafeAreaView>
     );
@@ -1770,5 +2154,128 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  safetyModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  safetyModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  safetyModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  safetyModalSubtitle: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  safetyMenuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 10,
+  },
+  safetyMenuBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  safetyCancelBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+  },
+  safetyCancelText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  safetyErrorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  reportReasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 8,
+  },
+  reportReasonOptionActive: {
+    borderColor: '#0D7A74',
+    backgroundColor: '#F0FDFA',
+  },
+  reportReasonText: {
+    fontSize: 13.5,
+    color: '#4B5563',
+    flex: 1,
+  },
+  reportDetailsInput: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 76,
+    textAlignVertical: 'top',
+    fontSize: 13.5,
+    color: '#111827',
+    marginTop: 4,
+    marginBottom: 14,
+    backgroundColor: '#F9FAFB',
+  },
+  reportActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  reportBackBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+  },
+  reportSubmitBtn: {
+    flex: 1.5,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+  },
+  reportSubmitText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
