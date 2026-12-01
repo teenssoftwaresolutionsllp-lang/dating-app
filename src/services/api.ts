@@ -106,6 +106,7 @@ export async function uploadFormData<T>(
   path: string,
   formData: FormData,
   isRetry = false,
+  method = 'POST',
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
@@ -113,7 +114,7 @@ export async function uploadFormData<T>(
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
+    xhr.open(method, url);
 
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
@@ -141,7 +142,12 @@ export async function uploadFormData<T>(
         const refreshedToken = await tryRefreshToken();
         if (refreshedToken) {
           try {
-            const retryResult = await uploadFormData<T>(path, formData, true);
+            const retryResult = await uploadFormData<T>(
+              path,
+              formData,
+              true,
+              method,
+            );
             resolve(retryResult);
             return;
           } catch (retryErr) {
@@ -185,8 +191,13 @@ export async function apiRequest<T>(
     (Boolean(options.body) && typeof (options.body as any).append === 'function') ||
     (options.body as any)?.constructor?.name === 'FormData';
 
-  if (isFormData && options.body instanceof FormData) {
-    return uploadFormData<T>(path, options.body);
+  if (isFormData) {
+    return uploadFormData<T>(
+      path,
+      options.body as FormData,
+      isRetry,
+      (options.method || 'POST').toUpperCase(),
+    );
   }
 
   const requestHeaders: Record<string, string> = {

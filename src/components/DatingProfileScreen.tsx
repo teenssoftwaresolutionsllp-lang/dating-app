@@ -339,10 +339,10 @@ export default function DatingProfileScreen() {
       getDiscoveryFeed()
         .then((feed) => {
           const mapped = mapFeedToCards(feed);
-          if (mapped.length > 0) {
-            setCards(mapped);
-            setCurrentProfileIndex((prev) => (prev < mapped.length ? prev : 0));
-          }
+          setCards(mapped);
+          setCurrentProfileIndex((prev) =>
+            mapped.length > 0 && prev < mapped.length ? prev : 0,
+          );
         })
         .catch(() => {
           // Keep existing cards on background focus sync error

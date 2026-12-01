@@ -284,6 +284,28 @@ export async function reportUser(
   });
 }
 
+export interface BlockedUserItem {
+  userId: string;
+  name: string;
+  age: number | null;
+  city: string | null;
+  primaryPhoto: string | null;
+  blockedAt: string;
+}
+
+export async function getBlockedUsers(): Promise<BlockedUserItem[]> {
+  const items = await apiRequest<BlockedUserItem[]>("/api/v1/matches/blocked", {
+    method: "GET",
+  });
+  return Array.isArray(items) ? items : [];
+}
+
+export async function unblockUser(targetUserId: string): Promise<void> {
+  await apiRequest(`/api/v1/matches/block/${targetUserId}`, {
+    method: "DELETE",
+  });
+}
+
 export async function markLikesSeen(): Promise<void> {
   await apiRequest("/api/v1/matches/likes/mark-seen", {
     method: "POST",

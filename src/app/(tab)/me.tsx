@@ -109,16 +109,16 @@ function normalizeCompleteProfile(
   const langs =
     Array.isArray(data.languages) && data.languages.length > 0
       ? data.languages
-          .map((l: any) => (typeof l === "string" ? l : l.name))
-          .filter(Boolean)
-          .join(", ")
+        .map((l: any) => (typeof l === "string" ? l : l.name))
+        .filter(Boolean)
+        .join(", ")
       : current.languages;
 
   const ints =
     Array.isArray(data.interests) && data.interests.length > 0
       ? data.interests
-          .map((i: any) => (typeof i === "string" ? i : i.name))
-          .filter(Boolean)
+        .map((i: any) => (typeof i === "string" ? i : i.name))
+        .filter(Boolean)
       : current.interests;
 
   const locationParts = [
@@ -462,7 +462,7 @@ export default function MeScreen({
       Alert.alert(
         "Photo Verification Failed",
         e?.message ||
-          "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
+        "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
       );
     }
   };
@@ -1068,10 +1068,24 @@ export default function MeScreen({
               )}
             </View>
 
-            <View style={styles.galleryGrid}>
-              {[0, 1, 2].map((slotIdx) => {
-                const photo = galleryPhotos[slotIdx];
-                if (photo) {
+            {galleryPhotos.length === 0 ? (
+              <View style={styles.galleryEmptyState}>
+                {galleryBusyId === "adding" ? (
+                  <View style={styles.galleryUploadingRow}>
+                    <ActivityIndicator size="small" color="#0F766E" />
+                    <Text style={styles.galleryEmptyText}>
+                      Uploading photo...
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.galleryEmptyText}>
+                    No photos uploaded. Please upload a photo.
+                  </Text>
+                )}
+              </View>
+            ) : (
+              <View style={styles.galleryGrid}>
+                {galleryPhotos.map((photo, slotIdx) => {
                   const isBusy = galleryBusyId === photo.id;
                   return (
                     <View key={photo.id} style={styles.galleryCard}>
@@ -1104,35 +1118,9 @@ export default function MeScreen({
                       )}
                     </View>
                   );
-                }
-
-                const isAddingSlot =
-                  slotIdx === galleryPhotos.length && galleryBusyId === "adding";
-                return (
-                  <TouchableOpacity
-                    key={`empty-slot-${slotIdx}`}
-                    style={styles.galleryEmptyCard}
-                    onPress={openAddGalleryPhotoPicker}
-                    activeOpacity={0.75}
-                    disabled={galleryBusyId !== null}
-                  >
-                    {isAddingSlot ? (
-                      <ActivityIndicator size="small" color="#0F766E" />
-                    ) : (
-                      <>
-                        <View style={styles.galleryAddIconCircle}>
-                          <Ionicons name="add" size={20} color="#0F766E" />
-                        </View>
-                        <Text style={styles.galleryAddText}>Add Photo</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <Text style={styles.galleryHelperText}>
-              These gallery photos appear after your main profile photo on the Matches screen.
-            </Text>
+                })}
+              </View>
+            )}
           </View>
 
           {/* Section 1: About Me */}
@@ -1182,12 +1170,12 @@ export default function MeScreen({
                 : profile.vibes && profile.vibes.length > 0
                   ? profile.vibes
                   : [
-                      "Caring",
-                      "Fun & Funny",
-                      "Peaceful",
-                      "Deep Talks",
-                      "Positive",
-                    ]
+                    "Caring",
+                    "Fun & Funny",
+                    "Peaceful",
+                    "Deep Talks",
+                    "Positive",
+                  ]
               ).map((trait, index) => (
                 <View key={index} style={styles.vibeItem}>
                   <View style={styles.vibeIconCircle}>
@@ -1442,7 +1430,7 @@ export default function MeScreen({
                     </Text>
                     <Text style={styles.partnerItemValue}>
                       {partnerPrefs.religionPreferences &&
-                      partnerPrefs.religionPreferences.length > 0
+                        partnerPrefs.religionPreferences.length > 0
                         ? partnerPrefs.religionPreferences.join(", ")
                         : t('profile.openToAll')}
                     </Text>
@@ -2257,7 +2245,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   galleryCard: {
-    flex: 1,
+    width: "31.5%",
     aspectRatio: 0.78,
     borderRadius: 14,
     overflow: "hidden",
@@ -2291,38 +2279,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  galleryEmptyCard: {
-    flex: 1,
-    aspectRatio: 0.78,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: "#CBD5E1",
+  galleryEmptyState: {
     backgroundColor: "#F8FAFC",
-    justifyContent: "center",
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     alignItems: "center",
-    paddingHorizontal: 6,
-    gap: 6,
-  },
-  galleryAddIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#E6FFFA",
     justifyContent: "center",
+  },
+  galleryUploadingRow: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 8,
   },
-  galleryAddText: {
-    fontSize: 11.5,
-    fontWeight: "600",
-    color: "#0F766E",
-    fontFamily: "DM_Sans_500Medium",
-  },
-  galleryHelperText: {
-    marginTop: 8,
-    fontSize: 11.5,
+  galleryEmptyText: {
+    fontSize: 13,
     color: "#64748B",
-    fontFamily: "DM_Sans_400Regular",
+    fontFamily: "DM_Sans_500Medium",
+    textAlign: "center",
   },
   /* Gallery Three-Dots Menu Sheet & Confirm Modal */
   sheetBackdrop: {

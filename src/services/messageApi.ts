@@ -2,6 +2,7 @@ import { apiRequest } from './api';
 
 export interface ChatConversationItem {
   conversationId: string;
+  matchId?: string | null;
   partner: {
     id: string;
     name: string;
@@ -49,6 +50,7 @@ export interface SingleChatMessage {
 
 export interface ConversationHistory {
   items: SingleChatMessage[];
+  matchId?: string | null;
   isMatched: boolean;
   messagesRemaining: number | null;
   isUnavailable?: boolean;
