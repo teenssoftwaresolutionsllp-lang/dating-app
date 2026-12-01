@@ -2,11 +2,13 @@ import { apiRequest } from './api';
 
 export interface ChatConversationItem {
   conversationId: string;
+  matchId?: string | null;
   partner: {
     id: string;
     name: string;
     primaryPhoto: string | null;
     isOnline: boolean;
+    isUnavailable?: boolean;
     trustScore?: {
       totalScore: number;
     };
@@ -23,6 +25,8 @@ export interface ChatConversationItem {
   lastActivityAt: string;
   isMatched: boolean;
   messagesRemaining: number | null;
+  isUnavailable?: boolean;
+  unavailableReason?: string;
 }
 
 export interface SingleChatMessage {
@@ -46,8 +50,11 @@ export interface SingleChatMessage {
 
 export interface ConversationHistory {
   items: SingleChatMessage[];
+  matchId?: string | null;
   isMatched: boolean;
   messagesRemaining: number | null;
+  isUnavailable?: boolean;
+  unavailableReason?: string;
 }
 
 export async function getConversations(): Promise<ChatConversationItem[]> {
@@ -92,6 +99,13 @@ export async function sendMessage(payload: {
 export async function likeConversation(partnerUserId: string): Promise<void> {
   await apiRequest<{ isMatched: boolean }>(
     `/api/v1/messages/${partnerUserId}/like`,
+    { method: 'POST' },
+  );
+}
+
+export async function markConversationAsRead(partnerUserId: string): Promise<void> {
+  await apiRequest<{ conversationId: string | null; markedCount: number }>(
+    `/api/v1/messages/${partnerUserId}/read`,
     { method: 'POST' },
   );
 }
