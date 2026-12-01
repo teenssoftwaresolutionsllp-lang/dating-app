@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { SubscriptionIcon } from '@/components/SettingsIcons';
 
 interface SecurityItem {
@@ -63,6 +64,7 @@ const SECURITY_ITEMS: SecurityItem[] = [
 export default function TermsAndSecurityScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const [activeItem, setActiveItem] = useState<SecurityItem | null>(null);
 
   const getItemTitle = (id: string, fallback: string) => {
@@ -125,21 +127,23 @@ export default function TermsAndSecurityScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('editScreens.termsAndSecurity.title')}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.termsAndSecurity.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -151,17 +155,17 @@ export default function TermsAndSecurityScreen() {
           {SECURITY_ITEMS.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.cardItem}
+              style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
               activeOpacity={0.75}
               onPress={() => handleAction(item)}
             >
               <View style={styles.cardLeft}>
                 <View style={styles.iconContainer}>
-                  <SubscriptionIcon size={24} color="#0D7A74" />
+                  <SubscriptionIcon size={24} color={brandIconColor} />
                 </View>
                 <View style={styles.textContainer}>
-                  <Text style={styles.itemTitle}>{getItemTitle(item.id, item.title)}</Text>
-                  <Text style={styles.itemSubtitle}>{getItemSubtitle(item.id, item.subtitle)}</Text>
+                  <Text style={[styles.itemTitle, { color: theme.text }]}>{getItemTitle(item.id, item.title)}</Text>
+                  <Text style={[styles.itemSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>{getItemSubtitle(item.id, item.subtitle)}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -176,12 +180,12 @@ export default function TermsAndSecurityScreen() {
           onRequestClose={() => setActiveItem(null)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <View style={[styles.modalIconCircle, { backgroundColor: '#E6FFFA' }]}>
-                <SubscriptionIcon size={30} color="#0D7A74" />
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
+              <View style={[styles.modalIconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}>
+                <SubscriptionIcon size={30} color={brandIconColor} />
               </View>
-              <Text style={styles.modalTitle}>{activeItem ? getItemTitle(activeItem.id, activeItem.title) : ''}</Text>
-              <Text style={styles.modalDesc}>{activeItem ? getItemDetails(activeItem.id, activeItem.details) : ''}</Text>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>{activeItem ? getItemTitle(activeItem.id, activeItem.title) : ''}</Text>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>{activeItem ? getItemDetails(activeItem.id, activeItem.details) : ''}</Text>
               <TouchableOpacity
                 style={styles.modalPrimaryBtn}
                 onPress={() => setActiveItem(null)}

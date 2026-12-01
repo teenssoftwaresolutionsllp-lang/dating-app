@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { getStoredUserProfile, updateStoredUserProfile } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 
@@ -27,6 +28,7 @@ const SUGGESTIONS = [
 export default function EditAboutScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const profile = getStoredUserProfile();
   const [aboutText, setAboutText] = useState(profile.about || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,22 +59,24 @@ export default function EditAboutScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <View style={styles.container}>
+        <View style={[styles.container, { backgroundColor: theme.background }]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
             <TouchableOpacity style={styles.backBtn} onPress={handleBack} activeOpacity={0.7}>
-              <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+              <Ionicons name="chevron-back" size={24} color={brandIconColor} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>{t('editScreens.about.title')}</Text>
-            <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave} activeOpacity={0.8}>
-              <Text style={styles.saveHeaderBtnText}>{t('common.save')}</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.about.title')}</Text>
+            <TouchableOpacity style={[styles.saveHeaderBtn, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]} onPress={handleSave} activeOpacity={0.8}>
+              <Text style={[styles.saveHeaderBtnText, { color: brandIconColor }]}>{t('common.save')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -81,15 +85,15 @@ export default function EditAboutScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.sectionHeading}>{t('editScreens.about.aboutYou')}</Text>
-            <Text style={styles.sectionSubtitle}>
+            <Text style={[styles.sectionHeading, { color: theme.text }]}>{t('editScreens.about.aboutYou')}</Text>
+            <Text style={[styles.sectionSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
               {t('editScreens.about.desc')}
             </Text>
 
             {/* Bio Text Input */}
-            <View style={styles.inputContainer}>
+            <View style={[styles.inputContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}>
               <TextInput
-                style={styles.textArea}
+                style={[styles.textArea, { color: theme.text }]}
                 multiline
                 numberOfLines={6}
                 value={aboutText}
@@ -103,17 +107,17 @@ export default function EditAboutScreen() {
             </View>
 
             {/* Quick Inspiration Prompts */}
-            <Text style={styles.suggestionsHeading}>{t('editScreens.about.inspiration')}</Text>
+            <Text style={[styles.suggestionsHeading, { color: theme.text }]}>{t('editScreens.about.inspiration')}</Text>
             <View style={styles.suggestionsWrapper}>
               {SUGGESTIONS.map((item, idx) => (
                 <TouchableOpacity
                   key={idx}
-                  style={styles.suggestionChip}
+                  style={[styles.suggestionChip, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}
                   onPress={() => handleAddSuggestion(item)}
                   activeOpacity={0.75}
                 >
-                  <Ionicons name="add-circle-outline" size={16} color="#0D7A74" />
-                  <Text style={styles.suggestionText}>{item}</Text>
+                  <Ionicons name="add-circle-outline" size={16} color={brandIconColor} />
+                  <Text style={[styles.suggestionText, { color: isDark ? '#CBD5E1' : '#334155' }]}>{item}</Text>
                 </TouchableOpacity>
               ))}
             </View>

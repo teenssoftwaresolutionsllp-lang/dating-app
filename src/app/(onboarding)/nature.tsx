@@ -56,7 +56,7 @@ const NATURE_KEY_MAP: Record<string, string> = {
 export default function NatureScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const initialDraft = getOnboardingProfileDraft();
   const initialTraits =
     Array.isArray(initialDraft.nature) && initialDraft.nature.length > 0

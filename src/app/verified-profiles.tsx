@@ -46,7 +46,8 @@ export default function VerifiedProfilesScreen() {
   };
 
   const handleBack = () => {
-    router.replace('/' as any);
+    // router.replace('/' as any);
+    router.push('/' as any);
   }
 
 

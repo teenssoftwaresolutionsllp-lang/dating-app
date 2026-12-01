@@ -22,6 +22,7 @@ import { CustomTabBar } from './CustomTabBar';
 import { useTranslation } from 'react-i18next';
 import { formatApiImageUrl } from '@/services/api';
 import { viewerService } from '@/services/viewerService';
+import { useTheme } from '@/hooks/use-theme';
 import {
   getInterestLabel,
   getInterestEnglishLabel,
@@ -273,6 +274,8 @@ type ProfileCard = {
 
 export default function DatingProfileScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const { t, i18n } = useTranslation();
   const isTelugu = i18n.language === 'te' || i18n.language?.startsWith('te');
   const [currentProfileIndex, setCurrentProfileIndex] = useState(0);
@@ -636,9 +639,9 @@ export default function DatingProfileScreen() {
   };
 
   return (
-    <View style={styles.outerContainer}>
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.outerContainer, { backgroundColor: theme.background }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
 
         {/* MATCHES SCREEN (Main Dating Profile Screen with multi-image carousel) */}
         <View style={{ flex: 1 }}>
@@ -655,16 +658,16 @@ export default function DatingProfileScreen() {
               )}
 
               {/* Top Header Bar with Profile Viewers Eye Icon (Matching Reference Image 1) */}
-              <View style={styles.topHeaderNav}>
+              <View style={[styles.topHeaderNav, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228', borderBottomColor: '#1F2228' }]}>
                 <View style={styles.topHeaderSpacer} />
                 <TouchableOpacity
-                  style={styles.viewersIconButton}
+                  style={[styles.viewersIconButton, isDark && { backgroundColor: '#1E2024' }]}
                   onPress={() => router.push('/profile-viewers' as any)}
                   activeOpacity={0.7}
                   accessibilityRole="button"
                   accessibilityLabel={`View Profile Viewers${viewersCount > 0 ? `, ${viewersCount} new` : ''}`}
                 >
-                  <Ionicons name="eye-outline" size={20} color="#0D7A74" />
+                  <Ionicons name="eye-outline" size={20} color={isDark ? '#2DD4BF' : '#0D7A74'} />
                   {viewersCount > 0 && (
                     <View style={styles.viewersBadge}>
                       <Text style={styles.viewersBadgeText}>
@@ -677,7 +680,7 @@ export default function DatingProfileScreen() {
 
               {/* Main Scrollable Content with Animated Slide */}
               <ScrollView
-                style={styles.mainScrollView}
+                style={[styles.mainScrollView, { backgroundColor: theme.background }]}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
               >
@@ -763,7 +766,7 @@ export default function DatingProfileScreen() {
                   <View style={styles.profileDetailsHeader}>
                     <View style={styles.nameRow}>
                       {(currentProfile.name || currentProfile.age != null || currentProfile.height) && (
-                        <Text style={styles.profileName}>
+                        <Text style={[styles.profileName, { color: theme.text }]}>
                           {currentProfile.name}
                           {currentProfile.age != null ? `, ${currentProfile.age}` : ''}
                           {currentProfile.height ? ` · ${currentProfile.height}` : ''}
@@ -782,8 +785,8 @@ export default function DatingProfileScreen() {
                     {/* Location Line */}
                     {currentProfile.location && (
                       <View style={styles.locationRow}>
-                        <Ionicons name="location-sharp" size={16} color="#111827" />
-                        <Text style={styles.locationText}>{currentProfile.location}</Text>
+                        <Ionicons name="location-sharp" size={16} color={isDark ? '#9CA3AF' : '#111827'} />
+                        <Text style={[styles.locationText, { color: theme.subtext }]}>{currentProfile.location}</Text>
                       </View>
                     )}
                   </View>
@@ -791,11 +794,11 @@ export default function DatingProfileScreen() {
 
                   {/* About Me Section */}
                   {(currentProfile.about || currentProfile.interests.length > 0) && (
-                    <View style={styles.aboutMeCard}>
+                    <View style={[styles.aboutMeCard, isDark && { backgroundColor: '#211A2C' }]}>
                       {currentProfile.about && (
                         <>
-                          <Text style={styles.aboutMeTitle}>{t('matches.aboutMe')}</Text>
-                          <Text style={styles.aboutMeText}>{currentProfile.about}</Text>
+                          <Text style={[styles.aboutMeTitle, isDark && { color: '#F3F4F6' }]}>{t('matches.aboutMe')}</Text>
+                          <Text style={[styles.aboutMeText, isDark && { color: '#E2E8F0' }]}>{currentProfile.about}</Text>
                         </>
                       )}
 
@@ -806,18 +809,18 @@ export default function DatingProfileScreen() {
                               const teluguText = getInterestLabel(interest, t) || interest;
                               const englishText = getInterestEnglishLabel(interest) || interest;
                               return (
-                                <View key={idx} style={styles.interestChipTelugu}>
-                                  <Text style={styles.interestChipTeluguText}>{teluguText}</Text>
+                                <View key={idx} style={[styles.interestChipTelugu, isDark && { backgroundColor: '#1E2024' }]}>
+                                  <Text style={[styles.interestChipTeluguText, isDark && { color: '#F3F4F6' }]}>{teluguText}</Text>
                                   {Boolean(englishText && englishText !== teluguText) && (
-                                    <Text style={styles.interestChipEnglishSubText}>{englishText}</Text>
+                                    <Text style={[styles.interestChipEnglishSubText, isDark && { color: '#9CA3AF' }]}>{englishText}</Text>
                                   )}
                                 </View>
                               );
                             }
 
                             return (
-                              <View key={idx} style={styles.interestChip}>
-                                <Text style={styles.interestChipText}>{getInterestLabel(interest, t) || interest}</Text>
+                              <View key={idx} style={[styles.interestChip, isDark && { backgroundColor: '#1E2024' }]}>
+                                <Text style={[styles.interestChipText, isDark && { color: '#F3F4F6' }]}>{getInterestLabel(interest, t) || interest}</Text>
                               </View>
                             );
                           })}
@@ -830,15 +833,15 @@ export default function DatingProfileScreen() {
                   {(currentProfile.education || currentProfile.profession) && (
                     <View style={styles.professionContainer}>
                       {currentProfile.education && (
-                        <View style={styles.professionPill}>
-                          <Ionicons name="school-outline" size={18} color="#0D9488" />
-                          <Text style={styles.professionPillText}>{getEducationLabel(currentProfile.education, t) || currentProfile.education}</Text>
+                        <View style={[styles.professionPill, isDark && { backgroundColor: '#133935' }]}>
+                          <Ionicons name="school-outline" size={18} color={isDark ? '#2DD4BF' : '#0D9488'} />
+                          <Text style={[styles.professionPillText, isDark && { color: '#2DD4BF' }]}>{getEducationLabel(currentProfile.education, t) || currentProfile.education}</Text>
                         </View>
                       )}
                       {currentProfile.profession && (
-                        <View style={styles.professionPill}>
-                          <Ionicons name="briefcase-outline" size={18} color="#0D9488" />
-                          <Text style={styles.professionPillText}>{getProfessionLabel(currentProfile.profession, t) || currentProfile.profession}</Text>
+                        <View style={[styles.professionPill, isDark && { backgroundColor: '#133935' }]}>
+                          <Ionicons name="briefcase-outline" size={18} color={isDark ? '#2DD4BF' : '#0D9488'} />
+                          <Text style={[styles.professionPillText, isDark && { color: '#2DD4BF' }]}>{getProfessionLabel(currentProfile.profession, t) || currentProfile.profession}</Text>
                         </View>
                       )}
                     </View>
@@ -849,64 +852,64 @@ export default function DatingProfileScreen() {
                     currentProfile.lookingFor || currentProfile.religion || currentProfile.relationshipStatus) && (
                       <View style={styles.attributesGrid}>
                         {currentProfile.foodPreference && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="restaurant-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.foodPreferences')}</Text>
+                              <Ionicons name="restaurant-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.foodPreferences')}</Text>
                             </View>
-                            <Text style={styles.attributeValue}>{getFoodPreferenceLabel(currentProfile.foodPreference, t) || currentProfile.foodPreference}</Text>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getFoodPreferenceLabel(currentProfile.foodPreference, t) || currentProfile.foodPreference}</Text>
                           </View>
                         )}
 
                         {currentProfile.drinking && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="wine-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.drink')}</Text>
+                              <Ionicons name="wine-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.drink')}</Text>
                             </View>
-                            <Text style={styles.attributeValue}>{getDrinkingLabel(currentProfile.drinking, t) || currentProfile.drinking}</Text>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getDrinkingLabel(currentProfile.drinking, t) || currentProfile.drinking}</Text>
                           </View>
                         )}
 
                         {currentProfile.smoking && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="cloud-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.smoke')}</Text>
+                              <Ionicons name="cloud-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.smoke')}</Text>
                             </View>
-                            <Text style={styles.attributeValue}>{getSmokingLabel(currentProfile.smoking, t) || currentProfile.smoking}</Text>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getSmokingLabel(currentProfile.smoking, t) || currentProfile.smoking}</Text>
                           </View>
                         )}
 
                         {currentProfile.lookingFor && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="heart-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.lookingFor')}</Text>
+                              <Ionicons name="heart-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.lookingFor')}</Text>
                             </View>
-                            <Text style={styles.attributeValue} numberOfLines={1}>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]} numberOfLines={1}>
                               {getLookingForLabel(currentProfile.lookingFor, t) || currentProfile.lookingFor}
                             </Text>
                           </View>
                         )}
 
                         {currentProfile.religion && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="flower-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.religion')}</Text>
+                              <Ionicons name="flower-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.religion')}</Text>
                             </View>
-                            <Text style={styles.attributeValue}>{getReligionLabel(currentProfile.religion, t) || currentProfile.religion}</Text>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getReligionLabel(currentProfile.religion, t) || currentProfile.religion}</Text>
                           </View>
                         )}
 
                         {currentProfile.relationshipStatus && (
-                          <View style={styles.attributeBox}>
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
                             <View style={styles.attributeHeaderRow}>
-                              <Ionicons name="person-outline" size={15} color="#0D7A74" />
-                              <Text style={styles.attributeTitle}>{t('matches.relationshipStatus')}</Text>
+                              <Ionicons name="person-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.relationshipStatus')}</Text>
                             </View>
-                            <Text style={styles.attributeValue}>{getRelationshipLabel(currentProfile.relationshipStatus, t) || currentProfile.relationshipStatus}</Text>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getRelationshipLabel(currentProfile.relationshipStatus, t) || currentProfile.relationshipStatus}</Text>
                           </View>
                         )}
                       </View>
@@ -915,7 +918,7 @@ export default function DatingProfileScreen() {
                   {/* Nature Section (Dynamically rendered from candidate's real nature traits) */}
                   {currentProfile.nature.length > 0 && (
                     <View style={styles.myVibesSection}>
-                      <Text style={styles.myVibesTitle}>{t('matches.nature')}</Text>
+                      <Text style={[styles.myVibesTitle, { color: theme.text }]}>{t('matches.nature')}</Text>
                       <View style={[styles.myVibesRow, { width: cardWidth }]}>
                         {currentProfile.nature.map((trait: string, idx: number) => {
                           const vibeItemWidth = Math.floor((cardWidth - 24) / 3);
@@ -923,13 +926,13 @@ export default function DatingProfileScreen() {
                             const { telugu, english } = getNatureTeluguAndEnglish(trait, t);
                             return (
                               <View key={idx} style={[styles.vibeItem, { width: vibeItemWidth }]}>
-                                <View style={styles.vibeIconCircle}>
-                                  <Ionicons name={getMatchVibeIcon(trait)} size={18} color="#0D7A74" />
+                                <View style={[styles.vibeIconCircle, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}>
+                                  <Ionicons name={getMatchVibeIcon(trait)} size={18} color={isDark ? '#2DD4BF' : '#0D7A74'} />
                                 </View>
                                 <View style={styles.vibeLabelTeluguWrap}>
-                                  <Text style={styles.vibeLabelTeluguText} numberOfLines={2}>{telugu}</Text>
+                                  <Text style={[styles.vibeLabelTeluguText, isDark && { color: '#E2E8F0' }]} numberOfLines={2}>{telugu}</Text>
                                   {Boolean(english && english !== telugu) && (
-                                    <Text style={styles.vibeLabelEnglishSubText} numberOfLines={1}>{english}</Text>
+                                    <Text style={[styles.vibeLabelEnglishSubText, isDark && { color: '#9CA3AF' }]} numberOfLines={1}>{english}</Text>
                                   )}
                                 </View>
                               </View>
@@ -938,10 +941,10 @@ export default function DatingProfileScreen() {
 
                           return (
                             <View key={idx} style={[styles.vibeItem, { width: vibeItemWidth }]}>
-                              <View style={styles.vibeIconCircle}>
-                                <Ionicons name={getMatchVibeIcon(trait)} size={18} color="#0D7A74" />
+                              <View style={[styles.vibeIconCircle, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}>
+                                <Ionicons name={getMatchVibeIcon(trait)} size={18} color={isDark ? '#2DD4BF' : '#0D7A74'} />
                               </View>
-                              <Text style={styles.vibeLabel} numberOfLines={1}>
+                              <Text style={[styles.vibeLabel, isDark && { color: '#E2E8F0' }]} numberOfLines={1}>
                                 {getNatureLabel(trait, t) || trait}
                               </Text>
                             </View>
@@ -1044,9 +1047,9 @@ export default function DatingProfileScreen() {
               {/* Mutual Match Celebration Modal */}
               {matchModalData && (
                 <View style={styles.matchModalOverlay}>
-                  <View style={styles.matchModalCard}>
-                    <Text style={styles.matchModalTitle}>{t('matches.itsAMatch')}</Text>
-                    <Text style={styles.matchModalSubtitle}>
+                  <View style={[styles.matchModalCard, isDark && { backgroundColor: '#18191D' }]}>
+                    <Text style={[styles.matchModalTitle, { color: theme.text }]}>{t('matches.itsAMatch')}</Text>
+                    <Text style={[styles.matchModalSubtitle, { color: theme.subtext }]}>
                       {matchModalData.name
                         ? t('matches.matchModalSub', { name: matchModalData.name })
                         : t('matches.matchModalSubDefault')}
@@ -1066,7 +1069,7 @@ export default function DatingProfileScreen() {
                       onPress={() => setMatchModalData(null)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.matchModalSecondaryBtnText}>{t('matches.keepSwiping')}</Text>
+                      <Text style={[styles.matchModalSecondaryBtnText, { color: theme.subtext }]}>{t('matches.keepSwiping')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1075,19 +1078,19 @@ export default function DatingProfileScreen() {
               {/* Safety & Moderation Modal */}
               {showSafetyModal && (
                 <View style={styles.matchModalOverlay}>
-                  <View style={styles.safetyModalCard}>
-                    <Text style={styles.safetyModalTitle}>{t('matches.safetyTitle')}</Text>
+                  <View style={[styles.safetyModalCard, isDark && { backgroundColor: '#18191D' }]}>
+                    <Text style={[styles.safetyModalTitle, { color: theme.text }]}>{t('matches.safetyTitle')}</Text>
                     {safetyActionStatus ? (
                       <Text style={styles.safetyActionFeedback}>{safetyActionStatus}</Text>
                     ) : (
                       <>
-                        <Text style={styles.safetyModalSubtitle}>
+                        <Text style={[styles.safetyModalSubtitle, { color: theme.subtext }]}>
                           {currentProfile.name
                             ? t('matches.manageConnection', { name: currentProfile.name })
                             : t('matches.manageProfile')}
                         </Text>
                         <TouchableOpacity
-                          style={styles.safetyActionBtn}
+                          style={[styles.safetyActionBtn, isDark && { backgroundColor: '#381616' }]}
                           onPress={() => handleReportUser('fake_profile')}
                           activeOpacity={0.8}
                         >
@@ -1096,7 +1099,7 @@ export default function DatingProfileScreen() {
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                          style={styles.safetyActionBtn}
+                          style={[styles.safetyActionBtn, isDark && { backgroundColor: '#381616' }]}
                           onPress={handleBlockUser}
                           activeOpacity={0.8}
                         >
@@ -1109,7 +1112,7 @@ export default function DatingProfileScreen() {
                           onPress={() => setShowSafetyModal(false)}
                           activeOpacity={0.7}
                         >
-                          <Text style={styles.safetyCancelBtnText}>{t('common.cancel')}</Text>
+                          <Text style={[styles.safetyCancelBtnText, { color: theme.subtext }]}>{t('common.cancel')}</Text>
                         </TouchableOpacity>
                       </>
                     )}
@@ -1120,7 +1123,7 @@ export default function DatingProfileScreen() {
           ) : (
             <View style={styles.emptyFeedContainer}>
               <Ionicons name="sparkles-outline" size={44} color="#FF6584" style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyFeedTitle}>
+              <Text style={[styles.emptyFeedTitle, { color: theme.text }]}>
                 {isLoading
                   ? 'Loading profiles…'
                   : feedError
@@ -1128,12 +1131,12 @@ export default function DatingProfileScreen() {
                     : 'No more new profiles'}
               </Text>
               {!isLoading && !feedError && (
-                <Text style={styles.emptyFeedMessage}>
+                <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>
                   You've swiped through all available candidates. Tap below to reload and explore profiles again!
                 </Text>
               )}
               {!isLoading && feedError && (
-                <Text style={styles.emptyFeedMessage}>{feedError}</Text>
+                <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>{feedError}</Text>
               )}
               {!isLoading && (
                 <TouchableOpacity

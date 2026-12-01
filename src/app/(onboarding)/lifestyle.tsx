@@ -49,7 +49,7 @@ const OPTION_KEYS: Record<string, string> = {
 export default function LifestyleHabitsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const initialDraft = getOnboardingProfileDraft();
   const [selectedDrinking, setSelectedDrinking] = useState<string | null>(
     initialDraft.drinking || null,

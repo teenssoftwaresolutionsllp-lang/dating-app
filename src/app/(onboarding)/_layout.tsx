@@ -1,9 +1,17 @@
 import { Stack } from 'expo-router';
 import React from 'react';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function OnboardingLayout() {
+  const theme = useTheme();
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+        contentStyle: { backgroundColor: theme.background },
+      }}
+    >
       <Stack.Screen name="set-profile" />
       <Stack.Screen name="birthday" />
       <Stack.Screen name="location" />

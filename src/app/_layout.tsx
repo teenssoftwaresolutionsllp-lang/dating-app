@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Stack, router } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import {
   DMSans_400Regular,
   DMSans_500Medium,
@@ -14,6 +15,7 @@ import { Platform, View, StyleSheet } from 'react-native';
 import '@/i18n';
 import { LanguageProvider } from '@/context/LanguageContext';
 import '@/global.css';
+import { useTheme } from '@/hooks/use-theme';
 
 import { IncomingCallOverlay } from '@/components/IncomingCallOverlay';
 import { AppToastOverlay } from '@/components/AppToast';
@@ -26,6 +28,8 @@ if (Platform.OS !== 'web') {
 }
 
 export default function RootLayout() {
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const [fontsLoaded, fontError] = useFonts({
     DM_Sans_400Regular: DMSans_400Regular,
     DM_Sans_500Medium: DMSans_500Medium,
@@ -72,7 +76,13 @@ export default function RootLayout() {
 
   const content = (
     <>
-      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
       {Platform.OS !== 'web' && <AnimatedSplashOverlay />}
       <IncomingCallOverlay />
       <AppToastOverlay />
@@ -80,11 +90,11 @@ export default function RootLayout() {
   );
 
   return (
-    <SafeAreaProvider style={styles.provider}>
+    <SafeAreaProvider style={[styles.provider, { backgroundColor: theme.background }]}>
       <LanguageProvider>
         {Platform.OS === 'web' ? (
           <View style={styles.webOuterContainer}>
-            <View style={styles.webAppContainer}>
+            <View style={[styles.webAppContainer, { backgroundColor: theme.background }]}>
               {content}
             </View>
           </View>

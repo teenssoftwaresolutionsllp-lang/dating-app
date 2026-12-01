@@ -26,7 +26,7 @@ type PlanType = 'monthly' | 'yearly';
 export default function SubscriptionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === '#ffffff';
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 
@@ -81,22 +81,25 @@ export default function SubscriptionScreen() {
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: isDark ? theme.background : '#FFFFFF' }]}
-      edges={['left', 'right']}
-    >
-      <StatusBar style="dark" />
+      edges={['left', 'right']}>
+      <StatusBar style={isDark ? 'light' : 'dark'}/>
 
-      <View style={styles.responsiveContainer}>
+      <View
+        style={[
+          styles.responsiveContainer,
+          { backgroundColor: isDark ? theme.background : '#FFFFFF' },
+        ]}>
         <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.scrollContent,
-            isCompact && styles.scrollContentCompact,
-            { flexGrow: 1 },
-          ]}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-          overScrollMode="never"
-        >
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isCompact && styles.scrollContentCompact,
+          { flexGrow: 1 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        overScrollMode="never"
+      >
           {/* Top Header Banner with exact background image and artwork */}
           <View
             style={[
@@ -105,12 +108,13 @@ export default function SubscriptionScreen() {
                 paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 12 : 8),
                 minHeight: responsiveHeaderHeight,
               },
+              isDark && { backgroundColor: '#000000' },
               isCompact && styles.headerBannerCompact,
             ]}
           >
             <Image
               source={require('@/assets/images/subscription-header-bg.png')}
-              style={styles.headerBgImage}
+              style={[styles.headerBgImage, isDark && { opacity: 0.25 }]}
               resizeMode="cover"
             />
 
@@ -123,7 +127,7 @@ export default function SubscriptionScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Ionicons name="chevron-back-outline" size={24} color="#111827" />
+                <Ionicons name="chevron-back-outline" size={24} color={isDark ? theme.text : '#111827'} />
               </Pressable>
 
               <Pressable
@@ -133,24 +137,28 @@ export default function SubscriptionScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Skip subscription"
               >
-                <Text style={styles.skipText}>{t('onboarding.steps.subscription.skip')}</Text>
-                <Ionicons name="chevron-forward" size={15} color="#111827" />
+                <Text style={[styles.skipText, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.skip')}</Text>
+                <Ionicons name="chevron-forward" size={15} color={isDark ? theme.text : '#111827'} />
               </Pressable>
             </View>
 
             {/* Header Title & Subtitle */}
             <View style={styles.headerTextCol}>
-              <Text style={[styles.mainTitle, isCompact && styles.mainTitleCompact]}>{t('onboarding.steps.subscription.findBetter')}</Text>
-              <Text style={[styles.mainTitle, isCompact && styles.mainTitleCompact]}>{t('onboarding.steps.subscription.connectDeeper')}</Text>
-              <Text style={[styles.subTitle, isCompact && styles.subTitleCompact]}>{t('onboarding.steps.subscription.subTitle')}</Text>
+              <Text style={[styles.mainTitle, isCompact && styles.mainTitleCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.findBetter')}</Text>
+              <Text style={[styles.mainTitle, isCompact && styles.mainTitleCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.connectDeeper')}</Text>
+              <Text style={[styles.subTitle, isCompact && styles.subTitleCompact, isDark && { color: '#94A3B8' }]}>{t('onboarding.steps.subscription.subTitle')}</Text>
             </View>
           </View>
 
           {/* Main Body Content grouped naturally at top */}
-          <View style={styles.bodyContent}>
-            <View>
+          <View
+            style={[
+              styles.bodyContent,
+              { backgroundColor: isDark ? theme.background : '#FFFFFF' },
+            ]}
+          >            <View>
               {/* "Choose your plan" Title */}
-              <Text style={[styles.sectionHeaderTitle, isCompact && styles.sectionHeaderTitleCompact]}>
+              <Text style={[styles.sectionHeaderTitle, isCompact && styles.sectionHeaderTitleCompact, isDark && { color: theme.text }]}>
                 {t('onboarding.steps.subscription.choosePlan')}
               </Text>
 
@@ -165,7 +173,9 @@ export default function SubscriptionScreen() {
                   style={[
                     styles.planCard,
                     isCompact && styles.planCardCompact,
-                    selectedPlan === 'monthly' ? styles.planCardSelected : styles.planCardUnselected,
+                    selectedPlan === 'monthly'
+                      ? (isDark ? styles.planCardSelectedDark : styles.planCardSelected)
+                      : (isDark ? styles.planCardUnselectedDark : styles.planCardUnselected),
                     Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
                   ]}
                   accessibilityRole="radio"
@@ -173,10 +183,10 @@ export default function SubscriptionScreen() {
                   accessibilityLabel="Monthly plan Rs. 299 per month"
                 >
                   <View style={styles.planCardContent}>
-                    <Text style={[styles.planTitle, isCompact && styles.planTitleCompact]}>{t('onboarding.steps.subscription.monthly')}</Text>
+                    <Text style={[styles.planTitle, isCompact && styles.planTitleCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.monthly')}</Text>
                     <View style={styles.priceRow}>
-                      <Text style={[styles.priceBold, isCompact && styles.priceBoldCompact]}>{t('onboarding.steps.subscription.monthlyPrice')}</Text>
-                      <Text style={[styles.priceUnit, isCompact && styles.priceUnitCompact]}>{t('onboarding.steps.subscription.perMonth')}</Text>
+                      <Text style={[styles.priceBold, isCompact && styles.priceBoldCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.monthlyPrice')}</Text>
+                      <Text style={[styles.priceUnit, isCompact && styles.priceUnitCompact, isDark && { color: '#94A3B8' }]}>{t('onboarding.steps.subscription.perMonth')}</Text>
                     </View>
                   </View>
 
@@ -185,10 +195,12 @@ export default function SubscriptionScreen() {
                     style={[
                       styles.radioOuter,
                       isCompact && styles.radioOuterCompact,
-                      selectedPlan === 'monthly' ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                      selectedPlan === 'monthly'
+                        ? (isDark ? styles.radioOuterSelectedDark : styles.radioOuterSelected)
+                        : (isDark ? styles.radioOuterUnselectedDark : styles.radioOuterUnselected),
                     ]}
                   >
-                    {selectedPlan === 'monthly' && <View style={[styles.radioInner, isCompact && styles.radioInnerCompact]} />}
+                    {selectedPlan === 'monthly' && <View style={[styles.radioInner, isCompact && styles.radioInnerCompact, isDark && styles.radioInnerDark]} />}
                   </View>
                 </Pressable>
 
@@ -201,7 +213,9 @@ export default function SubscriptionScreen() {
                   style={[
                     styles.planCard,
                     isCompact && styles.planCardCompact,
-                    selectedPlan === 'yearly' ? styles.planCardSelected : styles.planCardUnselected,
+                    selectedPlan === 'yearly'
+                      ? (isDark ? styles.planCardSelectedDark : styles.planCardSelected)
+                      : (isDark ? styles.planCardUnselectedDark : styles.planCardUnselected),
                     Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
                   ]}
                   accessibilityRole="radio"
@@ -209,12 +223,12 @@ export default function SubscriptionScreen() {
                   accessibilityLabel="Yearly plan Rs. 1999 per year, Just Rs. 167 per month"
                 >
                   <View style={styles.planCardContent}>
-                    <Text style={[styles.planTitle, isCompact && styles.planTitleCompact]}>{t('onboarding.steps.subscription.yearly')}</Text>
+                    <Text style={[styles.planTitle, isCompact && styles.planTitleCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.yearly')}</Text>
                     <View style={styles.priceRow}>
-                      <Text style={[styles.priceBold, isCompact && styles.priceBoldCompact]}>{t('onboarding.steps.subscription.yearlyPrice')}</Text>
-                      <Text style={[styles.priceUnit, isCompact && styles.priceUnitCompact]}>{t('onboarding.steps.subscription.perYear')}</Text>
+                      <Text style={[styles.priceBold, isCompact && styles.priceBoldCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.yearlyPrice')}</Text>
+                      <Text style={[styles.priceUnit, isCompact && styles.priceUnitCompact, isDark && { color: '#94A3B8' }]}>{t('onboarding.steps.subscription.perYear')}</Text>
                     </View>
-                    <Text style={[styles.discountSubtext, isCompact && styles.discountSubtextCompact]}>{t('onboarding.steps.subscription.yearlySubtext')}</Text>
+                    <Text style={[styles.discountSubtext, isCompact && styles.discountSubtextCompact, isDark && { color: '#00E4E8' }]}>{t('onboarding.steps.subscription.yearlySubtext')}</Text>
                   </View>
 
                   {/* Radio Button */}
@@ -222,18 +236,20 @@ export default function SubscriptionScreen() {
                     style={[
                       styles.radioOuter,
                       isCompact && styles.radioOuterCompact,
-                      selectedPlan === 'yearly' ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                      selectedPlan === 'yearly'
+                        ? (isDark ? styles.radioOuterSelectedDark : styles.radioOuterSelected)
+                        : (isDark ? styles.radioOuterUnselectedDark : styles.radioOuterUnselected),
                     ]}
                   >
-                    {selectedPlan === 'yearly' && <View style={[styles.radioInner, isCompact && styles.radioInnerCompact]} />}
+                    {selectedPlan === 'yearly' && <View style={[styles.radioInner, isCompact && styles.radioInnerCompact, isDark && styles.radioInnerDark]} />}
                   </View>
                 </Pressable>
               </View>
             </View>
 
             {/* Premium Benefits Section: positioned with balanced breathing room */}
-            <View style={[styles.benefitsCard, isCompact && styles.benefitsCardCompact]}>
-              <Text style={[styles.benefitsTitle, isCompact && styles.benefitsTitleCompact]}>{t('onboarding.steps.subscription.premiumBenefits')}</Text>
+            <View style={[styles.benefitsCard, isDark && styles.benefitsCardDark, isCompact && styles.benefitsCardCompact]}>
+              <Text style={[styles.benefitsTitle, isCompact && styles.benefitsTitleCompact, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.premiumBenefits')}</Text>
 
               <View style={[styles.benefitsList, isCompact && styles.benefitsListCompact]}>
                 {benefits.map((benefit, index) => (
@@ -244,12 +260,12 @@ export default function SubscriptionScreen() {
                       index === benefits.length - 1 && styles.benefitRowLast,
                     ]}
                   >
-                    <View style={[styles.heartIconBadge, isCompact && styles.heartIconBadgeCompact]}>
-                      <Ionicons name="heart" size={isCompact ? 14 : 16} color="#FF1493" />
+                    <View style={[styles.heartIconBadge, isDark && styles.heartIconBadgeDark, isCompact && styles.heartIconBadgeCompact]}>
+                      <Ionicons name="heart" size={isCompact ? 14 : 16} color={isDark ? '#FF3399' : '#FF1493'} />
                     </View>
                     <View style={styles.benefitTextCol}>
-                      <Text style={[styles.benefitItemTitle, isCompact && styles.benefitItemTitleCompact]}>{benefit.title}</Text>
-                      <Text style={[styles.benefitItemSubtitle, isCompact && styles.benefitItemSubtitleCompact]}>{benefit.subtitle}</Text>
+                      <Text style={[styles.benefitItemTitle, isCompact && styles.benefitItemTitleCompact, isDark && { color: theme.text }]}>{benefit.title}</Text>
+                      <Text style={[styles.benefitItemSubtitle, isCompact && styles.benefitItemSubtitleCompact, isDark && { color: '#94A3B8' }]}>{benefit.subtitle}</Text>
                     </View>
                   </View>
                 ))}
@@ -259,15 +275,27 @@ export default function SubscriptionScreen() {
         </ScrollView>
 
         {/* Bottom Subscription CTA Button matching exact responsive positioning */}
-        <View style={[styles.bottomBar, { paddingBottom: bottomBarPadding }]}>
-          <TouchableOpacity
-            style={[styles.subscriptionButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
-            onPress={handleNext}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Subscription"
-          >
-            <Text style={styles.subscriptionButtonText}>{t('onboarding.steps.subscription.subscribeBtn')}</Text>
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingBottom: bottomBarPadding,
+              backgroundColor: isDark ? theme.background : '#FFFFFF',
+            },
+          ]}
+        >          
+        <TouchableOpacity
+          style={[
+            styles.subscriptionButton,
+            isDark && { backgroundColor: theme.primaryButton },
+            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+          ]}
+          onPress={handleNext}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Subscription"
+        >
+            <Text style={[styles.subscriptionButtonText, isDark && { color: '#000000' }]}>{t('onboarding.steps.subscription.subscribeBtn')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -292,7 +320,6 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     maxWidth: 480,
-    backgroundColor: '#FFFFFF',
   },
   scrollView: {
     flex: 1,
@@ -322,7 +349,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     width: '100%',
-    height: '100%',
+    // height: '100%',
+    minHeight: 210,
   },
   topBar: {
     flexDirection: 'row',
@@ -360,6 +388,7 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     color: '#111827',
     letterSpacing: -0.4,
+    // marginBottom:9,
   },
   mainTitleCompact: {
     fontSize: 21,
@@ -372,6 +401,7 @@ const styles = StyleSheet.create({
     color: '#8E95A2',
     marginTop: 6,
     letterSpacing: -0.2,
+    // paddingBottom:50,
   },
   subTitleCompact: {
     fontSize: 11,
@@ -380,7 +410,6 @@ const styles = StyleSheet.create({
   },
   bodyContent: {
     paddingHorizontal: 20,
-    backgroundColor: '#FFFFFF',
     paddingBottom: 8,
   },
   sectionHeaderTitle: {
@@ -418,9 +447,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderColor: '#E5E7EB',
   },
+  planCardUnselectedDark: {
+    backgroundColor: '#16191E',
+    borderColor: '#262A32',
+  },
   planCardSelected: {
     backgroundColor: '#DFF6F5',
     borderColor: '#A0EDE8',
+  },
+  planCardSelectedDark: {
+    backgroundColor: '#112926',
+    borderColor: '#00D5D9',
   },
   planCardContent: {
     flex: 1,
@@ -484,16 +521,29 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
   },
+  radioOuterUnselectedDark: {
+    borderWidth: 2,
+    borderColor: '#475569',
+    backgroundColor: '#1E2229',
+  },
   radioOuterSelected: {
     borderWidth: 2.5,
     borderColor: '#00ACC1',
     backgroundColor: '#FFFFFF',
+  },
+  radioOuterSelectedDark: {
+    borderWidth: 2.5,
+    borderColor: '#00D5D9',
+    backgroundColor: '#16191E',
   },
   radioInner: {
     width: 10,
     height: 10,
     borderRadius: 5,
     backgroundColor: '#00ACC1',
+  },
+  radioInnerDark: {
+    backgroundColor: '#00D5D9',
   },
   radioInnerCompact: {
     width: 9,
@@ -506,6 +556,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     marginTop: 14,
+  },
+  benefitsCardDark: {
+    backgroundColor: '#151F22',
+    borderWidth: 1,
+    borderColor: '#1F3438',
   },
   benefitsCardCompact: {
     marginTop: 10,
@@ -543,6 +598,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  heartIconBadgeDark: {
+    backgroundColor: '#301522',
+  },
   heartIconBadgeCompact: {
     width: 28,
     height: 28,
@@ -574,7 +632,6 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingHorizontal: 20,
     paddingTop: 10,
-    backgroundColor: '#FFFFFF',
   },
   subscriptionButton: {
     width: '100%',

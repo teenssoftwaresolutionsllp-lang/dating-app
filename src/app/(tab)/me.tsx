@@ -15,6 +15,7 @@ import { Image } from "expo-image";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { PhotoActionSheetModal } from "@/components/PhotoActionSheetModal";
 import { ASSET_IMAGES } from "@/constants/datingData";
@@ -89,13 +90,11 @@ const ALL_NATURE_OPTIONS = [
 ];
 
 const ALL_LOOKING_FOR_OPTIONS = [
-  "Serious Relationship",
-  "Meaningful Connection",
-  "Long-term Partner",
-  "Marriage / Matrimony",
-  "Casual Dating",
-  "New Friends",
-  "Open to Explore",
+  'Something casual',
+  'A serious relationship',
+  'Long – term relationship',
+  'Marriage',
+  'Still figuring it out',
 ];
 
 const VIBE_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -157,12 +156,11 @@ function normalizeCompleteProfile(
         .join(", ")
       : current.languages;
 
-  const ints =
-    Array.isArray(data.interests) && data.interests.length > 0
-      ? data.interests
-        .map((i: any) => (typeof i === "string" ? i : i.name))
-        .filter(Boolean)
-      : current.interests;
+  const ints = Array.isArray(data.interests)
+    ? data.interests
+      .map((i: any) => (typeof i === "string" ? i : i.name))
+      .filter(Boolean)
+    : current.interests;
 
   const locationParts = [
     selectedLocation?.city,
@@ -211,9 +209,7 @@ function normalizeCompleteProfile(
         ? p.lookingFor
         : Array.isArray(prefs.relationshipIntentions)
           ? prefs.relationshipIntentions
-          : Array.isArray(current.lookingFor)
-            ? current.lookingFor
-            : []
+          : []
     ).map((item: string) =>
       item === "Something casual" ? "Casual Dating" : item
     ),
@@ -222,7 +218,7 @@ function normalizeCompleteProfile(
     company: edu.companyName || current.company,
     education: educationStr || current.education,
     languages: langs || current.languages,
-    interests: ints && ints.length > 0 ? ints : current.interests,
+    interests: ints,
     avatarUri: primaryPhoto?.url || current.avatarUri,
   };
 
@@ -263,6 +259,7 @@ export default function MeScreen({
 }: MeScreenProps = {}) {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const getInterestLabel = (item: string) => {
     return getLocalizedInterest(item, t);
@@ -431,7 +428,6 @@ export default function MeScreen({
           type: "image/jpeg",
         } as any);
       }
-      formData.append("isPrimary", "true");
       const uploaded = await uploadPhotos(formData);
       if (Array.isArray(uploaded) && uploaded.length > 0 && uploaded[0].url) {
         updateStoredUserProfile({ avatarUri: uploaded[0].url });
@@ -445,7 +441,7 @@ export default function MeScreen({
       Alert.alert(
         "Photo Verification Failed",
         e?.message ||
-          "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
+        "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
       );
     }
   };
@@ -553,11 +549,9 @@ export default function MeScreen({
         )
         .filter((id): id is number => typeof id === "number");
 
-      if (interestIds.length > 0) {
-        await updateInterests(interestIds).catch((e) => {
-          console.warn("Backend sync warning on interests update:", e);
-        });
-      }
+      await updateInterests(interestIds).catch((e) => {
+        console.warn("Backend sync warning on interests update:", e);
+      });
 
       const savedUser = updateStoredUserProfile(updated);
       const savedPartner = updateStoredPartnerPreferences(updatedPartner);
@@ -687,30 +681,30 @@ export default function MeScreen({
   // RENDER INTERACTIVE EDIT PROFILE SCREEN
   if (isEditing) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "padding"}
           style={{ flex: 1 }}
         >
-          <View style={styles.container}>
+          <View style={[styles.container, { backgroundColor: theme.background }]}>
             {/* Edit Screen Header with Back & Save */}
-            <View style={styles.editHeaderNav}>
+            <View style={[styles.editHeaderNav, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F3F4F6' }]}>
               <TouchableOpacity
                 style={styles.backBtnTouch}
                 onPress={handleCancelEdit}
                 activeOpacity={0.7}
               >
-                <Ionicons name="arrow-back" size={22} color="#111827" />
+                <Ionicons name="arrow-back" size={22} color={theme.text} />
               </TouchableOpacity>
-              <Text style={styles.editHeaderTitle}>
+              <Text style={[styles.editHeaderTitle, { color: theme.text }]}>
                 {t('profile.editTitle')}
               </Text>
               <TouchableOpacity
-                style={styles.saveBtnTouch}
+                style={[styles.saveBtnTouch, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
                 onPress={handleSaveEdit}
                 activeOpacity={0.8}
               >
-                <Text style={styles.saveBtnText}>{t('common.save')}</Text>
+                <Text style={[styles.saveBtnText, { color: isDark ? '#2DD4BF' : '#0F766E' }]}>{t('common.save')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -729,23 +723,15 @@ export default function MeScreen({
                   cachePolicy="memory-disk"
                   transition={0}
                 />
-                {/* <TouchableOpacity
-                  style={styles.changePhotoButton}
-                  onPress={() => setShowPhotoModal(true)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="camera-outline" size={16} color="#0F766E" />
-                  <Text style={styles.changePhotoText}>{t('profile.changePhoto')}</Text>
-                </TouchableOpacity> */}
               </View>
 
               {/* Basic Info Inputs */}
-              <Text style={styles.editSectionTitle}>{t('editScreens.details.title')}</Text>
+              <Text style={[styles.editSectionTitle, { color: theme.text }]}>{t('editScreens.details.title')}</Text>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>{t('profile.name')}</Text>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.name')}</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                   value={editForm.name}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, name: val })
@@ -757,9 +743,9 @@ export default function MeScreen({
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.age')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.age')}</Text>
                   <TextInput
-                    style={[styles.formInput, styles.readOnlyInput]}
+                    style={[styles.formInput, styles.readOnlyInput, { backgroundColor: isDark ? '#1E2229' : '#F3F4F6', color: isDark ? '#94A3B8' : '#6B7280', borderColor: isDark ? '#2A2E38' : '#E5E7EB' }]}
                     value={String(
                       calculateAge(editForm.dateOfBirth || profile.dateOfBirth),
                     )}
@@ -769,9 +755,9 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 2 }]}>
-                  <Text style={styles.formLabel}>{t('profile.location')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.location')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={editForm.location}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, location: val })
@@ -784,9 +770,9 @@ export default function MeScreen({
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.profession')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.profession')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={editForm.profession}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, profession: val })
@@ -796,9 +782,9 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.company')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.company')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={editForm.company || ""}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, company: val })
@@ -811,9 +797,9 @@ export default function MeScreen({
 
               {/* About Bio Input */}
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>{t('profile.aboutMe')}</Text>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.aboutMe')}</Text>
                 <TextInput
-                  style={[styles.formInput, styles.multilineInput]}
+                  style={[styles.formInput, styles.multilineInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                   value={editForm.about}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, about: val })
@@ -828,8 +814,8 @@ export default function MeScreen({
 
               {/* My Nature Section in Edit Mode */}
               <View style={styles.editSectionTitleRow}>
-                <Text style={styles.editSectionTitle}>{t('profile.myNature')}</Text>
-                <Text style={styles.editCounterBadge}>
+                <Text style={[styles.editSectionTitle, { color: theme.text }]}>{t('profile.myNature')}</Text>
+                <Text style={[styles.editCounterBadge, { color: isDark ? '#2DD4BF' : '#0F766E' }]}>
                   {(editForm.nature || editForm.vibes || []).length} / 5
                 </Text>
               </View>
@@ -842,7 +828,8 @@ export default function MeScreen({
                       key={trait}
                       style={[
                         styles.editInterestChip,
-                        isSelected && styles.editInterestChipSelected,
+                        { backgroundColor: isDark ? '#16191E' : '#F3F4F6', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                        isSelected && [styles.editInterestChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: isDark ? '#2DD4BF' : '#0F766E' }],
                       ]}
                       onPress={() => toggleNature(trait)}
                       activeOpacity={0.8}
@@ -850,13 +837,14 @@ export default function MeScreen({
                       <Ionicons
                         name={getVibeIcon(trait)}
                         size={15}
-                        color={isSelected ? "#0F766E" : "#6B7280"}
+                        color={isSelected ? (isDark ? '#2DD4BF' : '#0F766E') : '#6B7280'}
                         style={{ marginRight: 6 }}
                       />
                       <Text
                         style={[
                           styles.editInterestText,
-                          isSelected && styles.editInterestTextSelected,
+                          { color: isDark ? '#CBD5E1' : '#4B5563' },
+                          isSelected && [styles.editInterestTextSelected, { color: isDark ? '#2DD4BF' : '#0F766E' }],
                         ]}
                       >
                         {getNatureLabel(trait, t)}
@@ -865,7 +853,7 @@ export default function MeScreen({
                         <Ionicons
                           name="checkmark-circle"
                           size={16}
-                          color="#0F766E"
+                          color={isDark ? '#2DD4BF' : '#0F766E'}
                           style={{ marginLeft: 6 }}
                         />
                       )}
@@ -875,7 +863,7 @@ export default function MeScreen({
               </View>
 
               {/* What I'm Looking For Section in Edit Mode */}
-              <Text style={styles.editSectionTitle}>{t('profile.lookingFor')}</Text>
+              <Text style={[styles.editSectionTitle, { color: theme.text }]}>{t('profile.lookingFor')}</Text>
               <View style={styles.interestsSelectionWrap}>
                 {ALL_LOOKING_FOR_OPTIONS.map((option) => {
                   const isSelected = (editForm.lookingFor || []).includes(option);
@@ -884,7 +872,8 @@ export default function MeScreen({
                       key={option}
                       style={[
                         styles.editInterestChip,
-                        isSelected && styles.editInterestChipSelected,
+                        { backgroundColor: isDark ? '#16191E' : '#F3F4F6', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                        isSelected && [styles.editInterestChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: isDark ? '#2DD4BF' : '#0F766E' }],
                       ]}
                       onPress={() => toggleLookingFor(option)}
                       activeOpacity={0.8}
@@ -892,13 +881,14 @@ export default function MeScreen({
                       <Ionicons
                         name="heart"
                         size={15}
-                        color={isSelected ? "#0F766E" : "#6B7280"}
+                        color={isSelected ? (isDark ? '#2DD4BF' : '#0F766E') : '#6B7280'}
                         style={{ marginRight: 6 }}
                       />
                       <Text
                         style={[
                           styles.editInterestText,
-                          isSelected && styles.editInterestTextSelected,
+                          { color: isDark ? '#CBD5E1' : '#4B5563' },
+                          isSelected && [styles.editInterestTextSelected, { color: isDark ? '#2DD4BF' : '#0F766E' }],
                         ]}
                       >
                         {getLookingForLabel(option, t)}
@@ -907,7 +897,7 @@ export default function MeScreen({
                         <Ionicons
                           name="checkmark-circle"
                           size={16}
-                          color="#0F766E"
+                          color={isDark ? '#2DD4BF' : '#0F766E'}
                           style={{ marginLeft: 6 }}
                         />
                       )}
@@ -917,12 +907,12 @@ export default function MeScreen({
               </View>
 
               {/* Profile Details Inputs */}
-              <Text style={styles.editSectionTitle}>{t('profile.profileAttributes')}</Text>
+              <Text style={[styles.editSectionTitle, { color: theme.text }]}>{t('profile.profileAttributes')}</Text>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>{t('profile.education')}</Text>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.education')}</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                   value={editForm.education}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, education: val })
@@ -933,9 +923,9 @@ export default function MeScreen({
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>{t('profile.languages')}</Text>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.languages')}</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                   value={editForm.languages}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, languages: val })
@@ -947,9 +937,9 @@ export default function MeScreen({
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.religion')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.religion')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={editForm.religion}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, religion: val })
@@ -959,9 +949,9 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.height')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.height')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={editForm.height}
                     onChangeText={(val) =>
                       setEditForm({ ...editForm, height: val })
@@ -973,9 +963,9 @@ export default function MeScreen({
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>{t('profile.relationshipStatus')}</Text>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.relationshipStatus')}</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                   value={editForm.relationshipStatus}
                   onChangeText={(val) =>
                     setEditForm({ ...editForm, relationshipStatus: val })
@@ -986,7 +976,7 @@ export default function MeScreen({
               </View>
 
               {/* Select Interests */}
-              <Text style={styles.editSectionTitle}>{t('profile.myInterests')}</Text>
+              <Text style={[styles.editSectionTitle, { color: theme.text }]}>{t('profile.myInterests')}</Text>
               <View style={styles.interestsSelectionWrap}>
                 {availableInterests.map((item) => {
                   const isSelected = editForm.interests.includes(item);
@@ -995,7 +985,8 @@ export default function MeScreen({
                       key={item}
                       style={[
                         styles.editInterestChip,
-                        isSelected && styles.editInterestChipSelected,
+                        { backgroundColor: isDark ? '#16191E' : '#F3F4F6', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                        isSelected && [styles.editInterestChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: isDark ? '#2DD4BF' : '#0F766E' }],
                       ]}
                       onPress={() => toggleInterest(item)}
                       activeOpacity={0.8}
@@ -1003,7 +994,8 @@ export default function MeScreen({
                       <Text
                         style={[
                           styles.editInterestText,
-                          isSelected && styles.editInterestTextSelected,
+                          { color: isDark ? '#CBD5E1' : '#4B5563' },
+                          isSelected && [styles.editInterestTextSelected, { color: isDark ? '#2DD4BF' : '#0F766E' }],
                         ]}
                       >
                         {getInterestLabel(item)}
@@ -1012,7 +1004,7 @@ export default function MeScreen({
                         <Ionicons
                           name="checkmark-circle"
                           size={16}
-                          color="#0F766E"
+                          color={isDark ? '#2DD4BF' : '#0F766E'}
                           style={{ marginLeft: 4 }}
                         />
                       )}
@@ -1022,15 +1014,15 @@ export default function MeScreen({
               </View>
 
               {/* Partner Preferences Section in Edit Mode */}
-              <Text style={styles.editSectionTitle}>
+              <Text style={[styles.editSectionTitle, { color: theme.text }]}>
                 {t('profile.idealPartnerPreferences')}
               </Text>
 
               <View style={styles.formRowTwoColumns}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.partnerMaxAge')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.partnerMaxAge')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={partnerMaxAgeText}
                     onChangeText={(val) => {
                       const clean = val.replace(/[^0-9]/g, "").slice(0, 2);
@@ -1048,9 +1040,9 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>{t('profile.maxDistance')}</Text>
+                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.maxDistance')}</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
                     value={partnerDistanceText}
                     onChangeText={(val) => {
                       const clean = val.replace(/[^0-9]/g, "").slice(0, 2);
@@ -1070,19 +1062,19 @@ export default function MeScreen({
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>
                   {t('profile.partnerReligionPreference')}
                 </Text>
                 <TextInput
-                  style={styles.formInput}
-                  value={
-                    editPartnerForm.religionPreferences?.[0] || "Open to all"
-                  }
+                  style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
+                  value={editPartnerForm.religionPreferences?.[0] ?? ""}
                   onChangeText={(val) =>
-                    setEditPartnerForm({
-                      ...editPartnerForm,
-                      religionPreferences: [val],
-                    })
+                    setEditPartnerForm((prev) => ({
+                      ...prev,
+                      religionPreferences: val.trim()
+                        ? [val]
+                        : [],
+                    }))
                   }
                   placeholder={t('profile.openToAllPlaceholder')}
                   placeholderTextColor="#9CA3AF"
@@ -1091,7 +1083,7 @@ export default function MeScreen({
 
               {/* Preferred Partner Interests Section in Edit Mode */}
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>
+                <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>
                   {t('profile.preferredInterests')}
                 </Text>
                 <View style={styles.interestsSelectionWrap}>
@@ -1104,7 +1096,11 @@ export default function MeScreen({
                         key={item}
                         style={[
                           styles.editInterestChip,
-                          isSelected && styles.editPartnerChipSelected,
+                          { backgroundColor: isDark ? '#16191E' : '#F3F4F6', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                          isSelected && [
+                            styles.editPartnerChipSelected,
+                            isDark && { backgroundColor: '#F5CAE8', borderColor: '#FF00AF' },
+                          ],
                         ]}
                         onPress={() => togglePartnerInterest(item)}
                         activeOpacity={0.8}
@@ -1112,12 +1108,13 @@ export default function MeScreen({
                         <Ionicons
                           name="heart"
                           size={14}
-                          color={isSelected ? "#F9C4EC" : "#6B7280"}
+                          color={isSelected ? "#1D0816" : "#6B7280"}
                           style={{ marginRight: 4 }}
                         />
                         <Text
                           style={[
                             styles.editInterestText,
+                            { color: isDark ? '#CBD5E1' : '#4B5563' },
                             isSelected && styles.editPartnerTextSelected,
                           ]}
                         >
@@ -1127,7 +1124,7 @@ export default function MeScreen({
                           <Ionicons
                             name="checkmark-circle"
                             size={16}
-                            color="#F9C4EC"
+                            color="#1D0816"
                             style={{ marginLeft: 6 }}
                           />
                         )}
@@ -1162,19 +1159,19 @@ export default function MeScreen({
 
   // RENDER MAIN PROFILE SCREEN
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header Bar */}
         {showHeaderBar && (
-          <View style={styles.topHeaderNav}>
+          <View style={[styles.topHeaderNav, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
             <View style={styles.headerIconButtonSpacer} />
-            <Text style={styles.headerTitle}>{t('profile.title')}</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>{t('profile.title')}</Text>
             <TouchableOpacity
               style={styles.headerIconButton}
               onPress={() => router.push("/settings")}
               activeOpacity={0.7}
             >
-              <Ionicons name="settings-outline" size={22} color="#0F766E" />
+              <Ionicons name="settings-outline" size={22} color={isDark ? '#2DD4BF' : '#0F766E'} />
             </TouchableOpacity>
           </View>
         )}
@@ -1200,8 +1197,8 @@ export default function MeScreen({
           showsVerticalScrollIndicator={false}
         >
           {isLoadingProfile && (
-            <View style={styles.loadingState}>
-              <Text style={styles.loadingText}>Syncing profile…</Text>
+            <View style={[styles.loadingState, { backgroundColor: isDark ? '#0D2818' : '#F0FDF4', borderColor: isDark ? '#144A29' : '#BBF7D0' }]}>
+              <Text style={[styles.loadingText, { color: isDark ? '#4ADE80' : '#166534' }]}>Syncing profile…</Text>
             </View>
           )}
 
@@ -1218,7 +1215,7 @@ export default function MeScreen({
                 onError={() => setImageError(true)}
               />
               <TouchableOpacity
-                style={styles.cameraEditBadge}
+                style={[styles.cameraEditBadge, { borderColor: isDark ? '#0F1115' : '#FFFFFF' }]}
                 onPress={() => setShowPhotoModal(true)}
                 activeOpacity={0.85}
               >
@@ -1228,7 +1225,7 @@ export default function MeScreen({
 
             {/* Name & Verified Badge */}
             <View style={styles.nameRow}>
-              <Text style={styles.profileName}>
+              <Text style={[styles.profileName, { color: theme.text }]}>
                 {displayName}, {userAge}
               </Text>
               <Ionicons
@@ -1241,22 +1238,22 @@ export default function MeScreen({
 
             {/* Subtitle Rows */}
             <View style={styles.infoSubRow}>
-              <Ionicons name="location-sharp" size={15} color="#374151" />
-              <Text style={styles.infoSubText}>{displayLocation}</Text>
+              <Ionicons name="location-sharp" size={15} color={isDark ? '#94A3B8' : '#374151'} />
+              <Text style={[styles.infoSubText, { color: isDark ? '#94A3B8' : '#4B5563' }]}>{displayLocation}</Text>
             </View>
 
             <View style={styles.infoSubRow}>
-              <Ionicons name="briefcase-outline" size={15} color="#374151" />
-              <Text style={styles.infoSubText}>{displayProfession}</Text>
+              <Ionicons name="briefcase-outline" size={15} color={isDark ? '#94A3B8' : '#374151'} />
+              <Text style={[styles.infoSubText, { color: isDark ? '#94A3B8' : '#4B5563' }]}>{displayProfession}</Text>
             </View>
 
             {/* Profile Completion Progress Bar */}
-            <View style={styles.completionContainer}>
+            <View style={[styles.completionContainer, { backgroundColor: isDark ? '#16191E' : '#FAFAFA', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}>
               <View style={styles.completionHeaderRow}>
-                <Text style={styles.completionTitle}>{t('profile.profileCompletion')}</Text>
+                <Text style={[styles.completionTitle, { color: theme.text }]}>{t('profile.profileCompletion')}</Text>
                 <Text style={styles.completionPercentage}>100%</Text>
               </View>
-              <View style={styles.progressBarBackground}>
+              <View style={[styles.progressBarBackground, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]}>
                 <View style={[styles.progressBarFill, { width: "100%" }]} />
               </View>
               <TouchableOpacity
@@ -1272,24 +1269,18 @@ export default function MeScreen({
           {/* Section 1: About Me */}
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('profile.aboutMe')}</Text>
-              {/* <TouchableOpacity
-                onPress={() => router.push("/edit-about")}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('profile.aboutMe')}</Text>
             </View>
-            <View style={styles.aboutCard}>
+            <View style={[styles.aboutCard, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
               {profile.about?.trim() ? (
                 <Text
-                  style={styles.aboutCardText}
+                  style={[styles.aboutCardText, { color: isDark ? '#E2E8F0' : '#1F2937' }]}
                 >{`"${profile.about.trim()}"`}</Text>
               ) : (
                 <Text
                   style={[
                     styles.aboutCardText,
-                    { fontStyle: "italic", color: "#6B7280" },
+                    { fontStyle: "italic", color: isDark ? '#94A3B8' : '#6B7280' },
                   ]}
                 >
                   {t('profile.noBioYet')}
@@ -1301,13 +1292,7 @@ export default function MeScreen({
           {/* Section 2: My Nature */}
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('profile.myNature')}</Text>
-              {/* <TouchableOpacity
-                onPress={() => router.push("/edit-nature" as any)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('profile.myNature')}</Text>
             </View>
 
             <View style={styles.vibesRow}>
@@ -1320,14 +1305,14 @@ export default function MeScreen({
                 .slice(0, 5)
                 .map((trait, index) => (
                   <View key={index} style={styles.vibeItem}>
-                    <View style={styles.vibeIconCircle}>
+                    <View style={[styles.vibeIconCircle, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                       <Ionicons
                         name={getVibeIcon(trait)}
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? '#2DD4BF' : '#0F766E'}
                       />
                     </View>
-                    <Text style={styles.vibeLabel} numberOfLines={1}>
+                    <Text style={[styles.vibeLabel, { color: isDark ? '#CBD5E1' : '#374151' }]} numberOfLines={1}>
                       {getNatureLabel(trait, t)}
                     </Text>
                   </View>
@@ -1338,13 +1323,7 @@ export default function MeScreen({
           {/* Section 3: What I'm Looking For */}
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('profile.lookingFor')}</Text>
-              {/* <TouchableOpacity
-                onPress={() => router.push("/edit-looking-for")}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('profile.lookingFor')}</Text>
             </View>
 
             <View style={styles.lookingForChipsContainer}>
@@ -1352,14 +1331,14 @@ export default function MeScreen({
                 ? profile.lookingFor
                 : []
               ).map((item, idx) => (
-                <View key={idx} style={styles.lookingForPill}>
+                <View key={idx} style={[styles.lookingForPill, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                   <Ionicons
                     name="heart"
                     size={16}
-                    color="#0F766E"
+                    color={isDark ? '#2DD4BF' : '#0F766E'}
                     style={{ marginRight: 6 }}
                   />
-                  <Text style={styles.lookingForPillText}>
+                  <Text style={[styles.lookingForPillText, { color: isDark ? '#2DD4BF' : '#0F766E' }]}>
                     {getLookingForLabel(item, t)}
                   </Text>
                 </View>
@@ -1370,114 +1349,108 @@ export default function MeScreen({
           {/* Section 4: Profile Details Grid (User's Own Attributes) */}
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('profile.personalDetails')}</Text>
-              {/* <TouchableOpacity
-                onPress={() => router.push("/edit-details")}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('profile.personalDetails')}</Text>
             </View>
 
             <View style={styles.detailsGrid}>
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="school-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.education')}</Text>
+                  <Ionicons name="school-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.education')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getEducationLabel(profile.education, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="language-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.languages')}</Text>
+                  <Ionicons name="language-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.languages')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getLanguagesLabel(profile.languages, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
                   <MaterialCommunityIcons
                     name="hands-pray"
                     size={18}
-                    color="#0F766E"
+                    color={isDark ? '#2DD4BF' : '#0F766E'}
                   />
-                  <Text style={styles.detailBoxTitle}>{t('profile.religion')}</Text>
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.religion')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getReligionLabel(profile.religion, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
                   <Ionicons
                     name="briefcase-outline"
                     size={18}
-                    color="#0F766E"
+                    color={isDark ? '#2DD4BF' : '#0F766E'}
                   />
-                  <Text style={styles.detailBoxTitle}>{t('profile.profession')}</Text>
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.profession')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getProfessionLabel(profile.profession, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="heart-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.relationshipStatus')}</Text>
+                  <Ionicons name="heart-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.relationshipStatus')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getRelationshipLabel(profile.relationshipStatus, t) || t('profile.notSpecified')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="body-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.height')}</Text>
+                  <Ionicons name="body-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.height')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {profile.height || `5'10" (178 cm)`}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
                   <Ionicons
                     name="restaurant-outline"
                     size={18}
-                    color="#0F766E"
+                    color={isDark ? '#2DD4BF' : '#0F766E'}
                   />
-                  <Text style={styles.detailBoxTitle}>{t('profile.foodPreferences')}</Text>
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.foodPreferences')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getFoodPreferenceLabel(profile.foodPreference, t) || t('onboarding.steps.foodPreference.foodieVeg')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="wine-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.drink')}</Text>
+                  <Ionicons name="wine-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.drink')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getDrinkingLabel(profile.drinking, t) || t('onboarding.steps.lifestyle.socially')}
                 </Text>
               </View>
 
-              <View style={styles.detailBox}>
+              <View style={[styles.detailBox, { backgroundColor: isDark ? '#16191E' : '#E6FFFA', borderColor: isDark ? '#262A32' : '#CCFBF1' }]}>
                 <View style={styles.detailBoxHeader}>
-                  <Ionicons name="cloud-outline" size={18} color="#0F766E" />
-                  <Text style={styles.detailBoxTitle}>{t('profile.smoke')}</Text>
+                  <Ionicons name="cloud-outline" size={18} color={isDark ? '#2DD4BF' : '#0F766E'} />
+                  <Text style={[styles.detailBoxTitle, { color: isDark ? '#F1F5F9' : '#111827' }]}>{t('profile.smoke')}</Text>
                 </View>
-                <Text style={styles.detailBoxValue}>
+                <Text style={[styles.detailBoxValue, { color: isDark ? '#94A3B8' : '#4B5563' }]}>
                   {getSmokingLabel(profile.smoking, t) || t('onboarding.steps.lifestyle.no')}
                 </Text>
               </View>
@@ -1487,22 +1460,13 @@ export default function MeScreen({
           {/* Section 5: My Interests (User's Own Hobbies) */}
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t('profile.myInterests')}</Text>
-              {/* <TouchableOpacity
-                onPress={() => router.push("/edit-interests")}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('profile.myInterests')}</Text>
             </View>
 
             <View style={styles.interestsWrap}>
-              {(profile.interests && profile.interests.length > 0
-                ? profile.interests
-                : ["Music", "Movies", "Travel"]
-              ).map((interest, index) => (
-                <View key={index} style={styles.interestChip}>
-                  <Text style={styles.interestChipText}>{getInterestLabel(interest)}</Text>
+              {(profile.interests || []).map((interest, index) => (
+                <View key={index} style={[styles.interestChip, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E5E7EB' }]}>
+                  <Text style={[styles.interestChipText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{getInterestLabel(interest)}</Text>
                   <Ionicons
                     name="checkmark-circle"
                     size={16}
@@ -1518,61 +1482,68 @@ export default function MeScreen({
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.partnerTitleRow}>
-                <Ionicons name="sparkles" size={17} color="#FF1FC7" />
-                <Text style={[styles.sectionTitle, { color: "#FF1FC7" }]}>
+                <Ionicons name="sparkles" size={17} color={isDark ? '#FFF5FC' : '#1D0816'} />
+                <Text style={[styles.sectionTitle, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                   {t('profile.idealPartnerPreferences')}
                 </Text>
               </View>
-              {/* <TouchableOpacity onPress={handleOpenEdit} activeOpacity={0.7}>
-                <Text style={styles.editText}>{t('common.edit')}</Text>
-              </TouchableOpacity> */}
             </View>
 
-            <View style={styles.partnerCard}>
+            <View style={[styles.partnerCard, { backgroundColor: isDark ? '#000000' : '#FFFFFF', borderColor: isDark ? '#4A1D3D' : '#F9C4EC' }]}>
               <View style={styles.partnerGrid}>
                 <View style={styles.partnerItem}>
-                  <View style={styles.partnerItemIconCircle}>
-                    <Ionicons name="people-outline" size={16} color="#FF1FC7" />
+                  <View style={[
+                    styles.partnerItemIconCircle,
+                    {
+                      backgroundColor: isDark ? '#000000' : '#FFFFFF',
+                      borderColor: isDark ? '#000000' : '#FECDD3'
+                    }
+                  ]}>
+                    <Ionicons
+                      name="people-outline"
+                      size={16}
+                      color={isDark ? '#FFF5FC' : '#1D0816'}
+                    />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
-                    <Text style={styles.partnerItemLabel}>{t('profile.ageRange')}</Text>
-                    <Text style={styles.partnerItemValue}>
+                    <Text style={[styles.partnerItemLabel, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>{t('profile.ageRange')}</Text>
+                    <Text style={[styles.partnerItemValue, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {partnerPrefs.minAge} – {partnerPrefs.maxAge} {t('profile.yrs')}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.partnerItem}>
-                  <View style={styles.partnerItemIconCircle}>
+                  <View style={[styles.partnerItemIconCircle, { backgroundColor: isDark ? '#000000' : '#FFFFFF', borderColor: isDark ? '#000000' : '#FECDD3' }]}>
                     <Ionicons
                       name="navigate-outline"
                       size={16}
-                      color="#FF1FC7"
+                      color={isDark ? '#FFF5FC' : '#1D0816'}
                     />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
-                    <Text style={styles.partnerItemLabel}>
+                    <Text style={[styles.partnerItemLabel, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {t('profile.maxDistance')}
                     </Text>
-                    <Text style={styles.partnerItemValue}>
+                    <Text style={[styles.partnerItemValue, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {t('profile.withinDistance', { distance: partnerPrefs.maxDistanceKm })}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.partnerItem}>
-                  <View style={styles.partnerItemIconCircle}>
+                  <View style={[styles.partnerItemIconCircle, { backgroundColor: isDark ? '#000000' : '#FFFFFF', borderColor: isDark ? '#000000' : '#FECDD3' }]}>
                     <MaterialCommunityIcons
                       name="hands-pray"
                       size={16}
-                      color="#FF1FC7"
+                      color={isDark ? '#FFF5FC' : '#1D0816'}
                     />
                   </View>
                   <View style={styles.partnerItemTextWrap}>
-                    <Text style={styles.partnerItemLabel}>
+                    <Text style={[styles.partnerItemLabel, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {t('profile.religionPreference')}
                     </Text>
-                    <Text style={styles.partnerItemValue}>
+                    <Text style={[styles.partnerItemValue, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {partnerPrefs.religionPreferences &&
                         partnerPrefs.religionPreferences.length > 0
                         ? partnerPrefs.religionPreferences
@@ -1587,15 +1558,15 @@ export default function MeScreen({
               {/* Partner Preferred Interests Chips */}
               {partnerPrefs.preferredInterests &&
                 partnerPrefs.preferredInterests.length > 0 && (
-                  <View style={styles.partnerInterestsWrap}>
-                    <Text style={styles.partnerInterestsLabel}>
+                  <View style={[styles.partnerInterestsWrap, { borderTopColor: isDark ? '#4A1D3D' : '#FECDD3' }]}>
+                    <Text style={[styles.partnerInterestsLabel, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {t('profile.preferredInterests')}
                     </Text>
                     <View style={styles.partnerInterestsChipsRow}>
                       {partnerPrefs.preferredInterests.map((item, idx) => (
-                        <View key={idx} style={styles.partnerInterestPill}>
-                          <Ionicons name="heart" size={13} color="#FF1FC7" />
-                          <Text style={styles.partnerInterestPillText}>
+                        <View key={idx} style={[styles.partnerInterestPill, { backgroundColor: isDark ? '#000000' : '#FFFFFF', borderColor: isDark ? '#4A1D3D' : '#FECDD3' }]}>
+                          <Ionicons name="heart" size={13} color={isDark ? '#FFF5FC' : '#1D0816'} />
+                          <Text style={[styles.partnerInterestPillText, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                             {getInterestLabel(item)}
                           </Text>
                         </View>
@@ -1607,20 +1578,20 @@ export default function MeScreen({
           </View>
 
           {/* Section 7: Identity Verified Banner */}
-          <View style={styles.verifiedBannerCard}>
-            <View style={styles.verifiedLeftIcon}>
-              <Ionicons name="shield-checkmark" size={26} color="#166534" />
+          <View style={[styles.verifiedBannerCard, { backgroundColor: isDark ? '#0D2818' : '#DCFCE7', borderColor: isDark ? '#144A29' : '#BBF7D0' }]}>
+            <View style={[styles.verifiedLeftIcon, { backgroundColor: isDark ? '#144A29' : '#BBF7D0' }]}>
+              <Ionicons name="shield-checkmark" size={26} color={isDark ? '#4ADE80' : '#166534'} />
             </View>
             <View style={styles.verifiedTextContainer}>
-              <Text style={styles.verifiedBannerTitle}>{t('profile.identityVerified')}</Text>
-              <Text style={styles.verifiedBannerSubtitle}>
+              <Text style={[styles.verifiedBannerTitle, { color: isDark ? '#4ADE80' : '#166534' }]}>{t('profile.identityVerified')}</Text>
+              <Text style={[styles.verifiedBannerSubtitle, { color: isDark ? '#86EFAC' : '#15803D' }]}>
                 {t('profile.identityVerifiedSubtitle')}
               </Text>
             </View>
             <Ionicons
               name="checkmark-circle-outline"
               size={24}
-              color="#166534"
+              color={isDark ? '#4ADE80' : '#166534'}
             />
           </View>
         </ScrollView>
@@ -1982,7 +1953,7 @@ const styles = StyleSheet.create({
   partnerItemLabel: {
     fontFamily: "DM_Sans_500Medium",
     fontSize: 11.5,
-    color: "#FF1FC7",
+    color: "#1D0816",
   },
   partnerItemValue: {
     fontFamily: "DM_Sans_700Bold",
@@ -1998,7 +1969,7 @@ const styles = StyleSheet.create({
   partnerInterestsLabel: {
     fontFamily: "DM_Sans_700Bold",
     fontSize: 12,
-    color: "#FF1FC7",
+    color: "#1D0816",
   },
   partnerInterestsChipsRow: {
     flexDirection: "row",
@@ -2019,7 +1990,7 @@ const styles = StyleSheet.create({
   partnerInterestPillText: {
     fontFamily: "DM_Sans_500Medium",
     fontSize: 12,
-    color: "#FF1FC7",
+    color: "#1D0816",
   },
   /* Identity Verified Banner */
   verifiedBannerCard: {
@@ -2208,10 +2179,10 @@ const styles = StyleSheet.create({
   },
   editPartnerChipSelected: {
     backgroundColor: "#FFF1F2",
-    borderColor: "#E11D48",
+    borderColor: "#1D0816",
   },
   editPartnerTextSelected: {
-    color: "#F9C4EC",
+    color: "#1D0816",
     fontWeight: "700",
     fontFamily: "DM_Sans_700Bold",
   },

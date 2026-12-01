@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
@@ -74,6 +75,9 @@ const LOOKING_FOR_OPTIONS: LookingForOption[] = [
 export default function EditLookingForScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
   const profile = getStoredUserProfile();
   const [selectedOptions, setSelectedOptions] = useState<string[]>(
     Array.isArray(profile.lookingFor) ? profile.lookingFor : []
@@ -106,17 +110,17 @@ export default function EditLookingForScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: isDark ? '#262A32' : '#F1F5F9' }]}>
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('editScreens.lookingFor.title')}</Text>
-          <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave} activeOpacity={0.8}>
-            <Text style={styles.saveHeaderBtnText}>{t('common.save')}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.lookingFor.title')}</Text>
+          <TouchableOpacity style={[styles.saveHeaderBtn, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]} onPress={handleSave} activeOpacity={0.8}>
+            <Text style={[styles.saveHeaderBtnText, { color: brandIconColor }]}>{t('common.save')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -124,8 +128,8 @@ export default function EditLookingForScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionHeading}>{t('editScreens.lookingFor.title')}</Text>
-          <Text style={styles.sectionSubtitle}>
+          <Text style={[styles.sectionHeading, { color: theme.text }]}>{t('editScreens.lookingFor.title')}</Text>
+          <Text style={[styles.sectionSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
             {t('editScreens.lookingFor.desc')}
           </Text>
 
@@ -138,7 +142,14 @@ export default function EditLookingForScreen() {
                   key={item.id}
                   style={[
                     styles.optionCard,
-                    isSelected && styles.optionCardSelected,
+                    {
+                      backgroundColor: isDark ? '#16191E' : '#FFFFFF',
+                      borderColor: isDark ? '#262A32' : '#E2E8F0',
+                    },
+                    isSelected && [styles.optionCardSelected, {
+                      borderColor: brandIconColor,
+                      backgroundColor: isDark ? '#112926' : '#F0FDFA',
+                    }],
                   ]}
                   onPress={() => toggleOption(item.id)}
                   activeOpacity={0.8}
@@ -146,32 +157,37 @@ export default function EditLookingForScreen() {
                   <View
                     style={[
                       styles.iconCircle,
-                      isSelected ? styles.iconCircleSelected : styles.iconCircleUnselected,
+                      isSelected ? [styles.iconCircleSelected, { backgroundColor: isDark ? '#163833' : '#CCFBF1' }] : [styles.iconCircleUnselected, { backgroundColor: isDark ? '#1E232B' : '#F1F5F9' }],
                     ]}
                   >
                     <Ionicons
                       name={item.icon}
                       size={22}
-                      color={isSelected ? '#0D7A74' : '#64748B'}
+                      color={isSelected ? brandIconColor : (isDark ? '#94A3B8' : '#64748B')}
                     />
                   </View>
                   <View style={styles.optionTextContainer}>
                     <Text
                       style={[
                         styles.optionTitle,
-                        isSelected && styles.optionTitleSelected,
+                        { color: theme.text },
+                        isSelected && [styles.optionTitleSelected, { color: brandIconColor }],
                       ]}
                     >
                       {getLookingForLabel(item.id, t)}
                     </Text>
-                    <Text style={styles.optionDesc}>
+                    <Text style={[styles.optionDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                       {getLookingForDesc(item.id, t, item.description)}
                     </Text>
                   </View>
                   <View
                     style={[
                       styles.checkboxCircle,
-                      isSelected && styles.checkboxCircleSelected,
+                      { borderColor: isDark ? '#475569' : '#CBD5E1' },
+                      isSelected && [styles.checkboxCircleSelected, {
+                        backgroundColor: brandIconColor,
+                        borderColor: brandIconColor,
+                      }],
                     ]}
                   >
                     {isSelected && (

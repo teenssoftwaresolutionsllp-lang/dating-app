@@ -2,9 +2,11 @@ import React, { useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import { Stack, usePathname, router } from 'expo-router';
 import { registerForPushNotifications } from '@/services/notificationService';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function TabLayout() {
   const pathname = usePathname();
+  const theme = useTheme();
 
   useEffect(() => {
     void registerForPushNotifications();
@@ -42,7 +44,14 @@ export default function TabLayout() {
   }, [pathname]);
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'fade' }} initialRouteName="matches">
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'fade',
+        contentStyle: { backgroundColor: theme.background },
+      }}
+      initialRouteName="matches"
+    >
       <Stack.Screen name="matches" />
       <Stack.Screen name="likes" />
       <Stack.Screen name="people" />

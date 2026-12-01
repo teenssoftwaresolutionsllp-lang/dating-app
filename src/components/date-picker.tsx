@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 interface DatePickerProps {
   value: Date | null;
@@ -62,6 +63,8 @@ export function DatePicker({
   hasError = false,
 }: DatePickerProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const months: string[] = (t('datePicker.months', { returnObjects: true }) as string[]) || MONTH_NAMES;
   const shortMonths: string[] = (t('datePicker.shortMonths', { returnObjects: true }) as string[]) || SHORT_MONTH_NAMES;
   const weekdays: string[] = (t('datePicker.weekdays', { returnObjects: true }) as string[]) || DAYS_OF_WEEK;
@@ -135,6 +138,7 @@ export function DatePicker({
       <TouchableOpacity
         style={[
           styles.triggerButton,
+          { backgroundColor: isDark ? '#16191E' : '#FAFFFF', borderColor: isDark ? '#2DD4BF' : '#00E4E8' },
           hasError && styles.triggerButtonError,
         ]}
         onPress={handleOpen}
@@ -143,12 +147,13 @@ export function DatePicker({
         <Ionicons
           name="calendar-outline"
           size={20}
-          color={hasError ? '#9CA3AF' : '#00E4E8'}
+          color={hasError ? '#9CA3AF' : (isDark ? '#2DD4BF' : '#00E4E8')}
           style={styles.inputIcon}
         />
         <Text
           style={[
             styles.triggerText,
+            { color: theme.text },
             !value && styles.placeholderText,
             hasError && styles.triggerTextError,
           ]}
@@ -176,21 +181,21 @@ export function DatePicker({
         >
           <TouchableOpacity
             activeOpacity={1}
-            style={styles.modalContent}
+            style={[styles.modalContent, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}
             onPress={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t('modals.selectDob')}</Text>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>{t('modals.selectDob')}</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#6B7280" />
+                <Ionicons name="close" size={22} color={isDark ? '#94A3B8' : '#6B7280'} />
               </TouchableOpacity>
             </View>
 
             {/* Selected Date Summary Banner */}
-            <View style={styles.selectedBanner}>
-              <Text style={styles.selectedBannerYear}>{selectedDate.getFullYear()}</Text>
-              <Text style={styles.selectedBannerDate}>
+            <View style={[styles.selectedBanner, { backgroundColor: isDark ? '#112926' : '#E0FDFD', borderColor: isDark ? '#2DD4BF' : '#93EAE6' }]}>
+              <Text style={[styles.selectedBannerYear, isDark && { color: '#2DD4BF' }]}>{selectedDate.getFullYear()}</Text>
+              <Text style={[styles.selectedBannerDate, { color: theme.text }]}>
                 {`${weekdays[selectedDate.getDay()] || DAYS_OF_WEEK[selectedDate.getDay()]}, ${shortMonths[selectedDate.getMonth()] || SHORT_MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getDate()}`}
               </Text>
             </View>
@@ -198,26 +203,26 @@ export function DatePicker({
             {/* Navigation Header (Month & Year selector) */}
             <View style={styles.navHeader}>
               <TouchableOpacity
-                style={styles.monthYearSelector}
+                style={[styles.monthYearSelector, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                 onPress={() => setShowYearDropdown(!showYearDropdown)}
               >
-                <Text style={styles.monthYearText}>
+                <Text style={[styles.monthYearText, { color: theme.text }]}>
                   {months[month] || MONTH_NAMES[month]} {year}
                 </Text>
                 <Ionicons
                   name={showYearDropdown ? 'chevron-up' : 'chevron-down'}
                   size={16}
-                  color="#111827"
+                  color={theme.text}
                   style={{ marginLeft: 4 }}
                 />
               </TouchableOpacity>
 
               <View style={styles.navArrows}>
-                <TouchableOpacity onPress={handlePrevMonth} style={styles.arrowButton}>
-                  <Ionicons name="chevron-back" size={20} color="#374151" />
+                <TouchableOpacity onPress={handlePrevMonth} style={[styles.arrowButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}>
+                  <Ionicons name="chevron-back" size={20} color={isDark ? '#CBD5E1' : '#374151'} />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleNextMonth} style={styles.arrowButton}>
-                  <Ionicons name="chevron-forward" size={20} color="#374151" />
+                <TouchableOpacity onPress={handleNextMonth} style={[styles.arrowButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}>
+                  <Ionicons name="chevron-forward" size={20} color={isDark ? '#CBD5E1' : '#374151'} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -231,6 +236,7 @@ export function DatePicker({
                       key={y}
                       style={[
                         styles.yearItem,
+                        { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#E5E7EB' },
                         y === year && styles.yearItemSelected,
                       ]}
                       onPress={() => handleSelectYear(y)}
@@ -238,6 +244,7 @@ export function DatePicker({
                       <Text
                         style={[
                           styles.yearItemText,
+                          { color: isDark ? '#CBD5E1' : '#374151' },
                           y === year && styles.yearItemTextSelected,
                         ]}
                       >
@@ -253,7 +260,7 @@ export function DatePicker({
                 {/* Days of Week Header */}
                 <View style={styles.weekHeader}>
                   {weekdays.map((d, i) => (
-                    <Text key={i} style={styles.weekDayText}>
+                    <Text key={i} style={[styles.weekDayText, isDark && { color: '#64748B' }]}>
                       {d}
                     </Text>
                   ))}
@@ -276,6 +283,7 @@ export function DatePicker({
                         <Text
                           style={[
                             styles.dayText,
+                            { color: active ? '#111827' : theme.text },
                             active && styles.dayTextSelected,
                           ]}
                         >
@@ -289,12 +297,12 @@ export function DatePicker({
             )}
 
             {/* Modal Actions Footer */}
-            <View style={styles.modalFooter}>
+            <View style={[styles.modalFooter, { borderTopColor: isDark ? '#262A32' : '#F3F4F6' }]}>
               <TouchableOpacity
-                style={styles.cancelButton}
+                style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+                <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#4B5563' }]}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.confirmButton} onPress={handleConfirm}>
                 <Text style={styles.confirmButtonText}>{t('common.confirm')}</Text>

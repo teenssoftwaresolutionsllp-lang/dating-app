@@ -11,11 +11,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { DeleteTrashGraphic } from "@/components/SettingsIcons";
 
 export default function DeleteAccountScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const warnings = [
     t("deleteAccount.warning1"),
@@ -36,21 +38,23 @@ export default function DeleteAccountScreen() {
     router.push("/confirm-delete");
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t("deleteAccount.title")}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("deleteAccount.title")}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -64,10 +68,10 @@ export default function DeleteAccountScreen() {
             <View style={styles.iconWrapper}>
               <DeleteTrashGraphic size={72} color="#FF0000" />
             </View>
-            <Text style={styles.mainHeading}>
+            <Text style={[styles.mainHeading, { color: theme.text }]}>
               {t("deleteAccount.mainHeading")}
             </Text>
-            <Text style={styles.subHeading}>
+            <Text style={[styles.subHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
               {t("deleteAccount.subHeading")}
             </Text>
           </View>
@@ -76,10 +80,10 @@ export default function DeleteAccountScreen() {
           <View style={styles.checklistContainer}>
             {warnings.map((item, index) => (
               <View key={index} style={styles.checkItem}>
-                <View style={styles.crossCircle}>
+                <View style={[styles.crossCircle, { backgroundColor: isDark ? '#3E1818' : '#FEE2E2' }]}>
                   <Ionicons name="close" size={14} color="#EF4444" />
                 </View>
-                <Text style={styles.checkText}>{item}</Text>
+                <Text style={[styles.checkText, { color: theme.text }]}>{item}</Text>
               </View>
             ))}
           </View>

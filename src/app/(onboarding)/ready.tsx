@@ -275,7 +275,7 @@ function mergeBackendProfileIntoStored(
 export default function ProfileReadyScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
@@ -779,11 +779,11 @@ export default function ProfileReadyScreen() {
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
                 >
-                  <Ionicons
+                  {/* <Ionicons
                     name="sparkles"
                     size={14}
                     color={theme.primaryButton}
-                  />
+                  /> */}
                   <Text
                     style={[
                       styles.aboutHeaderTitle,

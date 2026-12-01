@@ -47,7 +47,7 @@ const DEFAULT_INTERESTS = [
 export default function InterestsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
 
   const initialDraft = getOnboardingProfileDraft();
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);

@@ -8,7 +8,13 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export function useTheme() {
   const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? 'dark' : 'light';
+  const isDark = scheme === 'dark';
+  const theme = isDark ? 'dark' : 'light';
 
-  return Colors[theme];
+  return {
+    ...Colors[theme],
+    theme: Colors[theme],
+    isDark,
+    scheme: theme,
+  };
 }

@@ -1,16 +1,18 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 interface OnboardingHeaderProps {
   progress: number; // e.g. 0.25 for 25%, 0.50 for 50%, etc.
 }
 
 export function OnboardingHeader({ progress }: OnboardingHeaderProps) {
+  const { isDark } = useTheme();
   const percentage = Math.min(Math.max(progress, 0), 1) * 100;
 
   return (
     <View style={styles.container}>
-      <View style={styles.progressBarBackground}>
+      <View style={[styles.progressBarBackground, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]}>
         <View style={[styles.progressBarFill, { width: `${percentage}%` }]} />
       </View>
     </View>

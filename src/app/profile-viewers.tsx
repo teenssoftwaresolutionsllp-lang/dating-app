@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 interface ViewerItem {
   id: string;
@@ -44,6 +45,7 @@ export default function ProfileViewersScreen() {
   const router = useRouter();
   const [viewers, setViewers] = useState<ProfileViewerItem[]>(FALLBACK_VIEWERS);
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -72,12 +74,12 @@ export default function ProfileViewersScreen() {
   }, []);
 
   return (
-    <View style={styles.outerContainer}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.outerContainer, { backgroundColor: theme.background }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
 
         {/* Header Bar */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
@@ -86,29 +88,29 @@ export default function ProfileViewersScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="arrow-back" size={24} color="#111827" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('editScreens.profileViewers.title')}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.profileViewers.title')}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
         {/* Scrollable Viewers List */}
         <ScrollView
-          style={styles.scrollView}
+          style={[styles.scrollView, { backgroundColor: theme.background }]}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>{t('editScreens.profileViewers.recent')}</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('editScreens.profileViewers.recent')}</Text>
 
           <View style={styles.viewersList}>
             {viewers.map((item) => (
               <View key={item.id} style={styles.viewerCard}>
                 <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
                 <View style={styles.infoContainer}>
-                  <Text style={styles.nameText}>{item.name}</Text>
-                  <Text style={styles.subtitleText}>{item.subtitle}</Text>
+                  <Text style={[styles.nameText, { color: theme.text }]}>{item.name}</Text>
+                  <Text style={[styles.subtitleText, { color: isDark ? '#94A3B8' : '#4B5563' }]}>{item.subtitle}</Text>
                 </View>
-                <Text style={styles.timeText}>{item.time}</Text>
+                <Text style={[styles.timeText, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{item.time}</Text>
               </View>
             ))}
           </View>

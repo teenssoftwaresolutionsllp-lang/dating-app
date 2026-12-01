@@ -16,7 +16,7 @@ import { updateCurrentProfile } from '@/services/profileApi';
 export default function ReligionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === '#ffffff';
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
 
   const religionOptions = [

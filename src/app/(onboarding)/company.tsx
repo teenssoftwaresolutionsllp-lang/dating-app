@@ -25,6 +25,7 @@ import { updateEducation } from '@/services/profileApi';
 export default function CompanyScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [companyName, setCompanyName] = useState(initialDraft.company ?? '');
@@ -107,7 +108,7 @@ export default function CompanyScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.5} />
 
@@ -118,14 +119,14 @@ export default function CompanyScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle */}
-            <Text style={styles.title}>{t('onboarding.steps.career.mainTitle')}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.career.mainTitle')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {t('onboarding.steps.career.mainSubtitle')}
             </Text>
 
             {/* Section Label */}
             <View style={styles.labelContainer}>
-              <Text style={styles.label}>{t('onboarding.steps.career.companyTitle')}</Text>
+              <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.career.companyTitle')}</Text>
             </View>
 
             {/* Capsule Input Container */}
@@ -133,6 +134,7 @@ export default function CompanyScreen() {
               <View
                 style={[
                   styles.inputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isFocused && styles.inputContainerFocused,
                   error && styles.inputContainerError,
                 ]}
@@ -140,6 +142,7 @@ export default function CompanyScreen() {
                 <TextInput
                   style={[
                     styles.textInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     error && styles.textInputError,
                   ]}
                   value={companyName}
@@ -153,7 +156,7 @@ export default function CompanyScreen() {
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
                   placeholder={t('onboarding.steps.career.companyPlaceholder')}
-                  placeholderTextColor={error ? '#9CA3AF' : '#9CA3AF'}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   autoCapitalize="words"
                   returnKeyType="done"

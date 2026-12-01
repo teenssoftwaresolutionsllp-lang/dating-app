@@ -25,8 +25,11 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
+import { useTheme } from "@/hooks/use-theme";
 
 export default function LikesScreen() {
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const { t } = useTranslation();
   const [likesSubTab, setLikesSubTab] = useState<"likedYou" | "youLiked">(
     "likedYou",
@@ -92,12 +95,12 @@ export default function LikesScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         <HeaderStatusBar title={t('likes.title')} />
 
         {/* Sub Tabs Navigation (Liked You / You Liked) */}
-        <View style={styles.likesSubTabBar}>
+        <View style={[styles.likesSubTabBar, isDark && { backgroundColor: theme.background, borderBottomColor: '#1F2228' }]}>
           <TouchableOpacity
             style={styles.likesSubTabItem}
             onPress={() => setLikesSubTab("likedYou")}
@@ -106,7 +109,8 @@ export default function LikesScreen() {
             <Text
               style={[
                 styles.likesSubTabText,
-                likesSubTab === "likedYou" && styles.activeLikesSubTabText,
+                isDark && { color: '#9CA3AF' },
+                likesSubTab === "likedYou" && [styles.activeLikesSubTabText, { color: theme.text }],
               ]}
             >
               {t('likes.likedYou')}
@@ -124,7 +128,8 @@ export default function LikesScreen() {
             <Text
               style={[
                 styles.likesSubTabText,
-                likesSubTab === "youLiked" && styles.activeLikesSubTabText,
+                isDark && { color: '#9CA3AF' },
+                likesSubTab === "youLiked" && [styles.activeLikesSubTabText, { color: theme.text }],
               ]}
             >
               {t('likes.youLiked')}
@@ -139,7 +144,7 @@ export default function LikesScreen() {
         {likesSubTab === "likedYou" ? (
           <View key="liked-you-page" style={{ flex: 1 }}>
             <View style={styles.sectionHeaderContainer}>
-              <Text style={styles.headerSubtitle}>
+              <Text style={[styles.headerSubtitle, { color: theme.subtext }]}>
                 {t('likes.likedYouSubtitle')}
               </Text>
             </View>
@@ -149,9 +154,9 @@ export default function LikesScreen() {
               showsVerticalScrollIndicator={false}
             >
               {isLoading ? (
-                <Text style={styles.emptyText}>{t('likes.loadingLikes')}</Text>
+                <Text style={[styles.emptyText, { color: theme.subtext }]}>{t('likes.loadingLikes')}</Text>
               ) : liveLikesReceived.length === 0 ? (
-                <Text style={styles.emptyText}>{t('likes.noLikesYet')}</Text>
+                <Text style={[styles.emptyText, { color: theme.subtext }]}>{t('likes.noLikesYet')}</Text>
               ) : (
                 <View style={styles.grid}>
                   {liveLikesReceived.map((item, idx) => {
@@ -161,7 +166,7 @@ export default function LikesScreen() {
                     return (
                       <TouchableOpacity
                         key={item.swipeId || item.userId || `like-${idx}`}
-                        style={styles.card}
+                        style={[styles.card, isDark && { backgroundColor: '#1E2024' }]}
                         activeOpacity={0.85}
                         onPress={() => openReceivedProfile(item)}
                       >
@@ -176,6 +181,7 @@ export default function LikesScreen() {
                             style={[
                               styles.cardImg,
                               styles.imagePlaceholder,
+                              isDark && { backgroundColor: '#2A2D32' },
                             ]}
                           >
                             <Ionicons
@@ -204,7 +210,7 @@ export default function LikesScreen() {
         ) : (
           <View key="you-liked-page" style={{ flex: 1 }}>
             <View style={styles.sectionHeaderContainer}>
-              <Text style={styles.headerSubtitle}>{t('likes.youLikedSubtitle')}</Text>
+              <Text style={[styles.headerSubtitle, { color: theme.subtext }]}>{t('likes.youLikedSubtitle')}</Text>
             </View>
             <ScrollView
               key="scroll-you-liked"
@@ -212,9 +218,9 @@ export default function LikesScreen() {
               showsVerticalScrollIndicator={false}
             >
               {isLoading ? (
-                <Text style={styles.emptyText}>{t('likes.loadingLikes')}</Text>
+                <Text style={[styles.emptyText, { color: theme.subtext }]}>{t('likes.loadingLikes')}</Text>
               ) : liveSentLikes.length === 0 ? (
-                <Text style={styles.emptyText}>
+                <Text style={[styles.emptyText, { color: theme.subtext }]}>
                   {t('likes.havenLikedAnyone')}
                 </Text>
               ) : (
@@ -222,7 +228,7 @@ export default function LikesScreen() {
                   {liveSentLikes.map((item, idx) => (
                     <TouchableOpacity
                       key={item.userId || `sent-${idx}`}
-                      style={styles.card}
+                      style={[styles.card, isDark && { backgroundColor: '#1E2024' }]}
                       activeOpacity={0.85}
                       onPress={() => openSentProfile(item)}
                     >
@@ -232,7 +238,7 @@ export default function LikesScreen() {
                           style={styles.cardImg}
                         />
                       ) : (
-                        <View style={[styles.cardImg, styles.imagePlaceholder]}>
+                        <View style={[styles.cardImg, styles.imagePlaceholder, isDark && { backgroundColor: '#2A2D32' }]}>
                           <Ionicons
                             name="person-outline"
                             size={42}

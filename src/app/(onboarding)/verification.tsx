@@ -179,6 +179,7 @@ function resolveVerificationErrorKey(err: any, fallbackKey: string): string {
 export default function VerificationScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t, i18n } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedDocType, setSelectedDocType] = useState<string>(
@@ -660,7 +661,7 @@ export default function VerificationScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.6} />
 
@@ -669,9 +670,9 @@ export default function VerificationScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>{t('onboarding.steps.verification.mainTitle')}</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.verification.mainTitle')}</Text>
 
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
             {t('onboarding.steps.verification.mainSubtitle')}
           </Text>
 
@@ -685,17 +686,17 @@ export default function VerificationScreen() {
               disabled={isVerifyingGovId}
             >
               <View style={styles.iconContainer}>
-                <GovernmentIdIcon size={46} color="#6B7280" />
+                <GovernmentIdIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
               </View>
 
               <View style={styles.cardTextContent}>
-                <Text style={styles.cardTitle}>{t('onboarding.steps.verification.govIdTitle')}</Text>
+                <Text style={[styles.cardTitle, { color: theme.text }]}>{t('onboarding.steps.verification.govIdTitle')}</Text>
 
-                <Text style={styles.cardSubtitle}>
+                <Text style={[styles.cardSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {isVerifyingGovId
                     ? t('onboarding.steps.verification.analyzingGovId')
                     : govIdUploaded
-                      ? t('onboarding.steps.verification.govIdSuccess')
+                      ? t('onboarding.steps.verification.governmentIdUploaded')
                       : t('onboarding.steps.verification.govIdPlaceholder')}
                 </Text>
               </View>
@@ -719,7 +720,7 @@ export default function VerificationScreen() {
             </TouchableOpacity>
 
             {/* Divider */}
-            <View style={styles.divider} />
+            <View style={[styles.divider, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
             {/* Selfie Verification Item */}
             <TouchableOpacity
@@ -729,17 +730,17 @@ export default function VerificationScreen() {
               disabled={isVerifyingSelfie}
             >
               <View style={styles.iconContainer}>
-                <SelfieScanIcon size={46} color="#6B7280" />
+                <SelfieScanIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
               </View>
 
               <View style={styles.cardTextContent}>
-                <Text style={styles.cardTitle}>{t('onboarding.steps.verification.selfieTitle')}</Text>
+                <Text style={[styles.cardTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selfieTitle')}</Text>
 
-                <Text style={styles.cardSubtitle}>
+                <Text style={[styles.cardSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {isVerifyingSelfie
                     ? t('onboarding.steps.verification.analyzingSelfie')
                     : selfieVerified
-                      ? t('onboarding.steps.verification.selfieSuccess')
+                      ? t('onboarding.steps.verification.selfieUploaded')
                       : t('onboarding.steps.verification.selfiePlaceholder')}
                 </Text>
               </View>
@@ -807,9 +808,9 @@ export default function VerificationScreen() {
           nextButtonStyle={{
             backgroundColor:
               isVerificationComplete &&
-              !isSubmitting &&
-              !isVerifyingGovId &&
-              !isVerifyingSelfie
+                !isSubmitting &&
+                !isVerifyingGovId &&
+                !isVerifyingSelfie
                 ? theme.primaryButton
                 : "#BDFFF9",
           }}
@@ -826,12 +827,12 @@ export default function VerificationScreen() {
         <TouchableWithoutFeedback onPress={() => setShowGovIdModal(false)}>
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalSheetContainer}>
-                <View style={styles.grabHandle} />
+              <View style={[styles.modalSheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
+                <View style={[styles.grabHandle, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
-                <Text style={styles.modalTitle}>{t('onboarding.steps.verification.selectGovId')}</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selectGovId')}</Text>
 
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {t('onboarding.steps.verification.selectGovIdSubtitle')}
                 </Text>
 
@@ -847,7 +848,8 @@ export default function VerificationScreen() {
                       key={doc}
                       style={[
                         styles.docChip,
-                        selectedDocType === doc && styles.docChipSelected,
+                        { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                        selectedDocType === doc && [styles.docChipSelected, isDark && { backgroundColor: '#112926', borderColor: '#00E4E8' }],
                       ]}
                       onPress={() => {
                         setSelectedDocType(doc);
@@ -858,6 +860,7 @@ export default function VerificationScreen() {
                       <Text
                         style={[
                           styles.docChipText,
+                          { color: isDark ? '#CBD5E1' : '#374151' },
                           selectedDocType === doc && styles.docChipTextSelected,
                         ]}
                       >
@@ -870,24 +873,24 @@ export default function VerificationScreen() {
                 <View style={styles.modalOptionsList}>
                   {/* Photos Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectGovIdPhotos}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="images-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>
                         {t('onboarding.steps.verification.uploadPhoto')}
                       </Text>
 
-                      <Text style={styles.modalOptionDesc}>
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                         {t('onboarding.steps.verification.uploadPhotoSubtitle')}
                       </Text>
                     </View>
@@ -901,24 +904,24 @@ export default function VerificationScreen() {
 
                   {/* Camera Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectGovIdCamera}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="camera-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>
                         {t('onboarding.steps.verification.takePhoto')}
                       </Text>
 
-                      <Text style={styles.modalOptionDesc}>
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                         {t('onboarding.steps.verification.takePhotoSubtitle')}
                       </Text>
                     </View>
@@ -933,11 +936,11 @@ export default function VerificationScreen() {
 
                 {/* Cancel Button */}
                 <TouchableOpacity
-                  style={styles.cancelButton}
+                  style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                   onPress={() => setShowGovIdModal(false)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+                  <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -955,34 +958,34 @@ export default function VerificationScreen() {
         <TouchableWithoutFeedback onPress={() => setShowSelfieModal(false)}>
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalSheetContainer}>
-                <View style={styles.grabHandle} />
+              <View style={[styles.modalSheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
+                <View style={[styles.grabHandle, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
-                <Text style={styles.modalTitle}>{t('onboarding.steps.verification.selfieVerificationTitle')}</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selfieVerificationTitle')}</Text>
 
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {t('onboarding.steps.verification.selfieVerificationSubtitle')}
                 </Text>
 
                 <View style={styles.modalOptionsList}>
                   {/* Camera Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectSelfieCamera}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="camera-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>{t('onboarding.steps.verification.cameraOption')}</Text>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>{t('onboarding.steps.verification.cameraOption')}</Text>
 
-                      <Text style={styles.modalOptionDesc}>
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                         {t('onboarding.steps.verification.cameraOptionSubtitle')}
                       </Text>
                     </View>
@@ -997,11 +1000,11 @@ export default function VerificationScreen() {
 
                 {/* Cancel Button */}
                 <TouchableOpacity
-                  style={styles.cancelButton}
+                  style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                   onPress={() => setShowSelfieModal(false)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+                  <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>

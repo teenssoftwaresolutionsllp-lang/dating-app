@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { TrustHandsGraphic } from '@/components/SettingsIcons';
 
 interface ContentItem {
@@ -21,6 +22,7 @@ interface ContentItem {
 export default function TrustCompatibilityScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const trustItems: ContentItem[] = [
     {
@@ -53,21 +55,23 @@ export default function TrustCompatibilityScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('editScreens.trustCompatibility.title')}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.trustCompatibility.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -79,10 +83,10 @@ export default function TrustCompatibilityScreen() {
           {/* Top Graphic */}
           <View style={styles.topGraphicWrapper}>
             <View style={styles.iconWrapper}>
-              <TrustHandsGraphic size={64} color="#0D7A74" />
+              <TrustHandsGraphic size={64} color={brandIconColor} />
             </View>
-            <Text style={styles.mainHeading}>{t('editScreens.trustCompatibility.heading')}</Text>
-            <Text style={styles.subHeading}>
+            <Text style={[styles.mainHeading, { color: theme.text }]}>{t('editScreens.trustCompatibility.heading')}</Text>
+            <Text style={[styles.subHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
               {t('editScreens.trustCompatibility.subheading')}
             </Text>
           </View>
@@ -91,8 +95,8 @@ export default function TrustCompatibilityScreen() {
           <View style={styles.itemsContainer}>
             {trustItems.map((item, index) => (
               <View key={index} style={styles.itemRow}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={styles.itemDescription}>{item.description}</Text>
+                <Text style={[styles.itemTitle, { color: theme.text }]}>{item.title}</Text>
+                <Text style={[styles.itemDescription, { color: isDark ? '#94A3B8' : '#64748B' }]}>{item.description}</Text>
               </View>
             ))}
           </View>

@@ -32,6 +32,7 @@ import { callApi, type IncomingCallData, type CallHistoryItem } from '@/services
 import { authStorage } from '@/services/authStorage';
 import { rtmChatService } from '@/services/rtmChatService';
 import { getLocalizedErrorMessage, getLocalizedErrorTitle } from '@/utils/localizationHelpers';
+import { useTheme } from '@/hooks/use-theme';
 
 interface ChatScreenProps {
   showTabBar?: boolean;
@@ -70,6 +71,8 @@ export default function ChatScreen({
   showTabBar = true,
   showHeaderBar = true,
 }: ChatScreenProps = {}) {
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const { t } = useTranslation();
   const {
     partnerId: routePartnerId,
@@ -574,20 +577,20 @@ export default function ChatScreen({
   // RENDER DETAILED CHAT VIEW (WITH BACK NAVIGATION)
   if (selectedConversation) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.mainContainer}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
           {/* Header with Back Button */}
-          <View style={styles.detailHeader}>
+          <View style={[styles.detailHeader, isDark && { backgroundColor: theme.background, borderBottomColor: '#1F2228' }]}>
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => setSelectedConversation(null)}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back-outline" size={22} color="#111827" />
+              <Ionicons name="chevron-back-outline" size={22} color={isDark ? '#2DD4BF' : '#111827'} />
             </TouchableOpacity>
             <Image source={selectedConversation.avatar} style={styles.detailAvatar} />
             <View style={styles.detailHeaderInfo}>
-              <Text style={styles.detailHeaderName}>{selectedConversation.name}</Text>
+              <Text style={[styles.detailHeaderName, { color: theme.text }]}>{selectedConversation.name}</Text>
               <View style={styles.onlineStatusRow}>
                   {selectedConversation.isOnline && <View style={styles.greenDot} />}
                   <Text style={styles.onlineStatusText}>
@@ -604,7 +607,7 @@ export default function ChatScreen({
                 onPress={() => void handleStartCall('audio')}
                 disabled={isCalling}
               >
-                <Ionicons name="call-outline" size={22} color="#111827" />
+                <Ionicons name="call-outline" size={22} color={isDark ? '#2DD4BF' : '#111827'} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
@@ -614,7 +617,7 @@ export default function ChatScreen({
                 onPress={() => void handleStartCall('video')}
                 disabled={isCalling}
               >
-                <Ionicons name="videocam-outline" size={24} color="#111827" />
+                <Ionicons name="videocam-outline" size={24} color={isDark ? '#2DD4BF' : '#111827'} />
               </TouchableOpacity>
             </View>
           </View>
@@ -630,11 +633,11 @@ export default function ChatScreen({
             }
           >
             {!selectedConversation.isMatched && hasIncomingMessage ? (
-              <View style={styles.likePrompt}>
-                <Text style={styles.likePromptTitle}>
+              <View style={[styles.likePrompt, isDark && { backgroundColor: '#133935' }]}>
+                <Text style={[styles.likePromptTitle, { color: theme.text }]}>
                   {t('chats.likePromptTitle', { name: selectedConversation.name })}
                 </Text>
-                <Text style={styles.likePromptBody}>
+                <Text style={[styles.likePromptBody, { color: theme.subtext }]}>
                   {t('chats.likePromptBody')}
                 </Text>
                 <TouchableOpacity
@@ -651,7 +654,7 @@ export default function ChatScreen({
             {isLoadingMessages && selectedConversation.messages.length === 0 ? (
               <ActivityIndicator color="#0D7A74" />
             ) : selectedConversation.messages.length === 0 ? (
-              <Text style={styles.emptyConversationText}>
+              <Text style={[styles.emptyConversationText, { color: theme.subtext }]}>
                 {t('chats.connectedSayHello')}
               </Text>
             ) : null}
@@ -690,7 +693,7 @@ export default function ChatScreen({
                       styles.callMessageBubble,
                       msg.sender === 'user'
                         ? styles.callMessageBubbleUser
-                        : styles.callMessageBubbleContact,
+                        : [styles.callMessageBubbleContact, isDark && { backgroundColor: '#1E2024', borderColor: '#2A2D32' }],
                     ]}
                   >
                     <View style={styles.callMessageContent}>
@@ -712,6 +715,7 @@ export default function ChatScreen({
                         <Text
                           style={[
                             styles.callMessageTitle,
+                            isDark && { color: '#F3F4F6' },
                             isMissed && !isOutgoing && styles.callMessageTitleMissed,
                             msg.sender === 'user' && styles.callMessageTitleUser,
                           ]}
@@ -743,6 +747,7 @@ export default function ChatScreen({
                           <Text
                             style={[
                               styles.callMessageSubText,
+                              isDark && { color: '#9CA3AF' },
                               msg.sender === 'user' && styles.callMessageSubTextUser,
                             ]}
                           >
@@ -768,13 +773,13 @@ export default function ChatScreen({
                   key={msg.id}
                   style={[
                     styles.chatBubble,
-                    msg.sender === 'user' ? styles.chatBubbleUser : styles.chatBubbleContact,
+                    msg.sender === 'user' ? styles.chatBubbleUser : [styles.chatBubbleContact, isDark && { backgroundColor: '#1E2024' }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.chatBubbleText,
-                      msg.sender === 'user' ? styles.chatBubbleTextUser : styles.chatBubbleTextContact,
+                      msg.sender === 'user' ? styles.chatBubbleTextUser : [styles.chatBubbleTextContact, isDark && { color: '#E2E8F0' }],
                     ]}
                   >
                     {msg.text}
@@ -793,22 +798,22 @@ export default function ChatScreen({
           </ScrollView>
 
           {/* Quick Reply Chips */}
-          <View style={styles.quickPromptsContainer}>
+          <View style={[styles.quickPromptsContainer, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228' }]}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               <TouchableOpacity
-                style={styles.quickPromptChip}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
                 onPress={() => handleSendMessage(t('chats.quickHey'))}
               >
                 <Text style={styles.quickPromptText}>{t('chats.quickHey')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.quickPromptChip}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
                 onPress={() => handleSendMessage(t('chats.quickCoffee'))}
               >
                 <Text style={styles.quickPromptText}>{t('chats.quickCoffee')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.quickPromptChip}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
                 onPress={() => handleSendMessage(t('chats.quickCall'))}
               >
                 <Text style={styles.quickPromptText}>{t('chats.quickCall')}</Text>
@@ -822,21 +827,21 @@ export default function ChatScreen({
 
           {/* Input Bar */}
           {preMatchLimitReached ? (
-            <Text style={styles.messageLimitText}>
+            <Text style={[styles.messageLimitText, { color: theme.subtext }]}>
               {t('chats.limitReached', { name: selectedConversation.name })}
             </Text>
           ) : (
             <>
               {!selectedConversation.isMatched ? (
-                <Text style={styles.messageLimitText}>
+                <Text style={[styles.messageLimitText, { color: theme.subtext }]}>
                   {selectedConversation.messagesRemaining === 1
                     ? t('chats.introMessagesLeft', { count: 1 })
                     : t('chats.introMessagesLeftPlural', { count: selectedConversation.messagesRemaining ?? 2 })}
                 </Text>
               ) : null}
-              <View style={styles.chatInputBar}>
+              <View style={[styles.chatInputBar, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228' }]}>
                 <TextInput
-                  style={styles.chatTextInput}
+                  style={[styles.chatTextInput, isDark && { backgroundColor: '#1E2024', color: '#FFFFFF' }]}
                   placeholder={t('chats.messagePlaceholder', { name: selectedConversation.name })}
                   placeholderTextColor="#9CA3AF"
                   value={inputText}
@@ -884,26 +889,26 @@ export default function ChatScreen({
     }
 
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.mainContainer}>
-          <View style={styles.detailHeader}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
+          <View style={[styles.detailHeader, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F3F4F6' }]}>
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => setSelectedCall(null)}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back-outline" size={22} color="#111827" />
+              <Ionicons name="chevron-back-outline" size={22} color={theme.text} />
             </TouchableOpacity>
-            <Text style={styles.detailHeaderTitle}>{t('chats.callDetails')}</Text>
+            <Text style={[styles.detailHeaderTitle, { color: theme.text }]}>{t('chats.callDetails')}</Text>
           </View>
 
           <View style={styles.callDetailCard}>
             <Image source={avatarSource} style={styles.callDetailAvatar} />
-            <Text style={styles.callDetailName}>{selectedCall.partnerName}</Text>
-            <Text style={styles.callDetailSub}>
+            <Text style={[styles.callDetailName, { color: theme.text }]}>{selectedCall.partnerName}</Text>
+            <Text style={[styles.callDetailSub, { color: isDark ? '#9CA3AF' : '#6B7280' }]}>
               {isVideo ? t('chats.videoCall') : t('chats.audioCall')} • {durationDisplay}
             </Text>
-            <Text style={styles.callDetailTime}>{dateDisplay}</Text>
+            <Text style={[styles.callDetailTime, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{dateDisplay}</Text>
 
             <View style={styles.callActionRow}>
               <TouchableOpacity
@@ -943,13 +948,13 @@ export default function ChatScreen({
 
   // MAIN CHAT LIST SCREEN (MESSAGES TAB & CALLS TAB)
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.mainContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
         {/* Header Title */}
         {showHeaderBar && <HeaderStatusBar title={t('chats.title')} />}
 
         {/* Sub-header Navigation Tabs (Messages | Calls) */}
-        <View style={styles.subTabBar}>
+        <View style={[styles.subTabBar, { borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
           <TouchableOpacity
             style={styles.subTabButton}
             activeOpacity={0.8}
@@ -958,6 +963,7 @@ export default function ChatScreen({
             <Text
               style={[
                 styles.subTabText,
+                { color: isDark ? '#94A3B8' : '#374151' },
                 activeTab === 'messages' && styles.activeSubTabText,
               ]}
             >
@@ -974,6 +980,7 @@ export default function ChatScreen({
             <Text
               style={[
                 styles.subTabText,
+                { color: isDark ? '#94A3B8' : '#374151' },
                 activeTab === 'calls' && styles.activeSubTabText,
               ]}
             >
@@ -985,10 +992,10 @@ export default function ChatScreen({
 
         {/* Search Bar & Filter Button */}
         <View style={styles.searchRow}>
-          <View style={styles.searchContainer}>
+          <View style={[styles.searchContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' }]}>
             <Ionicons name="search-outline" size={18} color="#9CA3AF" style={styles.searchIcon} />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, { color: theme.text }]}
               placeholder={t('chats.searchPlaceholder')}
               placeholderTextColor="#9CA3AF"
               value={searchQuery}
@@ -997,7 +1004,7 @@ export default function ChatScreen({
           </View>
 
           <TouchableOpacity style={styles.filterButton} activeOpacity={0.7}>
-            <Ionicons name="options-outline" size={22} color="#374151" />
+            <Ionicons name="options-outline" size={22} color={isDark ? '#E5E7EB' : '#374151'} />
           </TouchableOpacity>
         </View>
 
@@ -1009,16 +1016,16 @@ export default function ChatScreen({
           >
             {/* Section Header: Recent */}
             <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>{t('chats.recent')}</Text>
+              <Text style={[styles.recentTitle, { color: theme.text }]}>{t('chats.recent')}</Text>
             </View>
 
             {/* Chat List Items */}
             {isLoadingChats && chats.length === 0 ? (
               <ActivityIndicator color="#0D7A74" style={styles.listStatus} />
             ) : chatsError && chats.length === 0 ? (
-              <Text style={styles.listStatusText}>{chatsError}</Text>
+              <Text style={[styles.listStatusText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{chatsError}</Text>
             ) : filteredChats.length === 0 ? (
-              <Text style={styles.listStatusText}>
+              <Text style={[styles.listStatusText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                 {searchQuery
                   ? t('chats.noSearchResults')
                   : t('chats.noChats')}
@@ -1033,20 +1040,20 @@ export default function ChatScreen({
                 {/* Avatar */}
                 <View style={styles.avatarWrapper}>
                   <Image source={chat.avatar} style={styles.avatarImage} />
-                  {chat.isOnline && <View style={styles.onlineDot} />}
+                  {chat.isOnline && <View style={[styles.onlineDot, { borderColor: isDark ? '#0F1115' : '#FFFFFF' }]} />}
                 </View>
 
                 {/* Content */}
                 <View style={styles.chatContent}>
-                  <Text style={styles.nameText}>{chat.name}</Text>
-                  <Text style={styles.messageText} numberOfLines={1}>
+                  <Text style={[styles.nameText, { color: theme.text }]}>{chat.name}</Text>
+                  <Text style={[styles.messageText, { color: isDark ? '#94A3B8' : '#6B7280' }]} numberOfLines={1}>
                     {chat.lastMessage}
                   </Text>
                 </View>
 
                 {/* Meta: Time & Status/Badge */}
                 <View style={styles.metaContainer}>
-                  <Text style={styles.timeText}>{chat.timestamp}</Text>
+                  <Text style={[styles.timeText, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{chat.timestamp}</Text>
                   <View style={styles.statusBadgeWrapper}>
                     {chat.unreadCount ? (
                       <View style={styles.unreadBadge}>
@@ -1072,18 +1079,18 @@ export default function ChatScreen({
           >
             {/* Section Header: Recent */}
             <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>{t('chats.recent')}</Text>
+              <Text style={[styles.recentTitle, { color: theme.text }]}>{t('chats.recent')}</Text>
             </View>
 
             {isLoadingCalls && calls.length === 0 ? (
               <ActivityIndicator color="#0D7A74" style={{ marginTop: 24 }} />
             ) : filteredCalls.length === 0 ? (
               <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
-                <Ionicons name="call-outline" size={48} color="#D1D5DB" />
-                <Text style={{ marginTop: 12, fontSize: 16, fontWeight: '600', color: '#6B7280' }}>
+                <Ionicons name="call-outline" size={48} color={isDark ? '#334155' : '#D1D5DB'} />
+                <Text style={{ marginTop: 12, fontSize: 16, fontWeight: '600', color: isDark ? '#E2E8F0' : '#6B7280' }}>
                   {t('chats.noCalls')}
                 </Text>
-                <Text style={{ marginTop: 4, fontSize: 13, color: '#9CA3AF', textAlign: 'center' }}>
+                <Text style={{ marginTop: 4, fontSize: 13, color: isDark ? '#94A3B8' : '#9CA3AF', textAlign: 'center' }}>
                   {t('chats.noCallsDesc')}
                 </Text>
               </View>
@@ -1127,7 +1134,7 @@ export default function ChatScreen({
 
                     {/* Call info */}
                     <View style={styles.chatContent}>
-                      <Text style={styles.nameText}>{call.partnerName}</Text>
+                      <Text style={[styles.nameText, { color: theme.text }]}>{call.partnerName}</Text>
                       <View style={styles.callTypeRow}>
                         <Ionicons
                           name={isOutgoing ? 'arrow-up' : 'arrow-down'}
@@ -1138,12 +1145,13 @@ export default function ChatScreen({
                         <Ionicons
                           name={isVideo ? 'videocam-outline' : 'call-outline'}
                           size={14}
-                          color="#6B7280"
+                          color={isDark ? '#94A3B8' : '#6B7280'}
                           style={{ marginRight: 4 }}
                         />
                         <Text
                           style={[
                             styles.callTypeText,
+                            { color: isDark ? '#94A3B8' : '#6B7280' },
                             isMissed && { color: '#EF4444' },
                           ]}
                         >
@@ -1154,11 +1162,12 @@ export default function ChatScreen({
 
                     {/* Right Meta: Timestamp & Duration */}
                     <View style={styles.metaContainer}>
-                      <Text style={styles.timeText}>{dateDisplay}</Text>
+                      <Text style={[styles.timeText, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{dateDisplay}</Text>
                       {durationDisplay ? (
                         <Text
                           style={[
                             styles.durationText,
+                            { color: isDark ? '#64748B' : '#9CA3AF' },
                             isMissed && { color: '#EF4444', fontWeight: '600' },
                           ]}
                         >
@@ -1173,7 +1182,7 @@ export default function ChatScreen({
                         marginLeft: 10,
                         padding: 8,
                         borderRadius: 20,
-                        backgroundColor: '#F3F4F6',
+                        backgroundColor: isDark ? '#1F242D' : '#F3F4F6',
                       }}
                       activeOpacity={0.8}
                       onPress={() =>
@@ -1188,7 +1197,7 @@ export default function ChatScreen({
                       <Ionicons
                         name={isVideo ? 'videocam' : 'call'}
                         size={18}
-                        color="#0D7A74"
+                        color={isDark ? '#2DD4BF' : '#0D7A74'}
                       />
                     </TouchableOpacity>
                   </TouchableOpacity>

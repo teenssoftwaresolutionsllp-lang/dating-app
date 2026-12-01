@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import i18n, { type SupportedLanguage } from '@/i18n';
 import { getAuthState, setUserLoggedIn } from '@/utils/authPersistence';
 import { updateUserLanguage } from '@/utils/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LANGUAGE_STORAGE_KEY = 'app_language';
 

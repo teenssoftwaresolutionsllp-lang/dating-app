@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next';
 export default function SetProfileScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const initialGender =
@@ -325,7 +326,7 @@ export default function SetProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.05} />
 
@@ -352,14 +353,15 @@ export default function SetProfileScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title */}
-            <Text style={styles.title}>{t('onboarding.steps.setProfile.title')}</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.setProfile.title')}</Text>
 
             {/* User Name Section */}
             <View style={styles.inputSection}>
-              <Text style={styles.label}>{t('onboarding.steps.setProfile.nameLabel')}</Text>
+              <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.setProfile.nameLabel')}</Text>
               <View
                 style={[
                   styles.inputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isFocused && styles.inputContainerFocused,
                   userNameError && styles.inputContainerError,
                 ]}
@@ -367,6 +369,7 @@ export default function SetProfileScreen() {
                 <TextInput
                   style={[
                     styles.textInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     userNameError && styles.textInputError,
                   ]}
                   value={userName}
@@ -381,7 +384,7 @@ export default function SetProfileScreen() {
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
                   placeholder={t('onboarding.steps.setProfile.namePlaceholder')}
-                  placeholderTextColor={userNameError ? '#9CA3AF' : '#9CA3AF'}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -408,14 +411,15 @@ export default function SetProfileScreen() {
 
             {/* You Are Section */}
             <View style={styles.genderSection}>
-              <Text style={styles.sectionTitle}>{t('onboarding.steps.setProfile.genderLabel')}</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('onboarding.steps.setProfile.genderLabel')}</Text>
 
               <View style={styles.genderCardsRow}>
                 {/* Female Card */}
                 <TouchableOpacity
                   style={[
                     styles.genderCard,
-                    gender === 'Female' && styles.genderCardSelected,
+                    { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                    gender === 'Female' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
                     setGender('Female');
@@ -431,14 +435,15 @@ export default function SetProfileScreen() {
                     style={styles.genderImage}
                     contentFit="contain"
                   />
-                  <Text style={styles.genderLabel}>{t('onboarding.steps.setProfile.female')}</Text>
+                  <Text style={[styles.genderLabel, { color: theme.text }]}>{t('onboarding.steps.setProfile.female')}</Text>
                 </TouchableOpacity>
 
                 {/* Male Card */}
                 <TouchableOpacity
                   style={[
                     styles.genderCard,
-                    gender === 'Male' && styles.genderCardSelected,
+                    { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                    gender === 'Male' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
                     setGender('Male');
@@ -454,7 +459,7 @@ export default function SetProfileScreen() {
                     style={styles.genderImage}
                     contentFit="contain"
                   />
-                  <Text style={styles.genderLabel}>{t('onboarding.steps.setProfile.male')}</Text>
+                  <Text style={[styles.genderLabel, { color: theme.text }]}>{t('onboarding.steps.setProfile.male')}</Text>
                 </TouchableOpacity>
               </View>
               {genderError && (
@@ -469,7 +474,7 @@ export default function SetProfileScreen() {
                   {t('onboarding.steps.setProfile.genderError')}
                 </Animated.Text>
               )}
-            
+
             </View>
 
             {/* About Me / Bio Section */}
@@ -480,17 +485,18 @@ export default function SetProfileScreen() {
               }}
             >
               <View style={styles.bioTitleRow}>
-                <Text style={styles.label}>{t('onboarding.steps.setProfile.bioLabel')}</Text>
+                <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.setProfile.bioLabel')}</Text>
               </View>
               <View
                 style={[
                   styles.bioInputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isBioFocused && styles.inputContainerFocused,
                   bioError && styles.inputContainerError,
                 ]}
               >
                 <TextInput
-                  style={styles.bioTextInput}
+                  style={[styles.bioTextInput, { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}
                   value={bio}
                   onChangeText={(text) => {
                     setBio(text);
@@ -502,7 +508,7 @@ export default function SetProfileScreen() {
                   onFocus={handleBioFocus}
                   onBlur={handleBioBlur}
                   placeholder={t('onboarding.steps.setProfile.bioPlaceholder')}
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   multiline
                   numberOfLines={3}
@@ -523,14 +529,16 @@ export default function SetProfileScreen() {
                     {t('onboarding.steps.setProfile.bioError')}
                   </Animated.Text>
                 ) : <View />}
-                <Text style={styles.bioCharCount}>{bio.length} / 300</Text>
+                <Text style={[styles.bioCharCount, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{bio.length} / 300</Text>
               </View>
             </View>
 
             {/* Warning Banner */}
             <View style={styles.warningRow}>
               <Ionicons name="information-circle-outline" size={18} color="#9CA3AF" />
-              <Text style={styles.warningText}>{"Gender can't be changed later"}</Text>
+              <Text style={styles.warningText}>
+                {t('onboarding.steps.setProfile.genderWarning')}
+              </Text>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

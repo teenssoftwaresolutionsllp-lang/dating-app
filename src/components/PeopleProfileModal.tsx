@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { startMatchChat, swipeUser } from "@/services/matchApi";
 import { formatApiImageUrl } from "@/services/api";
 import {
@@ -42,6 +43,9 @@ export function PeopleProfileModal({
   onUnlike,
 }: PeopleProfileModalProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? "#2DD4BF" : "#0D7A74";
   const [isSavingLike, setIsSavingLike] = useState(false);
   const [likedProfileId, setLikedProfileId] = useState<string | null>(null);
   const isLiked =
@@ -131,7 +135,7 @@ export function PeopleProfileModal({
     >
       {profile ? (
         <View style={styles.overlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
             <TouchableOpacity
               style={styles.closeButton}
               onPress={onClose}
@@ -149,21 +153,21 @@ export function PeopleProfileModal({
                 resizeMode="cover"
               />
             ) : (
-              <View style={[styles.profileImage, styles.imagePlaceholder]}>
+              <View style={[styles.profileImage, styles.imagePlaceholder, isDark && { backgroundColor: '#1E232B' }]}>
                 <Ionicons name="person-outline" size={64} color="#94A3B8" />
               </View>
             )}
 
             <View style={styles.profileInfo}>
-              <Text style={styles.profileName}>
+              <Text style={[styles.profileName, { color: theme.text }]}>
                 {profile.name}
                 {profile.age !== null ? `, ${profile.age}` : ""}
               </Text>
               {profile.subtitle ? (
-                <Text style={styles.profileSubtitle}>{profile.subtitle}</Text>
+                <Text style={[styles.profileSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>{profile.subtitle}</Text>
               ) : null}
               {profile.isMatched ? (
-                <View style={styles.matchBadge}>
+                <View style={[styles.matchBadge, isDark && { backgroundColor: '#112926', borderColor: '#168A62' }]}>
                   <Ionicons name="heart" size={16} color="#168A62" />
                   <Text style={styles.matchBadgeText}>{t('modals.youBothMatch')}</Text>
                 </View>
@@ -213,7 +217,7 @@ export function PeopleProfileModal({
                 ) : null}
 
                 <TouchableOpacity
-                  style={[styles.actionButton, styles.messageButton]}
+                  style={[styles.actionButton, styles.messageButton, isDark && { backgroundColor: '#16191E', borderColor: brandIconColor }]}
                   onPress={handleMessage}
                   activeOpacity={0.8}
                   accessibilityRole="button"
@@ -222,9 +226,9 @@ export function PeopleProfileModal({
                   <Ionicons
                     name="chatbubble-outline"
                     size={19}
-                    color="#0D7A74"
+                    color={brandIconColor}
                   />
-                  <Text style={[styles.actionButtonText, styles.messageText]}>
+                  <Text style={[styles.actionButtonText, styles.messageText, isDark && { color: brandIconColor }]}>
                     {t('modals.message')}
                   </Text>
                 </TouchableOpacity>

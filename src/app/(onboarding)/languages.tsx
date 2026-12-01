@@ -39,7 +39,7 @@ const DEFAULT_LANGUAGES = [
 export default function ChooseLanguagesScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
 
   const initialDraft = getOnboardingProfileDraft();
   const initialSelectedLanguages = initialDraft.languages

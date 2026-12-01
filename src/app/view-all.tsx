@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { formatApiImageUrl } from "@/services/api";
 import {
   getPeopleCategories,
@@ -34,6 +35,7 @@ interface SectionImageItem {
 
 export default function ViewAllScreen() {
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const params = useLocalSearchParams<{ sectionId?: string; title?: string }>();
   const sectionId = params.sectionId || "active";
   const title = params.title || "All Images";
@@ -111,23 +113,20 @@ export default function ViewAllScreen() {
   }, [sectionId]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* Status Bar */}
-        {/* <HeaderStatusBar title="" /> */}
-
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Custom Header Bar with Back Button */}
-        <View style={styles.headerBar}>
+        <View style={[styles.headerBar, { borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
           <TouchableOpacity
             style={styles.backButton}
             activeOpacity={0.7}
             onPress={() => router.back()}
           >
-            <Ionicons name="chevron-back-outline" size={24} color="#111827" />
+            <Ionicons name="chevron-back-outline" size={24} color={theme.text} />
           </TouchableOpacity>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>{title}</Text>
-            <Text style={styles.headerCount}>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>{title}</Text>
+            <Text style={[styles.headerCount, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {isLoading ? t('common.loading') : `${items.length} ${t('people.title')}`}
             </Text>
           </View>
@@ -139,13 +138,13 @@ export default function ViewAllScreen() {
           contentContainerStyle={styles.gridContainer}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.gridDesc}>
+          <Text style={[styles.gridDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
             {isLoading ? (
               t('editScreens.viewAll.loading')
             ) : items.length > 0 ? (
               <>
                 {t('editScreens.viewAll.matchingIn')}{" "}
-                <Text style={styles.boldText}>{title}</Text>
+                <Text style={[styles.boldText, { color: theme.text }]}>{title}</Text>
               </>
             ) : (
               t('editScreens.viewAll.noMatching')
@@ -156,7 +155,7 @@ export default function ViewAllScreen() {
             {items.map((item) => (
               <TouchableOpacity
                 key={item.id}
-                style={styles.gridCard}
+                style={[styles.gridCard, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#F1F5F9' }]}
                 activeOpacity={0.88}
                 onPress={() =>
                   setSelectedProfile({
@@ -168,14 +167,14 @@ export default function ViewAllScreen() {
                   })
                 }
               >
-                <View style={styles.imageWrapper}>
+                <View style={[styles.imageWrapper, { backgroundColor: isDark ? '#1E2229' : '#F1F5F9' }]}>
                   {item.image ? (
                     <Image
                       source={{ uri: formatApiImageUrl(item.image) }}
                       style={styles.cardImage}
                     />
                   ) : (
-                    <View style={[styles.cardImage, styles.imagePlaceholder]}>
+                    <View style={[styles.cardImage, styles.imagePlaceholder, { backgroundColor: isDark ? '#262A32' : '#E2E8F0' }]}>
                       <Ionicons
                         name="person-outline"
                         size={40}
@@ -210,12 +209,12 @@ export default function ViewAllScreen() {
                 </View>
 
                 <View style={styles.cardInfo}>
-                  <Text style={styles.cardName}>
+                  <Text style={[styles.cardName, { color: theme.text }]}>
                     {item.name}
                     {item.age !== null ? `, ${item.age}` : ""}
                   </Text>
                   {item.subtitle && (
-                    <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+                    <Text style={[styles.cardSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{item.subtitle}</Text>
                   )}
                 </View>
               </TouchableOpacity>
