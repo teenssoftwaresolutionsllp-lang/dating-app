@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { callApi, type IncomingCallData } from '@/services/callApi';
 import { authStorage } from '@/services/authStorage';
 import { rtmChatService } from '@/services/rtmChatService';
@@ -22,6 +23,7 @@ const DEFAULT_AVATAR =
 export function IncomingCallOverlay() {
   const router = useRouter();
   const pathname = usePathname();
+  const { t } = useTranslation();
   const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
   const [isResponding, setIsResponding] = useState(false);
 
@@ -255,7 +257,7 @@ export function IncomingCallOverlay() {
             {incomingCall.callerName}
           </Text>
           <Text style={styles.callTypeLabel}>
-            Incoming {isVideo ? 'Video' : 'Audio'} Call...
+            {t('modals.incomingCall')}
           </Text>
 
           {/* Actions Row */}
@@ -270,7 +272,7 @@ export function IncomingCallOverlay() {
               >
                 <Ionicons name="call" size={30} color="#FFFFFF" style={styles.declineIcon} />
               </TouchableOpacity>
-              <Text style={styles.actionLabel}>Decline</Text>
+              <Text style={styles.actionLabel}>{t('modals.decline')}</Text>
             </View>
 
             {/* Accept Button */}
@@ -287,7 +289,7 @@ export function IncomingCallOverlay() {
                   color="#FFFFFF"
                 />
               </TouchableOpacity>
-              <Text style={styles.actionLabel}>Accept</Text>
+              <Text style={styles.actionLabel}>{t('modals.accept')}</Text>
             </View>
           </View>
         </View>

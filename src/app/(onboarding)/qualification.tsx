@@ -22,7 +22,7 @@ const QUALIFICATION_KEYS: Record<string, string> = {
 export default function QualificationScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === '#ffffff';
+  const isDark = Boolean(theme.isDark);
   const qualifications = [
     'High School',
     'Bachelors',

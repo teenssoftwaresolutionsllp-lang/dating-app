@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
 
 export const getBaseUrl = (): string => {
@@ -160,20 +161,21 @@ export async function uploadFormData<T>(
       if (xhr.status >= 200 && xhr.status < 300 && payload.success !== false) {
         resolve((payload.data ?? payload) as T);
       } else {
-        const errorMsg =
+        const rawMsg =
           payload?.message || `Upload failed with status ${xhr.status}`;
-        reject(new Error(errorMsg));
+        const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
+        const err = new Error(errorMsg);
+        (err as any).code = payload?.code;
+        reject(err);
       }
     };
 
     xhr.onerror = () => {
-      const classified = classifyError('network request failed during file upload');
-      reject(new Error(classified.userMessage));
+      reject(new Error('Network request failed during file upload. Please check your connection.'));
     };
 
     xhr.ontimeout = () => {
-      const classified = classifyError('timeout during file upload');
-      reject(new Error(classified.userMessage));
+      reject(new Error('Upload timed out. Please try again.'));
     };
 
     xhr.timeout = 60000;
@@ -266,8 +268,7 @@ export async function apiRequest<T>(
 
   if (!response.ok || payload.success === false) {
     const errorMsg = payload?.message || `Request failed with status ${response.status}`;
-    const classified = classifyError({ message: errorMsg, status: response.status });
-    throw new Error(classified.userMessage);
+    throw new Error(errorMsg);
   }
 
   return payload.data as T;

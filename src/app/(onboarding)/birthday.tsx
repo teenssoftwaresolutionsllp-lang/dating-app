@@ -72,6 +72,7 @@ function parseSavedHeight(height?: string): { feet: string; inches: string } {
 export default function BirthdayScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
 
   const initialDraft = getOnboardingProfileDraft();
@@ -95,7 +96,7 @@ export default function BirthdayScreen() {
 
   const feetNum = parseInt(heightFeet, 10) || 0;
   const inchesNum = parseInt(heightInches, 10) || 0;
-  const isFeetValid = feetNum >= 4 && feetNum <= 10;
+  const isFeetValid = feetNum >= 4 && feetNum <= 7;
   const isInchesValid = inchesNum >= 0 && inchesNum <= 11;
 
   const isDobValid =
@@ -162,7 +163,7 @@ export default function BirthdayScreen() {
 
   const handleFeetChange = (val: string) => {
     const numVal = parseInt(val, 10);
-    if (val === '' || (val.length <= 2 && numVal >= 1 && numVal <= 10)) {
+    if (val === '' || (val.length <= 2 && numVal >= 1 && numVal <= 7)) {
       setHeightFeet(val);
       persistHeight(val, heightInches);
     }
@@ -178,7 +179,7 @@ export default function BirthdayScreen() {
 
   const incrementFeet = () => {
     const current = parseInt(heightFeet, 10) || 1;
-    if (current < 9) {
+    if (current < 7) {
       const next = (current + 1).toString();
       setHeightFeet(next);
       persistHeight(next, heightInches);
@@ -273,7 +274,7 @@ export default function BirthdayScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.22} />
 
@@ -287,8 +288,8 @@ export default function BirthdayScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Title & Subtitle matching Screenshot 1 */}
-            <Text style={styles.title}>{t('onboarding.steps.birthday.title')}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.birthday.title')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {t('onboarding.steps.birthday.subtitle')}
             </Text>
 
@@ -327,15 +328,15 @@ export default function BirthdayScreen() {
 
             {/* Height Section - Feet and Inches Spinners */}
             <View style={styles.heightSection}>
-              <Text style={styles.heightTitle}>{t('onboarding.steps.birthday.heightTitle')}</Text>
+              <Text style={[styles.heightTitle, { color: theme.text }]}>{t('onboarding.steps.birthday.heightTitle')}</Text>
 
               {/* Feet and Inches Row */}
               <View style={styles.heightSpinnerRow}>
                 {/* Feet Spinner */}
-                <View style={styles.spinnerContainer}>
+                <View style={[styles.spinnerContainer, { backgroundColor: isDark ? '#16191E' : '#F3F4F6' }]}>
                   <TextInput
                     ref={feetInputRef}
-                    style={styles.spinnerInput}
+                    style={[styles.spinnerInput, { color: theme.text }]}
                     value={heightFeet}
                     onChangeText={handleFeetChange}
                     keyboardType="number-pad"
@@ -345,20 +346,20 @@ export default function BirthdayScreen() {
 
                   <View style={styles.spinnerArrowStack}>
                     <Pressable style={styles.spinnerButton} onPress={incrementFeet}>
-                      <Ionicons name="chevron-up" size={18} color="#64748B" />
+                      <Ionicons name="chevron-up" size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
                     </Pressable>
                     <Pressable style={styles.spinnerButton} onPress={decrementFeet}>
-                      <Ionicons name="chevron-down" size={18} color="#64748B" />
+                      <Ionicons name="chevron-down" size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
                     </Pressable>
                   </View>
 
                 </View>
 
                 {/* Inches Spinner */}
-                <View style={styles.spinnerContainer}>
+                <View style={[styles.spinnerContainer, { backgroundColor: isDark ? '#16191E' : '#F3F4F6' }]}>
                   <TextInput
                     ref={inchesInputRef}
-                    style={styles.spinnerInput}
+                    style={[styles.spinnerInput, { color: theme.text }]}
                     value={heightInches}
                     onChangeText={handleInchesChange}
                     keyboardType="number-pad"
@@ -368,10 +369,10 @@ export default function BirthdayScreen() {
 
                   <View style={styles.spinnerArrowStack}>
                     <Pressable style={styles.spinnerButton} onPress={incrementInches}>
-                      <Ionicons name="chevron-up" size={18} color="#64748B" />
+                      <Ionicons name="chevron-up" size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
                     </Pressable>
                     <Pressable style={styles.spinnerButton} onPress={decrementInches}>
-                      <Ionicons name="chevron-down" size={18} color="#64748B" />
+                      <Ionicons name="chevron-down" size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
                     </Pressable>
                   </View>
 

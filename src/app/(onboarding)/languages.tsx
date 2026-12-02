@@ -39,7 +39,7 @@ const DEFAULT_LANGUAGES = [
 export default function ChooseLanguagesScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
 
   const initialDraft = getOnboardingProfileDraft();
   const initialSelectedLanguages = initialDraft.languages
@@ -53,6 +53,12 @@ export default function ChooseLanguagesScreen() {
   const [selected, setSelected] = useState<string[]>(initialSelectedLanguages);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [languageError, setLanguageError] = useState(false);
+
+  const getLanguageLabel = (l: string) => {
+    const key = 'common.languages.' + l.toLowerCase().trim();
+    const tr = t(key);
+    return tr !== key ? tr : l;
+  };
 
   const [languageShakeAnim] = useState(() => new Animated.Value(0));
 
@@ -233,7 +239,7 @@ export default function ChooseLanguagesScreen() {
                       },
                     ]}
                   >
-                    {lang}
+                    {getLanguageLabel(lang)}
                   </Text>
                 </Pressable>
               );

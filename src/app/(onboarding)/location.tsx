@@ -54,6 +54,7 @@ const CITIES = [
 export default function LocationScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
 
   const initialDraft = getOnboardingProfileDraft();
@@ -237,7 +238,7 @@ export default function LocationScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.2} />
 
@@ -248,8 +249,8 @@ export default function LocationScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle matching Screenshot 2 */}
-            <Text style={styles.title}>{t('onboarding.steps.location.title')}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.location.title')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {t('onboarding.steps.location.subtitle')}
             </Text>
 
@@ -258,6 +259,7 @@ export default function LocationScreen() {
               <View
                 style={[
                   styles.searchContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   (isFocused || searchQuery.trim().length > 0) &&
                   styles.searchContainerActive,
                   locationError && styles.searchContainerError,
@@ -272,6 +274,7 @@ export default function LocationScreen() {
                 <TextInput
                   style={[
                     styles.searchInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     locationError && styles.searchInputError,
                   ]}
                   value={searchQuery}
@@ -296,7 +299,7 @@ export default function LocationScreen() {
                   onBlur={() => setIsFocused(false)}
                   selectionColor="#00E4E8"
                   placeholder={t('onboarding.steps.location.searchPlaceholder')}
-                  placeholderTextColor={locationError ? "#9CA3AF" : "#9CA3AF"}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   returnKeyType="done"
                   onSubmitEditing={handleNext}
                 />
@@ -305,16 +308,16 @@ export default function LocationScreen() {
                 !selectedCity &&
                 !selectedLocationId &&
                 !selectedPlaceId && (
-                  <View style={styles.autocompleteList}>
+                  <View style={[styles.autocompleteList, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#E5E7EB' }]}>
                     {autocompleteLoading ? (
-                      <Text style={styles.noLocationResults}>
+                      <Text style={[styles.noLocationResults, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                         {t('onboarding.steps.location.searching')}
                       </Text>
                     ) : autocompleteResults.length > 0 ? (
                       autocompleteResults.slice(0, 5).map((suggestion) => (
                         <TouchableOpacity
                           key={suggestion.placeId}
-                          style={styles.autocompleteItem}
+                          style={[styles.autocompleteItem, { borderBottomColor: isDark ? '#262A32' : '#E5E7EB' }]}
                           onPress={() => {
                             const label = suggestion.mainText || suggestion.text;
 
@@ -333,18 +336,18 @@ export default function LocationScreen() {
                             });
                           }}
                         >
-                          <Text style={styles.autocompleteText}>
+                          <Text style={[styles.autocompleteText, { color: theme.text }]}>
                             {suggestion.mainText || suggestion.text}
                           </Text>
                           {suggestion.secondaryText ? (
-                            <Text style={styles.autocompleteSubText}>
+                            <Text style={[styles.autocompleteSubText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                               {suggestion.secondaryText}
                             </Text>
                           ) : null}
                         </TouchableOpacity>
                       ))
                     ) : (
-                      <Text style={styles.noLocationResults}>
+                      <Text style={[styles.noLocationResults, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                         {t('onboarding.steps.location.noResults')}
                       </Text>
                     )}
@@ -375,6 +378,10 @@ export default function LocationScreen() {
                       key={city.id}
                       style={[
                         styles.cityCard,
+                        {
+                          backgroundColor: isDark ? '#16191E' : '#FAFFFF',
+                          borderColor: isDark ? '#262A32' : '#A0F0ED',
+                        },
                         isSelected && styles.cityCardSelected,
                       ]}
                       onPress={() => {
@@ -400,6 +407,7 @@ export default function LocationScreen() {
                       <Text
                         style={[
                           styles.cityName,
+                          { color: theme.text },
                           isSelected && styles.cityNameSelected,
                         ]}
                         numberOfLines={2}

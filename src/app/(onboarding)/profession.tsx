@@ -23,6 +23,7 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 import { updateEducation } from '@/services/profileApi';
+import { getProfessionLabel as getLocalizedProfession } from '@/utils/localizationHelpers';
 
 const PROFESSIONS = [
   'Software Engineer',
@@ -50,6 +51,7 @@ const PROFESSIONS = [
 export default function ProfessionScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedProfession, setSelectedProfession] = useState<string | null>(
@@ -57,6 +59,10 @@ export default function ProfessionScreen() {
   );
   const [error, setError] = useState(false);
   const isProfessionValid = Boolean(selectedProfession);
+
+  const getProfessionLabel = (item: string) => {
+    return getLocalizedProfession(item, t);
+  };
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
@@ -137,7 +143,7 @@ export default function ProfessionScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.45} />
 
@@ -148,14 +154,14 @@ export default function ProfessionScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle */}
-            <Text style={styles.title}>{t('onboarding.steps.career.mainTitle')}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.career.mainTitle')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {t('onboarding.steps.career.mainSubtitle')}
             </Text>
 
             {/* Question Heading */}
             <View style={styles.sectionHeaderContainer}>
-              <Text style={styles.sectionTitle}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
                 {t('onboarding.steps.career.professionTitle')}
               </Text>
 
@@ -196,7 +202,8 @@ export default function ProfessionScreen() {
                         {
                           borderColor: isSelected
                             ? theme.primaryButton
-                            : theme.border,
+                            : (isDark ? '#262A32' : theme.border),
+                          backgroundColor: isDark ? '#16191E' : '#FFFFFF',
                         },
                       ]}
                     >
@@ -210,8 +217,8 @@ export default function ProfessionScreen() {
                       )}
                     </View>
 
-                    <Text style={styles.optionText}>
-                      {profession}
+                    <Text style={[styles.optionText, { color: isDark ? '#CBD5E1' : '#374151' }]}>
+                      {getProfessionLabel(profession)}
                     </Text>
                   </TouchableOpacity>
                 );

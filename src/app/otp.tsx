@@ -26,11 +26,13 @@ import {
   RelationshipArtwork,
 } from "@/components/onboarding";
 import { useTheme } from "@/hooks/use-theme";
-import { resendOtp, verifyOtp } from "@/utils/api";
+import { resendOtp, verifyOtp, updateUserLanguage } from "@/utils/api";
+import { getAuthState, setUserLoggedIn } from "@/utils/authPersistence";
 import { registerForPushNotifications } from "@/services/notificationService";
 import { classifyError } from "@/utils/errorHandler";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { getOnboardingStatus } from "@/services/profileApi";
 import { resolveOnboardingRoute } from "@/utils/onboardingRoute";
 
@@ -39,7 +41,7 @@ const RESEND_SECONDS = 30;
 
 export default function OtpScreen() {
   const { t } = useTranslation();
-  const { language, applyUserLanguage } = useLanguage();
+  const { language, changeLanguage } = useLanguage();
   const { phone } = useLocalSearchParams<{ phone?: string }>();
   const [code, setCode] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
@@ -230,10 +232,9 @@ export default function OtpScreen() {
     }
 
     try {
-      await resendOtp(digits, "+91");
+      await resendOtp(digits, "+91", language);
     } catch (err: any) {
-      const userMsg = classifyError(err, t("auth.otp.resendFailed") || "Failed to resend OTP. Please try again.").userMessage;
-      setError(userMsg);
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     }
   };
@@ -257,31 +258,21 @@ export default function OtpScreen() {
     const enteredOtp = code.join("");
 
     try {
-      const response = await verifyOtp(digits, enteredOtp, "+91");
+      const response = await verifyOtp(digits, enteredOtp, "+91", language);
       void registerForPushNotifications();
-      if (response.data?.user?.preferredLanguage) {
-        await applyUserLanguage(response.data.user.preferredLanguage);
-      }
-
-      let nextRoute = response.data.isNewUser
-        ? "/(onboarding)/set-profile"
-        : "/(tab)/matches";
-
-      if (!response.data.isNewUser) {
-        try {
-          const status = await getOnboardingStatus();
-          if (status && !status.completed) {
-            nextRoute = resolveOnboardingRoute(status.onboardingStep);
-          }
-        } catch {
-          // fallback
-        }
-      }
-
-      router.replace(nextRoute as any);
+      const userLang = response.data?.user?.preferredLanguage;
+      const activeLanguage =
+        (language === 'te' || language === 'hi')
+          ? language
+          : (userLang === 'te' || userLang === 'hi' ? userLang : 'en');
+      await changeLanguage(activeLanguage, true);
+      router.replace(
+        response.data.isNewUser
+          ? "/(onboarding)/set-profile"
+          : "/(tab)/matches",
+      );
     } catch (err: any) {
-      const userMsg = classifyError(err, t("auth.otp.invalidOtp") || "Invalid OTP").userMessage;
-      setError(userMsg);
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsVerifying(false);

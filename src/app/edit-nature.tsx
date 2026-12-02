@@ -10,6 +10,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
@@ -35,9 +37,31 @@ export const NATURE_OPTIONS: NatureOption[] = [
   { id: "Creative", label: "Creative", iconName: "color-palette" },
 ];
 
+const NATURE_KEY_MAP: Record<string, string> = {
+  Caring: "onboarding.steps.nature.caring",
+  "Fun & Funny": "onboarding.steps.nature.funFunny",
+  Peaceful: "onboarding.steps.nature.peaceful",
+  "Deep Talks": "onboarding.steps.nature.deepTalks",
+  Romantic: "onboarding.steps.nature.romantic",
+  Adventurous: "onboarding.steps.nature.adventurous",
+  Classy: "onboarding.steps.nature.classy",
+  Chill: "onboarding.steps.nature.chill",
+  Positive: "onboarding.steps.nature.positive",
+  Creative: "onboarding.steps.nature.creative",
+};
+
 export default function EditNatureScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? "#2DD4BF" : "#0D7A74";
   const profile = getStoredUserProfile();
+
+  const getNatureLabel = (trait: string) => {
+    const key = NATURE_KEY_MAP[trait];
+    return key ? t(key) : trait;
+  };
   const initialSelected =
     profile.nature && profile.nature.length > 0
       ? profile.nature
@@ -80,26 +104,26 @@ export default function EditNatureScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: isDark ? '#262A32' : '#F3F4F6' }]}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => router.back()}
             activeOpacity={0.7}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit My Nature</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.nature.title')}</Text>
           <TouchableOpacity
             style={styles.saveHeaderBtn}
             onPress={handleSave}
             activeOpacity={0.8}
           >
             <Text style={styles.saveHeaderBtnText}>
-              {isSubmitting ? "Saving..." : "Save"}
+              {isSubmitting ? t('common.saving') : t('common.save')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -109,14 +133,13 @@ export default function EditNatureScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleCountRow}>
-            <Text style={styles.sectionHeading}>Your Nature Traits</Text>
-            <Text style={styles.counterText}>
-              {selectedTraits.length} / 5 selected
+            <Text style={[styles.sectionHeading, { color: theme.text }]}>{t('editScreens.nature.heading')}</Text>
+            <Text style={[styles.counterText, { backgroundColor: isDark ? '#112926' : '#E6FFFA', color: brandIconColor }]}>
+              {selectedTraits.length} / 5
             </Text>
           </View>
-          <Text style={styles.sectionSubtitle}>
-            Select up to 5 traits that describe your personality, vibe, and
-            daily lifestyle.
+          <Text style={[styles.sectionSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+            {t('editScreens.nature.desc')}
           </Text>
 
           {/* Nature Grid */}
@@ -128,7 +151,14 @@ export default function EditNatureScreen() {
                   key={item.id}
                   style={[
                     styles.traitCard,
-                    isSelected && styles.traitCardSelected,
+                    {
+                      backgroundColor: isDark ? '#16191E' : '#F9FAFB',
+                      borderColor: isDark ? '#262A32' : '#E5E7EB',
+                    },
+                    isSelected && [styles.traitCardSelected, {
+                      backgroundColor: isDark ? '#112926' : '#F0FDFA',
+                      borderColor: brandIconColor,
+                    }],
                   ]}
                   onPress={() => toggleTrait(item.id)}
                   activeOpacity={0.8}
@@ -136,25 +166,27 @@ export default function EditNatureScreen() {
                   <View
                     style={[
                       styles.iconCircle,
-                      isSelected && styles.iconCircleSelected,
+                      { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                      isSelected && [styles.iconCircleSelected, { backgroundColor: isDark ? '#163833' : '#CCFBF1' }],
                     ]}
                   >
                     <Ionicons
                       name={item.iconName}
                       size={20}
-                      color={isSelected ? "#0D7A74" : "#6B7280"}
+                      color={isSelected ? brandIconColor : (isDark ? '#94A3B8' : '#6B7280')}
                     />
                   </View>
                   <Text
                     style={[
                       styles.traitLabel,
-                      isSelected && styles.traitLabelSelected,
+                      { color: isDark ? '#CBD5E1' : '#374151' },
+                      isSelected && [styles.traitLabelSelected, { color: brandIconColor }],
                     ]}
                   >
-                    {item.label}
+                    {getNatureLabel(item.id)}
                   </Text>
                   {isSelected && (
-                    <View style={styles.checkBadge}>
+                    <View style={[styles.checkBadge, { backgroundColor: brandIconColor }]}>
                       <Ionicons name="checkmark" size={12} color="#FFFFFF" />
                     </View>
                   )}

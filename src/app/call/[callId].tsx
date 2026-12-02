@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import {
   getAgora,
   isAgoraSupported,
@@ -26,6 +27,7 @@ import { socketService } from '../../services/socketService';
 
 export default function CallScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{
     callId: string;
     channelName: string;
@@ -60,7 +62,7 @@ export default function CallScreen() {
     'ringing' | 'connected' | 'ended' | 'rejected' | 'missed'
   >(isCaller ? 'ringing' : 'connected');
   const [statusMessage, setStatusMessage] = useState<string>(
-    isCaller ? `Ringing ${matchName}...` : 'Connecting...'
+    isCaller ? t('errors.callRinging') : t('errors.callConnecting')
   );
 
   const [joined, setJoined] = useState(!isCaller);
@@ -90,7 +92,7 @@ export default function CallScreen() {
 
         if (res.status === 'accepted') {
           setCallStatus('connected');
-          setStatusMessage('Connected');
+          setStatusMessage(t('errors.callConnected'));
           setJoined(true);
           if (!agoraSupported) {
             setRemoteUid(1001);
@@ -100,7 +102,7 @@ export default function CallScreen() {
 
         if (res.status === 'rejected') {
           setCallStatus('rejected');
-          setStatusMessage(`Call declined by ${matchName}`);
+          setStatusMessage(t('errors.callDeclined'));
           setTimeout(() => {
             if (active) router.back();
           }, 1800);
@@ -109,7 +111,7 @@ export default function CallScreen() {
 
         if (res.status === 'missed' || pollCount >= maxPolls) {
           setCallStatus('missed');
-          setStatusMessage(`${matchName} is unavailable / Offline`);
+          setStatusMessage(t('errors.userUnavailable'));
           setTimeout(() => {
             if (active) router.back();
           }, 2400);
@@ -118,7 +120,7 @@ export default function CallScreen() {
 
         if (res.status === 'ended') {
           setCallStatus('ended');
-          setStatusMessage('Call ended');
+          setStatusMessage(t('errors.callEnded'));
           setTimeout(() => {
             if (active) router.back();
           }, 1500);
@@ -150,7 +152,7 @@ export default function CallScreen() {
 
         if (res.status === 'ended' || res.status === 'rejected' || res.status === 'missed') {
           setCallStatus('ended');
-          setStatusMessage('Call ended');
+          setStatusMessage(t('errors.callEnded'));
           setTimeout(() => {
             if (active) router.back();
           }, 1200);
@@ -269,7 +271,7 @@ export default function CallScreen() {
         await requestPermissions();
 
         if (!appId || !token || !channelName) {
-          setInitError('Call credentials missing');
+          setInitError(t('errors.callFailed'));
           return;
         }
 
@@ -402,10 +404,10 @@ export default function CallScreen() {
     return (
       <SafeAreaView style={styles.errorContainer}>
         <Ionicons name="alert-circle-outline" size={60} color="#EF4444" />
-        <Text style={styles.errorTitle}>Call Failed</Text>
+        <Text style={styles.errorTitle}>{t('calls.callFailed')}</Text>
         <Text style={styles.errorMessage}>{initError}</Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backBtnText}>Go Back</Text>
+          <Text style={styles.backBtnText}>{t('calls.goBack')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -421,7 +423,7 @@ export default function CallScreen() {
         <View style={styles.expoGoBanner}>
           <Ionicons name="information-circle" size={16} color="#FBBF24" />
           <Text style={styles.expoGoBannerText}>
-            Expo Go mode: live camera/video streaming requires an Expo Development Build.
+            {t('calls.expoGoNotice')}
           </Text>
         </View>
       )}
@@ -463,7 +465,7 @@ export default function CallScreen() {
               <Ionicons name="call" size={32} color="#FFF" />
             </TouchableOpacity>
             <Text style={styles.cancelCallLabel}>
-              {callStatus === 'ringing' ? 'Cancel' : 'Exit'}
+              {callStatus === 'ringing' ? t('common.cancel') : t('calls.goBack')}
             </Text>
           </View>
         </View>
@@ -500,7 +502,7 @@ export default function CallScreen() {
           ) : (
             <View style={styles.waitingContainer}>
               <ActivityIndicator size="large" color="#EC4899" style={{ marginBottom: 16 }} />
-              <Text style={styles.waitingText}>Connecting to {matchName}...</Text>
+              <Text style={styles.waitingText}>{t('calls.connectingTo', { name: matchName })}</Text>
             </View>
           )}
 
@@ -515,7 +517,7 @@ export default function CallScreen() {
             ) : (
               <View style={styles.simulatedLocalVideo}>
                 <Ionicons name="person" size={32} color="#FFF" />
-                <Text style={styles.simulatedLocalText}>You</Text>
+                <Text style={styles.simulatedLocalText}>{t('calls.you')}</Text>
               </View>
             )}
           </View>
@@ -528,7 +530,7 @@ export default function CallScreen() {
           />
           <Text style={styles.matchName}>{matchName}</Text>
           <Text style={styles.timerText}>
-            {remoteUid ? formatTimer(callDuration) : 'Connecting...'}
+            {remoteUid ? formatTimer(callDuration) : t('calls.connectingTo', { name: matchName })}
           </Text>
         </View>
       )}

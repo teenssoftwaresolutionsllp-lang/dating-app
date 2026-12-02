@@ -17,6 +17,8 @@ import {
   formatViewerRelativeTime,
   type ProfileViewerItem,
 } from '@/services/viewerService';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function ProfileViewersScreen() {
   const router = useRouter();
@@ -24,6 +26,8 @@ export default function ProfileViewersScreen() {
     viewerService.getViewers(),
   );
   const [isLoading, setIsLoading] = useState(true);
+   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -72,12 +76,12 @@ export default function ProfileViewersScreen() {
   }, []);
 
   return (
-    <View style={styles.outerContainer}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.outerContainer, { backgroundColor: theme.background }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
 
         {/* Header Bar */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
@@ -86,19 +90,19 @@ export default function ProfileViewersScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="arrow-back" size={24} color="#111827" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Profile Viewers</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.profileViewers.title')}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
         {/* Scrollable Viewers List */}
         <ScrollView
-          style={styles.scrollView}
+          style={[styles.scrollView, { backgroundColor: theme.background }]}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>Recent viewers</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('editScreens.profileViewers.recent')}</Text>
 
           {isLoading && viewers.length === 0 ? (
             <Text style={styles.emptyText}>Loading recent viewers...</Text>

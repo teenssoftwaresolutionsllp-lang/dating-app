@@ -2,11 +2,13 @@ import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import { Stack, useFocusEffect, usePathname, router } from 'expo-router';
 import { registerForPushNotifications } from '@/services/notificationService';
+import { useTheme } from '@/hooks/use-theme';
 import { authStorage } from '@/services/authStorage';
 import { resetNavigationToLogin } from '@/utils/sessionNavigation';
 
 export default function TabLayout() {
   const pathname = usePathname();
+  const theme = useTheme();
 
   useFocusEffect(
     useCallback(() => {
@@ -56,7 +58,14 @@ export default function TabLayout() {
   }, [pathname]);
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'fade' }} initialRouteName="matches">
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'fade',
+        contentStyle: { backgroundColor: theme.background },
+      }}
+      initialRouteName="matches"
+    >
       <Stack.Screen name="matches" />
       <Stack.Screen name="likes" />
       <Stack.Screen name="people" />

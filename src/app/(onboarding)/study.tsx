@@ -28,7 +28,7 @@ export default function StudyScreen() {
   const { qualification } = useLocalSearchParams<{ qualification?: string }>();
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === '#ffffff';
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
 
   const studyOptionsMap: Record<string, string[]> = {
@@ -458,7 +458,7 @@ export default function StudyScreen() {
               }) : (
                 <View>
                   <Text style={[styles.unavailableMessage, { color: theme.textSecondary }]}>
-                    No study options are available without a valid qualification.
+                    {t('onboarding.steps.study.unavailable')}
                   </Text>
                   <Pressable
                     onPress={() => router.replace('/qualification')}
@@ -466,7 +466,7 @@ export default function StudyScreen() {
                     accessibilityRole="button"
                   >
                     <Text style={[styles.optionText, { color: theme.primaryButton }]}>
-                      Select qualification
+                      {t('onboarding.steps.study.selectQualification')}
                     </Text>
                   </Pressable>
                 </View>

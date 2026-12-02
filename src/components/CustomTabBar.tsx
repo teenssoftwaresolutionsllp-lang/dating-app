@@ -4,6 +4,7 @@ import Svg, { Path, Circle } from 'react-native-svg';
 import { router, useFocusEffect, usePathname } from 'expo-router';
 import { badgeService } from '@/services/badgeService';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 function MatchesTabIcon({ color, size = 22 }: { color: string; size?: number }) {
   return (
@@ -121,6 +122,8 @@ function isTabActive(tabId: string, pathname: string | null | undefined): boolea
 export const CustomTabBar: React.FC = () => {
   const pathname = usePathname();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const [likesCount, setLikesCount] = useState(0);
   const [chatsCount, setChatsCount] = useState(0);
 
@@ -150,10 +153,20 @@ export const CustomTabBar: React.FC = () => {
   );
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: isDark ? '#0F1115' : '#FFFFFF',
+          borderTopColor: isDark ? '#1F2228' : '#F1F5F9',
+        },
+      ]}
+    >
       {TABS.map((tab) => {
         const isActive = isTabActive(tab.id, pathname);
-        const color = isActive ? '#0D7A74' : '#78B0A8';
+        const color = isActive
+          ? (isDark ? '#2DD4BF' : '#0D7A74')
+          : (isDark ? '#64748B' : '#78B0A8');
         const label = getTabLabel(tab.id);
 
         let accessibilityLabel = tab.label;

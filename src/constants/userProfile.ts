@@ -1,10 +1,15 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const PROFILE_STORAGE_KEY = "user_profile_data.json";
 const PARTNER_STORAGE_KEY = "partner_preferences_data.json";
 const ONBOARDING_PROFILE_DRAFT_KEY = "onboarding_profile_draft.json";
 const ONBOARDING_PARTNER_DRAFT_KEY = "onboarding_partner_draft.json";
+
+export const ASYNC_STORAGE_PROFILE_KEY = "@dating_user_profile_cache";
+export const ASYNC_STORAGE_AVATAR_KEY = "@dating_user_avatar_uri";
+export const ASYNC_STORAGE_PARTNER_KEY = "@dating_partner_preferences_cache";
 
 export interface UserProfile {
   name: string;
@@ -136,7 +141,7 @@ export const INITIAL_USER_PROFILE: UserProfile = {
   drinking: "",
   smoking: "",
   interests: ["Music", "Movies", "Travel", "Concerts", "Nature", "Gaming"],
-  lookingFor: ["Serious Relationship", "Meaningful Connection"],
+  lookingFor: [],
   vibes: [],
   nature: [],
 };
@@ -146,8 +151,8 @@ export const INITIAL_PARTNER_PREFERENCES: PartnerPreferences = {
   maxAge: 35,
   maxDistanceKm: 50,
   religionPreferences: ["Hindu"],
-  preferredInterests: ["Music", "Movies", "Travel", "Food"],
-  relationshipIntentions: ["Serious Relationship"],
+  preferredInterests: [],
+  relationshipIntentions: [],
 };
 
 function omitUndefined<T extends Record<string, any>>(
@@ -217,18 +222,82 @@ function removePersistedJson(key: string) {
 
 // In-memory persistent user profile state
 let storedProfile: UserProfile = { ...INITIAL_USER_PROFILE };
+let cachedAvatarUri: string | null = null;
 let onboardingProfileDraft: Partial<UserProfile> = {};
 let hasProfileSessionWrites = false;
 const userProfileListeners = new Set<(profile: UserProfile) => void>();
 
+// Eagerly restore persistent avatar and profile from AsyncStorage
+try {
+  AsyncStorage.getItem(ASYNC_STORAGE_AVATAR_KEY)
+    .then((savedAvatar) => {
+      if (savedAvatar && savedAvatar.trim()) {
+        cachedAvatarUri = savedAvatar.trim();
+        if (!storedProfile.avatarUri) {
+          storedProfile.avatarUri = savedAvatar.trim();
+          userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
+        }
+      }
+    })
+    .catch(() => {});
+
+  AsyncStorage.getItem(ASYNC_STORAGE_PROFILE_KEY)
+    .then((raw) => {
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            const effectiveAvatar =
+              parsed.avatarUri || cachedAvatarUri || storedProfile.avatarUri;
+            storedProfile = {
+              ...INITIAL_USER_PROFILE,
+              ...parsed,
+              ...(effectiveAvatar ? { avatarUri: effectiveAvatar } : {}),
+            };
+            if (effectiveAvatar) {
+              cachedAvatarUri = effectiveAvatar;
+            }
+            userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
+          }
+        } catch {}
+      }
+    })
+    .catch(() => {});
+} catch {}
+
 loadPersistedJson<Partial<UserProfile>>(
   PROFILE_STORAGE_KEY,
   (parsed) => {
-    storedProfile = { ...INITIAL_USER_PROFILE, ...parsed };
+    const effectiveAvatar =
+      parsed?.avatarUri || cachedAvatarUri || storedProfile.avatarUri;
+    storedProfile = {
+      ...INITIAL_USER_PROFILE,
+      ...parsed,
+      ...(effectiveAvatar ? { avatarUri: effectiveAvatar } : {}),
+    };
+    if (effectiveAvatar) {
+      cachedAvatarUri = effectiveAvatar;
+    }
   },
   (parsed) => {
-    if (hasProfileSessionWrites) return;
-    storedProfile = { ...INITIAL_USER_PROFILE, ...parsed };
+    const effectiveAvatar =
+      parsed?.avatarUri || cachedAvatarUri || storedProfile.avatarUri;
+    if (hasProfileSessionWrites) {
+      if (!storedProfile.avatarUri && effectiveAvatar) {
+        storedProfile.avatarUri = effectiveAvatar;
+        cachedAvatarUri = effectiveAvatar;
+        userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
+      }
+      return;
+    }
+    storedProfile = {
+      ...INITIAL_USER_PROFILE,
+      ...parsed,
+      ...(effectiveAvatar ? { avatarUri: effectiveAvatar } : {}),
+    };
+    if (effectiveAvatar) {
+      cachedAvatarUri = effectiveAvatar;
+    }
     userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
   },
 );
@@ -245,7 +314,10 @@ loadPersistedJson<Partial<UserProfile>>(
 );
 
 export function getStoredUserProfile(): UserProfile {
-  return { ...storedProfile };
+  return {
+    ...storedProfile,
+    ...(cachedAvatarUri && !storedProfile.avatarUri ? { avatarUri: cachedAvatarUri } : {}),
+  };
 }
 
 export function getOnboardingProfileDraft(): Partial<UserProfile> {
@@ -258,8 +330,19 @@ export function updateStoredUserProfile(
   hasProfileSessionWrites = true;
   const cleanPartial = omitUndefined(partial);
   storedProfile = { ...storedProfile, ...cleanPartial };
+  if (cleanPartial.avatarUri && cleanPartial.avatarUri.trim()) {
+    cachedAvatarUri = cleanPartial.avatarUri.trim();
+    AsyncStorage.setItem(
+      ASYNC_STORAGE_AVATAR_KEY,
+      cleanPartial.avatarUri.trim(),
+    ).catch(() => {});
+  }
   userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
   persistJson(PROFILE_STORAGE_KEY, storedProfile);
+  AsyncStorage.setItem(
+    ASYNC_STORAGE_PROFILE_KEY,
+    JSON.stringify(storedProfile),
+  ).catch(() => {});
   return { ...storedProfile };
 }
 
@@ -292,14 +375,30 @@ const partnerPreferencesListeners = new Set<
   (prefs: PartnerPreferences) => void
 >();
 
+const isLegacyDefaultInterests = (arr: any) =>
+  Array.isArray(arr) &&
+  arr.length === 4 &&
+  arr[0] === "Music" &&
+  arr[1] === "Movies" &&
+  arr[2] === "Travel" &&
+  arr[3] === "Food";
+
 loadPersistedJson<Partial<PartnerPreferences>>(
   PARTNER_STORAGE_KEY,
   (parsed) => {
-    storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES, ...parsed };
+    const cleaned = { ...parsed };
+    if (isLegacyDefaultInterests(cleaned.preferredInterests)) {
+      cleaned.preferredInterests = [];
+    }
+    storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES, ...cleaned };
   },
   (parsed) => {
     if (hasPartnerSessionWrites) return;
-    storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES, ...parsed };
+    const cleaned = { ...parsed };
+    if (isLegacyDefaultInterests(cleaned.preferredInterests)) {
+      cleaned.preferredInterests = [];
+    }
+    storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES, ...cleaned };
     partnerPreferencesListeners.forEach((listener) =>
       listener({ ...storedPartnerPreferences }),
     );
@@ -360,16 +459,13 @@ export function subscribePartnerPreferences(
 export function resetOnboardingDrafts(): void {
   hasProfileSessionWrites = true;
   hasPartnerSessionWrites = true;
-  storedProfile = { ...INITIAL_USER_PROFILE };
-  storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES };
+  const preservedAvatar = storedProfile.avatarUri || cachedAvatarUri;
   onboardingProfileDraft = {};
   onboardingPartnerDraft = {};
-  removePersistedJson(PROFILE_STORAGE_KEY);
-  removePersistedJson(PARTNER_STORAGE_KEY);
   removePersistedJson(ONBOARDING_PROFILE_DRAFT_KEY);
   removePersistedJson(ONBOARDING_PARTNER_DRAFT_KEY);
-  userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
-  partnerPreferencesListeners.forEach((listener) =>
-    listener({ ...storedPartnerPreferences }),
-  );
+  if (preservedAvatar) {
+    storedProfile.avatarUri = preservedAvatar;
+    cachedAvatarUri = preservedAvatar;
+  }
 }

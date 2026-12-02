@@ -44,7 +44,7 @@ const FOOD_LABEL_KEY: Record<string, string> = {
 export default function FoodPreferenceScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const initialDraft = getOnboardingProfileDraft();
   const [selectedFood, setSelectedFood] = useState<string | null>(
     initialDraft.foodPreference || null,

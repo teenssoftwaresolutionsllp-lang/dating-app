@@ -33,7 +33,7 @@ export function PrimaryButton({ children, style, ...props }: ButtonProps) {
       ]}
       accessibilityRole="button"
     >
-      <Text style={[styles.primaryButtonText, { color: theme.text }]}>{children}</Text>
+      <Text style={[styles.primaryButtonText, { color: '#000000' }]}>{children}</Text>
     </Pressable>
   );
 }

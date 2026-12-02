@@ -24,6 +24,7 @@ import {
   updateInterests,
   type CatalogItem,
 } from "@/services/profileApi";
+import { getInterestLabel as getLocalizedInterest } from "@/utils/localizationHelpers";
 
 const DEFAULT_INTERESTS = [
   "Music",
@@ -46,7 +47,7 @@ const DEFAULT_INTERESTS = [
 export default function InterestsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
 
   const initialDraft = getOnboardingProfileDraft();
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -55,6 +56,10 @@ export default function InterestsScreen() {
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(false);
+
+  const getInterestLabel = (item: string) => {
+    return getLocalizedInterest(item, t);
+  };
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -246,7 +251,7 @@ export default function InterestsScreen() {
                       },
                     ]}
                   >
-                    {interest}
+                    {getInterestLabel(interest)}
                   </Text>
                   <Ionicons
                     name={isSelected ? "checkmark" : "add"}
