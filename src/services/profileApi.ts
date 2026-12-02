@@ -22,6 +22,9 @@ export interface BackendProfile {
   smoking?: string | null;
   vibes?: string[] | null;
   nature?: string[] | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -183,19 +186,27 @@ export async function getInterestsCatalog(): Promise<CatalogItem[]> {
 export async function updateLanguages(
   languageIds: number[],
 ): Promise<number[]> {
-  return apiRequest<number[]>("/api/v1/profile/languages", {
-    method: "PATCH",
-    body: JSON.stringify({ languageIds }),
-  });
+  const res = await apiRequest<{ languageIds?: number[] } | number[]>(
+    "/api/v1/profile/languages",
+    {
+      method: "PATCH",
+      body: JSON.stringify({ languageIds }),
+    },
+  );
+  return Array.isArray(res) ? res : (res?.languageIds ?? []);
 }
 
 export async function updateInterests(
   interestIds: number[],
 ): Promise<number[]> {
-  return apiRequest<number[]>("/api/v1/profile/interests", {
-    method: "PUT",
-    body: JSON.stringify({ interestIds }),
-  });
+  const res = await apiRequest<{ interestIds?: number[] } | number[]>(
+    "/api/v1/profile/interests",
+    {
+      method: "PUT",
+      body: JSON.stringify({ interestIds }),
+    },
+  );
+  return Array.isArray(res) ? res : (res?.interestIds ?? []);
 }
 
 // 3. Education & Work
@@ -243,6 +254,16 @@ export async function getKycStatus(): Promise<{ status: string } | null> {
 }
 
 // 5. Photos
+export interface ProfilePhotoItem {
+  id: string;
+  url: string;
+  displayOrder: number;
+  isPrimary: boolean;
+  verificationStatus?: string;
+  moderationStatus?: string;
+  createdAt?: string;
+}
+
 export async function validatePhotoApi(formData: FormData) {
   return apiRequest<{ valid: boolean; message: string; metadata?: any }>(
     "/api/v1/profile/photos/validate-photo",
@@ -253,19 +274,43 @@ export async function validatePhotoApi(formData: FormData) {
   );
 }
 
-export async function uploadPhotos(formData: FormData): Promise<any> {
-  return apiRequest<any>("/api/v1/profile/photos", {
-    method: "POST",
-    body: formData,
-  });
+export async function getMyPhotos(): Promise<ProfilePhotoItem[]> {
+  const res = await apiRequest<{ photos?: ProfilePhotoItem[] } | ProfilePhotoItem[]>(
+    "/api/v1/profile/photos",
+  );
+  return Array.isArray(res) ? res : (res?.photos ?? []);
 }
 
-export async function getPhotos() {
-  return apiRequest<any[]>("/api/v1/profile/photos");
+export async function uploadPhotos(formData: FormData) {
+  const res = await apiRequest<{ photos?: ProfilePhotoItem[] } | ProfilePhotoItem[]>(
+    "/api/v1/profile/photos",
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  return Array.isArray(res) ? res : (res?.photos ?? []);
 }
 
-export async function deletePhoto(photoId: string) {
-  return apiRequest(`/api/v1/profile/photos/${photoId}`, {
+export async function replaceProfilePhoto(
+  photoId: string,
+  formData: FormData,
+): Promise<ProfilePhotoItem | null> {
+  const res = await apiRequest<{ photo?: ProfilePhotoItem } | ProfilePhotoItem>(
+    `/api/v1/profile/photos/${encodeURIComponent(photoId)}`,
+    {
+      method: "PATCH",
+      body: formData,
+    },
+  );
+  if (res && "photo" in res && res.photo) {
+    return res.photo;
+  }
+  return (res as ProfilePhotoItem) ?? null;
+}
+
+export async function deleteProfilePhoto(photoId: string): Promise<void> {
+  await apiRequest(`/api/v1/profile/photos/${encodeURIComponent(photoId)}`, {
     method: "DELETE",
   });
 }

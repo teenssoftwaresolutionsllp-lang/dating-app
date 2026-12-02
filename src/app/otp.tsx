@@ -34,6 +34,7 @@ import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/context/LanguageContext";
 import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { getOnboardingStatus } from "@/services/profileApi";
+import { resolveOnboardingRoute } from "@/utils/onboardingRoute";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;

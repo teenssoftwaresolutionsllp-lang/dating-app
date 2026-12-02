@@ -54,6 +54,21 @@ export async function requestAccountDeletionOtp(): Promise<DeletionOtpResponse> 
   );
 }
 
+export interface ProblemReportPayload {
+  category: string;
+  subject: string;
+  description: string;
+}
+
+export interface ProblemReportItem {
+  id: string;
+  category: string;
+  subject: string;
+  description: string;
+  status: string;
+  createdAt: string;
+}
+
 export async function confirmAccountDeletion(
   otp: string,
 ): Promise<DeleteAccountResponse> {
@@ -61,4 +76,23 @@ export async function confirmAccountDeletion(
     method: "POST",
     body: JSON.stringify({ otp }),
   });
+}
+
+export async function submitProblemReport(
+  payload: ProblemReportPayload,
+): Promise<ProblemReportItem> {
+  return requestAccountData<ProblemReportItem>("/api/v1/users/report-problem", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getProblemReports(): Promise<ProblemReportItem[]> {
+  const result = await requestAccountData<ProblemReportItem[]>(
+    "/api/v1/users/report-problem",
+    {
+      method: "GET",
+    },
+  );
+  return Array.isArray(result) ? result : [];
 }

@@ -246,14 +246,24 @@ export default function IdealMatchScreen() {
         preferredInterests: selectedInterests,
       });
 
-      await updateDatingPreferences({
-        maxAge: maxAge || 35,
-        minAge: 18,
-        maxDistanceKm: distanceNum,
-        religionPreferences: selectedReligion
-          ? [selectedReligion]
-          : undefined,
-      });
+    const preferredInterestIds = selectedInterests
+      .map(
+        (name) =>
+          interestsCatalog.find(
+            (c) => c.name.toLowerCase() === name.toLowerCase(),
+          )?.id,
+      )
+      .filter((id): id is number => typeof id === 'number');
+
+    await updateDatingPreferences({
+      maxAge: maxAge || 35,
+      minAge: 18,
+      maxDistanceKm: distanceNum,
+      religionPreferences: selectedReligion
+        ? [selectedReligion]
+        : undefined,
+      ...(preferredInterestIds.length > 0 ? { preferredInterestIds } : {}),
+    });
 
       // Get gender from database
       const profile = await getCurrentProfile();

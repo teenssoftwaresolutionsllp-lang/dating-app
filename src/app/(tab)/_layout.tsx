@@ -1,12 +1,28 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
-import { Stack, usePathname, router } from 'expo-router';
+import { Stack, useFocusEffect, usePathname, router } from 'expo-router';
 import { registerForPushNotifications } from '@/services/notificationService';
 import { useTheme } from '@/hooks/use-theme';
+import { authStorage } from '@/services/authStorage';
+import { resetNavigationToLogin } from '@/utils/sessionNavigation';
 
 export default function TabLayout() {
   const pathname = usePathname();
   const theme = useTheme();
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void authStorage.getToken().then((token) => {
+        if (active && !token) {
+          resetNavigationToLogin();
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   useEffect(() => {
     void registerForPushNotifications();
@@ -17,9 +33,7 @@ export default function TabLayout() {
       const isHome =
         pathname === '/(tab)/matches' ||
         pathname === '/matches' ||
-        pathname === '/(tab)/home' ||
         pathname === '/(tab)' ||
-        pathname === '/home' ||
         pathname === '/';
 
       if (isHome) {
@@ -57,8 +71,6 @@ export default function TabLayout() {
       <Stack.Screen name="people" />
       <Stack.Screen name="chats" />
       <Stack.Screen name="me" />
-      <Stack.Screen name="home" />
-      <Stack.Screen name="explore" />
     </Stack>
   );
 }

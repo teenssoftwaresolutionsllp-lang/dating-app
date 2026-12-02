@@ -71,7 +71,7 @@ export default function DeleteAccountScreen() {
             <Text style={[styles.mainHeading, { color: theme.text }]}>
               {t("deleteAccount.mainHeading")}
             </Text>
-            <Text style={[styles.subHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+            <Text style={[styles.subHeading, { color: isDark ? '#FFFFFF' : '#64748B' }]}>
               {t("deleteAccount.subHeading")}
             </Text>
           </View>
@@ -90,7 +90,7 @@ export default function DeleteAccountScreen() {
         </ScrollView>
 
         {/* Bottom Button */}
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.deleteBtn}
             activeOpacity={0.85}

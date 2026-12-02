@@ -13,11 +13,11 @@ import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { WarningTriangleGraphic } from "@/components/SettingsIcons";
-import { authStorage } from "@/services/authStorage";
 import {
   confirmAccountDeletion,
   requestAccountDeletionOtp,
 } from "@/services/accountApi";
+import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
 import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 const isOtpCooldownError = (error: unknown) => {
@@ -104,8 +104,7 @@ export default function ConfirmDeleteScreen() {
     setError("");
     try {
       await confirmAccountDeletion(otp);
-      await authStorage.clearAuth();
-      router.replace("/login");
+      await completeSignOutAndResetToLogin();
     } catch (requestError) {
       setError(getLocalizedErrorMessage(requestError, t));
     } finally {

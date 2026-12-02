@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isUserLoggedIn, getAuthState } from '@/utils/authPersistence';
 import { getLastActiveRoute } from '@/utils/routePersistence';
 import { getOnboardingStatus } from '@/services/profileApi';
+import { resolveOnboardingRoute } from '@/utils/onboardingRoute';
 import { useLanguage } from '@/context/LanguageContext';
 import { syncAndStoreUserProfile } from '@/services/profileApi';
 
@@ -39,10 +40,7 @@ export default function WelcomeScreen() {
           try {
             const status = await getOnboardingStatus();
             if (status && !status.completed) {
-              const resumeRoute = status.onboardingStep
-                ? `/(onboarding)/${status.onboardingStep}`
-                : '/(onboarding)/verification';
-              router.replace(resumeRoute as any);
+              router.replace(resolveOnboardingRoute(status.onboardingStep) as any);
               return;
             }
           } catch {
@@ -57,10 +55,7 @@ export default function WelcomeScreen() {
           try {
             const status = await getOnboardingStatus();
             if (status && !status.completed) {
-              const resumeRoute = status.onboardingStep
-                ? `/(onboarding)/${status.onboardingStep}`
-                : '/(onboarding)/verification';
-              router.replace(resumeRoute as any);
+              router.replace(resolveOnboardingRoute(status.onboardingStep) as any);
               return;
             }
           } catch {

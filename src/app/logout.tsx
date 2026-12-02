@@ -13,8 +13,8 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/hooks/use-theme';
 import { LogoutDoorGraphic, LogoutModalIcon } from '@/components/SettingsIcons';
-import { clearUserAuth } from '@/utils/authPersistence';
 import { logout } from '@/utils/api';
+import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 export default function LogoutScreen() {
   const router = useRouter();
@@ -39,9 +39,9 @@ export default function LogoutScreen() {
     try {
       await logout();
     } catch {
-      await clearUserAuth();
+      // Proceed to full local sign-out & stack reset
     }
-    router.replace('/login');
+    await completeSignOutAndResetToLogin();
   };
 
   const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';

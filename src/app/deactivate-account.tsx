@@ -14,8 +14,8 @@ import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { DeactivatePauseGraphic } from "@/components/SettingsIcons";
-import { authStorage } from "@/services/authStorage";
 import { deactivateAccount } from "@/services/accountApi";
+import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
 import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 export default function DeactivateAccountScreen() {
@@ -44,8 +44,7 @@ export default function DeactivateAccountScreen() {
     setIsSubmitting(true);
     try {
       await deactivateAccount();
-      await authStorage.clearAuth();
-      router.replace("/login");
+      await completeSignOutAndResetToLogin();
     } catch (error) {
       Alert.alert(
         t("deactivateAccount.alertTitle"),
@@ -87,7 +86,7 @@ export default function DeactivateAccountScreen() {
               <DeactivatePauseGraphic size={76} color={brandIconColor} />
             </View>
             <Text style={[styles.mainHeading, { color: theme.text }]}>{t("deactivateAccount.mainHeading")}</Text>
-            <Text style={[styles.subHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+            <Text style={[styles.subHeading, { color: isDark ? '#FFFFFF' : '#64748B' }]}>
               {t("deactivateAccount.subHeading")}
             </Text>
           </View>
@@ -106,7 +105,7 @@ export default function DeactivateAccountScreen() {
         </ScrollView>
 
         {/* Bottom Button */}
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.deactivateBtn}
             activeOpacity={0.8}
