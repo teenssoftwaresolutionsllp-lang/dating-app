@@ -16,6 +16,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/hooks/use-theme';
+import { useOnboardingExit } from '@/context/OnboardingExitContext';
+import { navigateToPreviousOnboardingStep } from '@/utils/onboardingRoute';
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -26,6 +28,7 @@ type PlanType = 'monthly' | 'yearly';
 export default function SubscriptionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { openExitModal } = useOnboardingExit();
   const isDark = theme.text === '#ffffff';
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -68,11 +71,7 @@ export default function SubscriptionScreen() {
     router.push('/(onboarding)/ready' as any);
   };
   const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/ideal-match');
-    }
+    navigateToPreviousOnboardingStep('subscription');
   };
 
   const responsiveHeaderHeight = isCompact ? 136 : 156;
@@ -126,16 +125,29 @@ export default function SubscriptionScreen() {
                 <Ionicons name="chevron-back-outline" size={24} color="#111827" />
               </Pressable>
 
-              <Pressable
-                onPress={handleNext}
-                style={[styles.skipButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Skip subscription"
-              >
-                <Text style={styles.skipText}>{t('onboarding.steps.subscription.skip')}</Text>
-                <Ionicons name="chevron-forward" size={15} color="#111827" />
-              </Pressable>
+              <View style={styles.topRightActions}>
+                <Pressable
+                  onPress={handleNext}
+                  style={[styles.skipButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip subscription"
+                >
+                  <Text style={styles.skipText}>{t('onboarding.steps.subscription.skip')}</Text>
+                  <Ionicons name="chevron-forward" size={15} color="#111827" />
+                </Pressable>
+                <Pressable
+                  onPress={openExitModal}
+                  style={[styles.exitButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('onboarding.exitModal.exitButtonLabel', {
+                    defaultValue: 'Exit onboarding',
+                  })}
+                >
+                  <Ionicons name="close" size={18} color="#111827" />
+                </Pressable>
+              </View>
             </View>
 
             {/* Header Title & Subtitle */}
@@ -335,6 +347,19 @@ const styles = StyleSheet.create({
   },
   topBarSpacer: {
     flex: 1,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  exitButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   skipButton: {
     flexDirection: 'row',

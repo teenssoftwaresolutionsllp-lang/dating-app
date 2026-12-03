@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/hooks/use-theme';
 import { OnboardingHeader } from '@/components/onboarding-header';
+import { navigateToPreviousOnboardingStep } from '@/utils/onboardingRoute';
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -46,11 +47,7 @@ export default function QualificationScreen() {
   };
 
   const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/languages');
-    }
+    navigateToPreviousOnboardingStep('qualification');
   };
 
   const activeColor = theme.primaryButton;

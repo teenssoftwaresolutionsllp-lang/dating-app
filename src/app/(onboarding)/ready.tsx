@@ -22,6 +22,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/use-theme";
 import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
+import { useOnboardingExit } from "@/context/OnboardingExitContext";
+import { navigateToPreviousOnboardingStep } from "@/utils/onboardingRoute";
 import {
   completeOnboarding,
   getMyProfile,
@@ -183,16 +185,16 @@ function mergeBackendProfileIntoStored(
   const langs =
     Array.isArray(data.languages) && data.languages.length > 0
       ? data.languages
-          .map((l: any) => (typeof l === "string" ? l : l.name))
-          .filter(Boolean)
-          .join(", ")
+        .map((l: any) => (typeof l === "string" ? l : l.name))
+        .filter(Boolean)
+        .join(", ")
       : current.languages;
 
   const ints =
     Array.isArray(data.interests) && data.interests.length > 0
       ? data.interests
-          .map((i: any) => (typeof i === "string" ? i : i.name))
-          .filter(Boolean)
+        .map((i: any) => (typeof i === "string" ? i : i.name))
+        .filter(Boolean)
       : current.interests;
 
   const locationParts = [
@@ -240,6 +242,7 @@ function mergeBackendProfileIntoStored(
 export default function ProfileReadyScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { allowOnboardingNavigationExit } = useOnboardingExit();
   const isDark = theme.text === "#ffffff";
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -455,10 +458,12 @@ export default function ProfileReadyScreen() {
       await completeOnboarding().catch((e: unknown) => {
         console.warn("Backend sync warning on complete onboarding:", e);
       });
+      allowOnboardingNavigationExit();
       await clearLastActiveRoute();
       await setUserLoggedIn(true, { isOnboardingCompleted: true });
     } catch (err) {
       console.warn("Error completing onboarding:", err);
+      allowOnboardingNavigationExit();
     } finally {
       router.replace("/(tab)/matches" as any);
     }
@@ -837,49 +842,49 @@ export default function ProfileReadyScreen() {
               (profile.nature && profile.nature.length > 0) ||
               (profile.vibes && profile.vibes.length > 0),
             ) && (
-              <View style={styles.interestsContainer}>
-                <Text
-                  style={[
-                    styles.interestsSectionLabel,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  My Nature
-                </Text>
-                <View style={styles.interestsRow}>
-                  {(profile.nature || profile.vibes || []).map((trait) => (
-                    <View
-                      key={trait}
-                      style={[
-                        styles.interestPill,
-                        {
-                          backgroundColor: isDark ? "#1E3A37" : "#F0FDFA",
-                          borderColor: isDark ? "#0D7A74" : "#CCFBF1",
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={NATURE_ICON_MAP[trait] || "sparkles"}
-                        size={14}
-                        color="#0D7A74"
-                        style={{ marginRight: 5 }}
-                      />
-                      <Text
+                <View style={styles.interestsContainer}>
+                  <Text
+                    style={[
+                      styles.interestsSectionLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    My Nature
+                  </Text>
+                  <View style={styles.interestsRow}>
+                    {(profile.nature || profile.vibes || []).map((trait) => (
+                      <View
+                        key={trait}
                         style={[
-                          styles.interestText,
+                          styles.interestPill,
                           {
-                            color: isDark ? "#99F6E4" : "#0F766E",
-                            fontWeight: "600",
+                            backgroundColor: isDark ? "#1E3A37" : "#F0FDFA",
+                            borderColor: isDark ? "#0D7A74" : "#CCFBF1",
                           },
                         ]}
                       >
-                        {trait}
-                      </Text>
-                    </View>
-                  ))}
+                        <Ionicons
+                          name={NATURE_ICON_MAP[trait] || "sparkles"}
+                          size={14}
+                          color="#0D7A74"
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text
+                          style={[
+                            styles.interestText,
+                            {
+                              color: isDark ? "#99F6E4" : "#0F766E",
+                              fontWeight: "600",
+                            },
+                          ]}
+                        >
+                          {trait}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
-              </View>
-            )}
+              )}
 
             {/* Lifestyle Attributes (Food Preference, Drink, Smoke) */}
             <View style={styles.badgesRow}>
@@ -1026,7 +1031,7 @@ export default function ProfileReadyScreen() {
         >
           <OnboardingFooter
             showBack
-            onBack={() => router.back()}
+            onBack={() => navigateToPreviousOnboardingStep("ready")}
             onNext={handleLetsDate}
             nextText={t('onboarding.steps.ready.letsDate')}
           />

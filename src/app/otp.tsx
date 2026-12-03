@@ -278,6 +278,13 @@ export default function OtpScreen() {
         }
       }
 
+      try {
+        if (router.canDismiss()) {
+          router.dismissAll();
+        }
+      } catch {
+        // Ignore when already at stack root
+      }
       router.replace(nextRoute as any);
     } catch (err: any) {
       const userMsg = classifyError(err, t("auth.otp.invalidOtp") || "Invalid OTP").userMessage;

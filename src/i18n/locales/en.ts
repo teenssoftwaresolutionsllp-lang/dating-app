@@ -58,6 +58,14 @@ export const en = {
       and: ' & ',
       privacy: 'Privacy Policy',
     },
+    exitModal: {
+      exitButtonLabel: 'Exit onboarding',
+      title: 'Breaking up before the first date? 🥺',
+      message:
+        "We haven't even introduced you to anyone yet! Walking out now wipes your profile completely. Give love one more minute?",
+      stay: 'Stay',
+      leave: 'Leave',
+    },
     steps: {
       setProfile: {
         title: 'Set Profile',

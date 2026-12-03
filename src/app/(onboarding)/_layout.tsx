@@ -1,7 +1,91 @@
-import { Stack } from 'expo-router';
-import React from 'react';
+import { Stack, useFocusEffect, useNavigation, usePathname } from 'expo-router';
+import React, { useCallback, useEffect } from 'react';
+import { BackHandler } from 'react-native';
+import {
+  OnboardingExitProvider,
+  useOnboardingExit,
+} from '@/context/OnboardingExitContext';
+import {
+  extractOnboardingStepFromPathname,
+  navigateToPreviousOnboardingStep,
+} from '@/utils/onboardingRoute';
+import { setLastActiveRoute } from '@/utils/routePersistence';
 
-export default function OnboardingLayout() {
+function OnboardingStackShell() {
+  const pathname = usePathname();
+  const navigation = useNavigation();
+  const currentStep = extractOnboardingStepFromPathname(pathname);
+  const {
+    isExitModalVisible,
+    isLeaving,
+    openExitModal,
+    closeExitModal,
+    allowExitRef,
+  } = useOnboardingExit();
+
+  // Persist current onboarding screen so closing and reopening the app resumes here
+  useEffect(() => {
+    if (!currentStep || allowExitRef.current) return;
+    void setLastActiveRoute(`/(onboarding)/${currentStep}`);
+  }, [allowExitRef, currentStep]);
+
+  // Intercept mobile hardware back button across all onboarding screens
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        () => {
+          if (isLeaving) return true;
+          if (isExitModalVisible) {
+            closeExitModal();
+            return true;
+          }
+
+          if (!currentStep || currentStep === 'set-profile') {
+            openExitModal();
+            return true;
+          }
+
+          navigateToPreviousOnboardingStep(currentStep);
+          return true;
+        },
+      );
+
+      return () => subscription.remove();
+    }, [
+      closeExitModal,
+      currentStep,
+      isExitModalVisible,
+      isLeaving,
+      openExitModal,
+    ]),
+  );
+
+  // Intercept swipe-back gestures that attempt to pop out of the onboarding group
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
+      if (allowExitRef.current) return;
+
+      const actionType = e?.data?.action?.type;
+      if (
+        actionType !== 'GO_BACK' &&
+        actionType !== 'POP' &&
+        actionType !== 'POP_TO_TOP'
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      if (!currentStep || currentStep === 'set-profile') {
+        openExitModal();
+      } else {
+        navigateToPreviousOnboardingStep(currentStep);
+      }
+    });
+
+    return unsubscribe;
+  }, [allowExitRef, currentStep, navigation, openExitModal]);
+
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="set-profile" />
@@ -26,5 +110,13 @@ export default function OnboardingLayout() {
       <Stack.Screen name="subscription" />
       <Stack.Screen name="ready" />
     </Stack>
+  );
+}
+
+export default function OnboardingLayout() {
+  return (
+    <OnboardingExitProvider>
+      <OnboardingStackShell />
+    </OnboardingExitProvider>
   );
 }
