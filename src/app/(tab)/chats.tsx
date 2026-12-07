@@ -126,6 +126,7 @@ export default function ChatScreen({
   const lastOpenedPartnerId = useRef<string | null>(null);
   const activePartnerIdRef = useRef<string | null>(null);
   const seenRealtimeMsgIdsRef = useRef<Set<string>>(new Set());
+  const isCallingRef = useRef(false);
 
   const handleStartCall = async (
     type: 'audio' | 'video',
@@ -134,7 +135,8 @@ export default function ChatScreen({
     targetPartnerAvatar?: string | null
   ) => {
     const partnerId = targetPartnerId || selectedConversation?.partnerId;
-    if (!partnerId || isCalling) return;
+    if (!partnerId || isCalling || isCallingRef.current) return;
+    isCallingRef.current = true;
     try {
       setIsCalling(true);
       const res = await callApi.initiateCall(partnerId, type);
@@ -190,6 +192,9 @@ export default function ChatScreen({
       );
     } finally {
       setIsCalling(false);
+      setTimeout(() => {
+        isCallingRef.current = false;
+      }, 800);
     }
   };
 

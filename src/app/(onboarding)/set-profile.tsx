@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import { Image } from 'expo-image';
 import {
   getOnboardingProfileDraft,
@@ -30,6 +31,7 @@ import { useTranslation } from 'react-i18next';
 
 export default function SetProfileScreen() {
   const router = useRouter();
+  const navLock = useNavigationSubmitLock();
   const theme = useTheme();
   const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
@@ -298,10 +300,11 @@ export default function SetProfileScreen() {
       return;
     }
 
-    if (isSubmitting) {
+    if (isSubmitting || !navLock.tryAcquire()) {
       return;
     }
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       const selectedGender = gender.toLowerCase();
       updateOnboardingProfileDraft({
@@ -320,8 +323,14 @@ export default function SetProfileScreen() {
         pathname: '/(onboarding)/birthday',
         params: { name: userName.trim(), gender: selectedGender },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

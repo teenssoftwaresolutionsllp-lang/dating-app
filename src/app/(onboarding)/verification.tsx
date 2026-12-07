@@ -23,6 +23,8 @@ import {
 } from "@/utils/routePersistence";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import {
@@ -40,46 +42,246 @@ import {
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
 
-function resolveVerificationErrorKey(err: any, fallbackKey: string): string {
-  const code = (err?.code || "").toString().toUpperCase();
-  const rawMsg = typeof err === "string" ? err : (err?.message || "").toString();
+type ResolvedVerificationError =
+  | { type: "i18n"; key: string }
+  | {
+      type: "genderMismatch";
+      variant: "selfie" | "doc" | "generic";
+      expectedGender: string;
+      detectedGender?: string;
+    }
+  | { type: "genderMismatchFallback"; rawMessage: string }
+  | { type: "documentMismatch"; expectedDoc: string; detectedDoc: string }
+  | { type: "unsupportedDocument"; expectedDoc: string; detectedDoc: string }
+  | { type: "backendRaw"; rawMessage: string; fallbackKey: string };
+
+function translateGenderParam(raw: string, t: any): string {
+  const norm = raw.trim().toLowerCase();
+  if (norm === "female") return t("onboarding.steps.setProfile.female");
+  if (norm === "male") return t("onboarding.steps.setProfile.male");
+  return raw;
+}
+
+function translateDocParam(raw: string, t: any): string {
+  const norm = raw.trim().toLowerCase();
+  if (norm.includes("aadhaar") || norm.includes("aadhar")) {
+    return t("onboarding.steps.verification.docTypes.aadhaarCard");
+  }
+  if (norm.includes("pan")) {
+    return t("onboarding.steps.verification.docTypes.panCard");
+  }
+  if (norm.includes("passport")) {
+    return t("onboarding.steps.verification.docTypes.passport");
+  }
+  if (norm.includes("driving") || norm === "dl") {
+    return t("onboarding.steps.verification.docTypes.drivingLicense");
+  }
+  if (norm.includes("voter")) {
+    return t("onboarding.steps.verification.docTypes.voterId");
+  }
+  if (norm.includes("ration")) {
+    return t("onboarding.steps.verification.docTypes.rationCard");
+  }
+  if (norm.includes("student") || norm.includes("employee")) {
+    return t("onboarding.steps.verification.docTypes.studentId");
+  }
+  if (norm.includes("vehicle") || norm.includes("rc")) {
+    return t("onboarding.steps.verification.docTypes.vehicleRc");
+  }
+  return raw;
+}
+
+function resolveVerificationError(
+  err: any,
+  fallbackKey: string,
+): ResolvedVerificationError {
+  const code = (
+    err?.code ||
+    err?.data?.code ||
+    err?.data?.error?.code ||
+    ""
+  )
+    .toString()
+    .toUpperCase();
+  const rawMsg = (
+    typeof err === "string"
+      ? err
+      : err?.rawMessage ||
+        err?.message ||
+        err?.data?.message ||
+        err?.data?.error ||
+        ""
+  )
+    .toString()
+    .trim();
   const msg = rawMsg.toLowerCase();
 
-  // 1. Backend error codes
-  if (code === "FILE_TOO_LARGE") {
-    return "onboarding.steps.verification.fileTooLarge";
-  }
-  if (code === "INVALID_IMAGE_FORMAT") {
-    return "onboarding.steps.verification.invalidFormat";
-  }
-  if (code === "INVALID_KYC_RESOLUTION") {
-    return "onboarding.steps.verification.lowResolutionGovId";
-  }
-  if (code === "INVALID_DOC_TYPE") {
-    return "onboarding.steps.verification.docTypeMismatch";
-  }
-  if (code === "DIMENSIONS_TOO_SMALL") {
-    return fallbackKey.toLowerCase().includes("govid")
-      ? "onboarding.steps.verification.lowResolutionGovId"
-      : "onboarding.steps.verification.lowQualitySelfie";
-  }
-  if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") {
-    return "onboarding.steps.verification.invalidGovId";
-  }
-  if (code === "NO_FACE_DETECTED" || code === "INVALID_SELFIE" || code === "FACE_MISMATCH") {
-    return "onboarding.steps.verification.invalidSelfie";
-  }
-  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") {
-    return "onboarding.steps.verification.lowQualitySelfie";
-  }
-  if (code === "DOCUMENT_PHOTO_REQUIRED") {
-    return "onboarding.steps.verification.govIdRequired";
-  }
-  if (code === "SELFIE_PHOTO_REQUIRED") {
-    return "onboarding.steps.verification.selfieRequired";
+  // 0. Gender mismatch (exact backend error & dynamic localization)
+  if (code === "GENDER_MISMATCH" || msg.includes("gender mismatch")) {
+    const detailedMatch = rawMsg.match(
+      /You selected\s+([A-Za-z]+)\s+in your profile,\s*but uploaded a\s+([A-Za-z]+)\s+(?:live\s+)?(selfie|Government ID)/i,
+    );
+    if (detailedMatch) {
+      return {
+        type: "genderMismatch",
+        expectedGender: detailedMatch[1],
+        detectedGender: detailedMatch[2],
+        variant: detailedMatch[3].toLowerCase().includes("selfie")
+          ? "selfie"
+          : "doc",
+      };
+    }
+
+    const structuredExpected = (
+      err?.expectedGender ||
+      err?.data?.expectedGender ||
+      err?.data?.selectedGender ||
+      rawMsg.match(/selected(?:\s+gender)?[:\s]+(Female|Male)\b/i)?.[1] ||
+      ""
+    ).trim();
+    const structuredDetected = (
+      err?.detectedGender ||
+      err?.data?.detectedGender ||
+      rawMsg.match(
+        /(?:uploaded a|detected(?:\s+gender)?[:\s]+)\s*(Female|Male)\b/i,
+      )?.[1] ||
+      ""
+    ).trim();
+
+    if (structuredExpected && structuredDetected) {
+      return {
+        type: "genderMismatch",
+        expectedGender: structuredExpected,
+        detectedGender: structuredDetected,
+        variant:
+          msg.includes("government id") || msg.includes("document")
+            ? "doc"
+            : "selfie",
+      };
+    }
+
+    if (structuredExpected) {
+      return {
+        type: "genderMismatch",
+        expectedGender: structuredExpected,
+        variant: "generic",
+      };
+    }
+
+    return {
+      type: "genderMismatchFallback",
+      rawMessage: rawMsg,
+    };
   }
 
-  // 2. Network & connection errors
+  // 1. Document type mismatch with explicit selected/detected names
+  const docMismatchMatch = rawMsg.match(
+    /You selected\s+([^,]+),\s*but uploaded a\s+(.+?)\s+photo/i,
+  );
+  if (docMismatchMatch) {
+    return {
+      type: "documentMismatch",
+      expectedDoc: docMismatchMatch[1].trim(),
+      detectedDoc: docMismatchMatch[2].trim(),
+    };
+  }
+
+  const unsupportedMatch = rawMsg.match(
+    /Unsupported Document:\s*(.+?)\s+is not supported.*?Government ID\s*\(([^)]+)\)/i,
+  );
+  if (unsupportedMatch) {
+    return {
+      type: "unsupportedDocument",
+      detectedDoc: unsupportedMatch[1].trim(),
+      expectedDoc: unsupportedMatch[2].trim(),
+    };
+  }
+
+  // 2. Backend error codes
+  if (
+    code === "KYC_FACE_MISMATCH" ||
+    msg.includes("biometric mismatch") ||
+    msg.includes("does not match the photo on your government id")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.biometricMismatch" };
+  }
+  if (
+    code === "AI_GENERATED_IMAGE_NOT_SUPPORTED" ||
+    msg.includes("ai-generated") ||
+    msg.includes("synthetic image")
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.aiGeneratedNotSupported",
+    };
+  }
+  if (
+    code === "SCREEN_SPOOF_DETECTED" ||
+    msg.includes("spoofed selfie") ||
+    msg.includes("screen replay")
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.screenSpoofDetected",
+    };
+  }
+  if (code === "FILE_TOO_LARGE") {
+    return { type: "i18n", key: "onboarding.steps.verification.fileTooLarge" };
+  }
+  if (code === "INVALID_IMAGE_FORMAT") {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidFormat" };
+  }
+  if (code === "INVALID_KYC_RESOLUTION") {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowResolutionGovId",
+    };
+  }
+  if (
+    code === "INVALID_DOC_TYPE" ||
+    code === "DOCUMENT_TYPE_MISMATCH" ||
+    code === "UNSUPPORTED_DOCUMENT_TYPE"
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.docTypeMismatch",
+    };
+  }
+  if (code === "DIMENSIONS_TOO_SMALL") {
+    return {
+      type: "i18n",
+      key: fallbackKey.toLowerCase().includes("govid")
+        ? "onboarding.steps.verification.lowResolutionGovId"
+        : "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+  if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidGovId" };
+  }
+  if (
+    code === "NO_FACE_DETECTED" ||
+    code === "INVALID_SELFIE" ||
+    code === "FACE_MISMATCH"
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidSelfie" };
+  }
+  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+  if (
+    code === "DOCUMENT_PHOTO_REQUIRED" ||
+    code === "KYC_DOCUMENT_PHOTO_REQUIRED"
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.govIdRequired" };
+  }
+  if (code === "SELFIE_PHOTO_REQUIRED") {
+    return { type: "i18n", key: "onboarding.steps.verification.selfieRequired" };
+  }
+
+  // 3. Network & connection errors
   if (
     msg.includes("network") ||
     msg.includes("connection") ||
@@ -91,15 +293,19 @@ function resolveVerificationErrorKey(err: any, fallbackKey: string): string {
     msg.includes("econnrefused") ||
     msg.includes("enotfound")
   ) {
-    return "onboarding.steps.verification.networkError";
+    return { type: "i18n", key: "onboarding.steps.verification.networkError" };
   }
 
-  // 3. Upload failures
-  if (msg.includes("upload failed") || msg.includes("failed to upload") || msg.includes("upload error")) {
-    return "onboarding.steps.verification.uploadError";
+  // 4. Upload failures
+  if (
+    msg.includes("upload failed") ||
+    msg.includes("failed to upload") ||
+    msg.includes("upload error")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.uploadError" };
   }
 
-  // 4. File size & format errors
+  // 5. File size & format errors
   if (
     msg.includes("exceeds maximum") ||
     msg.includes("too large") ||
@@ -107,7 +313,7 @@ function resolveVerificationErrorKey(err: any, fallbackKey: string): string {
     msg.includes("10 mb") ||
     msg.includes("15 mb")
   ) {
-    return "onboarding.steps.verification.fileTooLarge";
+    return { type: "i18n", key: "onboarding.steps.verification.fileTooLarge" };
   }
   if (
     msg.includes("invalid file format") ||
@@ -116,65 +322,146 @@ function resolveVerificationErrorKey(err: any, fallbackKey: string): string {
     msg.includes("jpeg or png") ||
     msg.includes("webp")
   ) {
-    return "onboarding.steps.verification.invalidFormat";
+    return { type: "i18n", key: "onboarding.steps.verification.invalidFormat" };
   }
 
-  // 5. Resolution & photo quality
+  // 6. Resolution & photo quality
   if (msg.includes("resolution") || msg.includes("dimensions too small")) {
-    return fallbackKey.toLowerCase().includes("govid")
-      ? "onboarding.steps.verification.lowResolutionGovId"
-      : "onboarding.steps.verification.lowQualitySelfie";
+    return {
+      type: "i18n",
+      key: fallbackKey.toLowerCase().includes("govid")
+        ? "onboarding.steps.verification.lowResolutionGovId"
+        : "onboarding.steps.verification.lowQualitySelfie",
+    };
   }
 
-  // 6. Document type mismatch
+  // 7. Document type mismatch
   if (
     msg.includes("document type") ||
     msg.includes("does not match") ||
-    msg.includes("valid id: aadhaar")
+    msg.includes("valid id: aadhaar") ||
+    msg.includes("please upload your selected government id") ||
+    msg.includes("unsupported document")
   ) {
-    return "onboarding.steps.verification.docTypeMismatch";
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.docTypeMismatch",
+    };
   }
 
-  // 7. Unrelated photo / Document rejection
+  // 8. Unrelated photo / Document rejection
   if (
     msg.includes("not a government id") ||
     msg.includes("unrelated photo") ||
     msg.includes("no valid government id") ||
     msg.includes("invalid id") ||
-    msg.includes("invalid government")
+    msg.includes("invalid government") ||
+    msg.includes("unable to read document details")
   ) {
-    return "onboarding.steps.verification.invalidGovId";
+    return { type: "i18n", key: "onboarding.steps.verification.invalidGovId" };
   }
 
-  // 8. Face / selfie detection rejection
+  // 9. Face / selfie detection rejection
   if (
     msg.includes("no human face") ||
     msg.includes("no face detected") ||
     msg.includes("face mismatch") ||
-    msg.includes("invalid selfie")
+    msg.includes("invalid selfie") ||
+    msg.includes("face detection failed") ||
+    msg.includes("unable to detect a clear human face")
   ) {
-    return "onboarding.steps.verification.invalidSelfie";
+    return { type: "i18n", key: "onboarding.steps.verification.invalidSelfie" };
   }
   if (msg.includes("selfie quality") || msg.includes("low quality")) {
-    return "onboarding.steps.verification.lowQualitySelfie";
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowQualitySelfie",
+    };
   }
 
-  // 9. Required fields
+  // 10. Required fields
   if (
     msg.includes("document photo is required") ||
     (msg.includes("government id") && msg.includes("required")) ||
     (msg.includes("aadhaar") && msg.includes("required"))
   ) {
-    return "onboarding.steps.verification.govIdRequired";
+    return { type: "i18n", key: "onboarding.steps.verification.govIdRequired" };
   }
   if (
     msg.includes("selfie photo is required") ||
     (msg.includes("selfie") && msg.includes("required"))
   ) {
-    return "onboarding.steps.verification.selfieRequired";
+    return { type: "i18n", key: "onboarding.steps.verification.selfieRequired" };
   }
 
-  return fallbackKey;
+  // 11. Preserve clean backend message if returned instead of generic fallback
+  if (
+    rawMsg.length > 0 &&
+    !msg.startsWith("request failed with status") &&
+    !msg.startsWith("server returned error status") &&
+    !msg.includes("something went wrong")
+  ) {
+    return { type: "backendRaw", rawMessage: rawMsg, fallbackKey };
+  }
+
+  return { type: "i18n", key: fallbackKey };
+}
+
+function formatResolvedVerificationError(
+  resolved: ResolvedVerificationError,
+  t: any,
+  language: string,
+): string {
+  if (resolved.type === "i18n") {
+    return t(resolved.key);
+  }
+  if (resolved.type === "genderMismatch") {
+    const expected = translateGenderParam(resolved.expectedGender, t);
+    const detected = resolved.detectedGender
+      ? translateGenderParam(resolved.detectedGender, t)
+      : "";
+    if (resolved.variant === "selfie") {
+      return t("onboarding.steps.verification.genderMismatchSelfie", {
+        expected,
+        detected,
+      });
+    }
+    if (resolved.variant === "doc") {
+      return t("onboarding.steps.verification.genderMismatchDoc", {
+        expected,
+        detected,
+      });
+    }
+    return t("onboarding.steps.verification.genderMismatchGeneric", {
+      expected,
+    });
+  }
+  if (resolved.type === "genderMismatchFallback") {
+    if (language.startsWith("en") && resolved.rawMessage) {
+      return resolved.rawMessage;
+    }
+    return t("onboarding.steps.verification.genderMismatchFallback");
+  }
+  if (resolved.type === "documentMismatch") {
+    return t("onboarding.steps.verification.documentMismatch", {
+      expected: translateDocParam(resolved.expectedDoc, t),
+      detected: translateDocParam(resolved.detectedDoc, t),
+    });
+  }
+  if (resolved.type === "unsupportedDocument") {
+    return t("onboarding.steps.verification.unsupportedDocument", {
+      expected: translateDocParam(resolved.expectedDoc, t),
+      detected: translateDocParam(resolved.detectedDoc, t),
+    });
+  }
+  if (language.startsWith("en")) {
+    return resolved.rawMessage;
+  }
+  const localized = getLocalizedErrorMessage(resolved.rawMessage, t);
+  if (localized && localized !== t("errors.generalError")) {
+    return localized;
+  }
+  return t(resolved.fallbackKey);
 }
 
 export default function VerificationScreen() {
@@ -205,16 +492,14 @@ export default function VerificationScreen() {
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [showLiveSelfieScanner, setShowLiveSelfieScanner] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isVerifyingGovId, setIsVerifyingGovId] = useState(false);
   const [isVerifyingSelfie, setIsVerifyingSelfie] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (errorKey) {
-      setErrorMessage(t(errorKey));
-    }
-  }, [i18n.language, errorKey, t]);
+  const [resolvedError, setResolvedError] =
+    useState<ResolvedVerificationError | null>(null);
+  const errorMessage = resolvedError
+    ? formatResolvedVerificationError(resolvedError, t, i18n.language || "en")
+    : null;
 
   const isVerificationComplete = Boolean(govIdUploaded && selfieVerified);
   const [shakeAnim] = React.useState(() => new Animated.Value(0));
@@ -269,8 +554,7 @@ export default function VerificationScreen() {
     method: "upload" | "camera",
   ) => {
     setIsVerifyingGovId(true);
-    setErrorKey(null);
-    setErrorMessage(null);
+    setResolvedError(null);
     try {
       const formData = new FormData();
       formData.append("documentType", selectedDocType);
@@ -293,8 +577,7 @@ export default function VerificationScreen() {
       setGovIdMethod(method);
       setGovIdUploaded(true);
       setGovIdUri(uri);
-      setErrorKey(null);
-      setErrorMessage(null);
+      setResolvedError(null);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded: true,
@@ -304,12 +587,12 @@ export default function VerificationScreen() {
     } catch (err: any) {
       setGovIdUploaded(false);
       setGovIdUri(null);
-      const key = resolveVerificationErrorKey(
-        err,
-        "onboarding.steps.verification.invalidGovId",
+      setResolvedError(
+        resolveVerificationError(
+          err,
+          "onboarding.steps.verification.invalidGovId",
+        ),
       );
-      setErrorKey(key);
-      setErrorMessage(t(key));
       triggerShake();
     } finally {
       setIsVerifyingGovId(false);
@@ -322,8 +605,7 @@ export default function VerificationScreen() {
    */
   const processSelfieImage = async (uri: string) => {
     setIsVerifyingSelfie(true);
-    setErrorKey(null);
-    setErrorMessage(null);
+    setResolvedError(null);
     try {
       const formData = new FormData();
 
@@ -344,8 +626,7 @@ export default function VerificationScreen() {
       // Validation succeeded
       setSelfieVerified(true);
       setSelfieUri(uri);
-      setErrorKey(null);
-      setErrorMessage(null);
+      setResolvedError(null);
       updateOnboardingProfileDraft({
         selfieVerified: true,
         selfieUri: uri,
@@ -353,12 +634,12 @@ export default function VerificationScreen() {
     } catch (err: any) {
       setSelfieVerified(false);
       setSelfieUri(null);
-      const key = resolveVerificationErrorKey(
-        err,
-        "onboarding.steps.verification.invalidSelfie",
+      setResolvedError(
+        resolveVerificationError(
+          err,
+          "onboarding.steps.verification.invalidSelfie",
+        ),
       );
-      setErrorKey(key);
-      setErrorMessage(t(key));
       triggerShake();
     } finally {
       setIsVerifyingSelfie(false);
@@ -401,8 +682,7 @@ export default function VerificationScreen() {
   }, []);
 
   const openPhotoPicker = async (callback: (uri?: string) => void) => {
-    setErrorKey(null);
-    setErrorMessage(null);
+    setResolvedError(null);
     // Web
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const input = document.createElement("input");
@@ -439,10 +719,10 @@ export default function VerificationScreen() {
         await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
-        setErrorKey('onboarding.steps.verification.mediaPermissionRequired');
-        setErrorMessage(
-          t('onboarding.steps.verification.mediaPermissionRequired'),
-        );
+        setResolvedError({
+          type: "i18n",
+          key: "onboarding.steps.verification.mediaPermissionRequired",
+        });
         triggerShake();
         await clearPendingVerificationAction();
         return;
@@ -472,8 +752,7 @@ export default function VerificationScreen() {
     callback: (uri?: string) => void,
     isFrontCamera = false,
   ) => {
-    setErrorKey(null);
-    setErrorMessage(null);
+    setResolvedError(null);
     // Web
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const input = document.createElement("input");
@@ -509,10 +788,10 @@ export default function VerificationScreen() {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
 
       if (!permission.granted) {
-        setErrorKey('onboarding.steps.verification.cameraPermissionRequired');
-        setErrorMessage(
-          t('onboarding.steps.verification.cameraPermissionRequired'),
-        );
+        setResolvedError({
+          type: "i18n",
+          key: "onboarding.steps.verification.cameraPermissionRequired",
+        });
         triggerShake();
         await clearPendingVerificationAction();
         return;
@@ -541,6 +820,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdPhotos = async () => {
+    setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_upload");
 
@@ -552,6 +832,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdCamera = async () => {
+    setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_camera");
 
@@ -563,6 +844,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectSelfieCamera = async () => {
+    setResolvedError(null);
     setShowSelfieModal(false);
 
     if (Platform.OS === "web") {
@@ -583,30 +865,36 @@ export default function VerificationScreen() {
     const isSelfieMissing = !selfieVerified || !selfieUri;
 
     if (isGovIdMissing && isSelfieMissing) {
-      setErrorKey("onboarding.steps.verification.bothRequired");
-      setErrorMessage(t("onboarding.steps.verification.bothRequired"));
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.bothRequired",
+      });
       triggerShake();
       return;
     }
 
     if (isGovIdMissing) {
-      setErrorKey("onboarding.steps.verification.govIdRequired");
-      setErrorMessage(t("onboarding.steps.verification.govIdRequired"));
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.govIdRequired",
+      });
       triggerShake();
       return;
     }
 
     if (isSelfieMissing) {
-      setErrorKey("onboarding.steps.verification.selfieRequired");
-      setErrorMessage(t("onboarding.steps.verification.selfieRequired"));
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.selfieRequired",
+      });
       triggerShake();
       return;
     }
 
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
-    setErrorKey(null);
-    setErrorMessage(null);
+    setResolvedError(null);
+    let didNavigate = false;
 
     try {
       const formData = new FormData();
@@ -644,17 +932,25 @@ export default function VerificationScreen() {
       });
       setLastActiveRoute("/(onboarding)/photos");
       router.push("/(onboarding)/photos" as any);
+      didNavigate = true;
     } catch (err: any) {
-      console.warn("KYC submit error:", err);
-      const key = resolveVerificationErrorKey(
-        err,
-        "onboarding.steps.verification.submitFailed",
+      if (__DEV__ && (!err?.status || err.status >= 500)) {
+        console.warn("KYC submit error:", err);
+      }
+      setResolvedError(
+        resolveVerificationError(
+          err,
+          "onboarding.steps.verification.submitFailed",
+        ),
       );
-      setErrorKey(key);
-      setErrorMessage(t(key));
       triggerShake();
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -776,16 +1072,24 @@ export default function VerificationScreen() {
             <Animated.View
               style={[
                 styles.errorContainer,
+                isDark && styles.errorContainerDark,
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
               <Ionicons
                 name="alert-circle"
                 size={18}
-                color="#EF4444"
-                style={{ marginRight: 8 }}
+                color={isDark ? "#F87171" : "#EF4444"}
+                style={styles.errorBannerIcon}
               />
-              <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              <Text
+                style={[
+                  styles.errorBannerText,
+                  isDark && styles.errorBannerTextDark,
+                ]}
+              >
+                {errorMessage}
+              </Text>
             </Animated.View>
           )}
 
@@ -1256,17 +1560,31 @@ const styles = StyleSheet.create({
     borderColor: "#FECACA",
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     marginBottom: 16,
     width: "100%",
+  },
+
+  errorContainerDark: {
+    backgroundColor: "#2D1515",
+    borderColor: "#7F1D1D",
+  },
+
+  errorBannerIcon: {
+    marginRight: 10,
   },
 
   errorBannerText: {
     flex: 1,
     fontSize: 13,
+    lineHeight: 19,
     color: "#B91C1C",
     fontWeight: "500",
     fontFamily: "DM_Sans_500Medium",
+  },
+
+  errorBannerTextDark: {
+    color: "#FCA5A5",
   },
 
   docTypeRow: {

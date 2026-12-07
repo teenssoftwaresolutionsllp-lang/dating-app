@@ -15,6 +15,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -55,6 +56,7 @@ export default function InterestsScreen() {
     Array.isArray(initialDraft.interests) ? initialDraft.interests : [],
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const getInterestLabel = (item: string) => {
@@ -136,8 +138,9 @@ export default function InterestsScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ interests: selectedInterests });
       const interestIds = selectedInterests
@@ -158,8 +161,14 @@ export default function InterestsScreen() {
         pathname: "/(onboarding)/food-preference" as any,
         params: { interests: JSON.stringify(selectedInterests) },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

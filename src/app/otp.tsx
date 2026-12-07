@@ -35,6 +35,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { getOnboardingStatus } from "@/services/profileApi";
 import { resolveOnboardingRoute } from "@/utils/onboardingRoute";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import { LegalPolicyModal, type LegalPolicyTab } from "@/components/LegalPolicyModal";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;
@@ -48,6 +50,7 @@ export default function OtpScreen() {
   const [error, setError] = useState("");
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -56,6 +59,23 @@ export default function OtpScreen() {
   const insets = useSafeAreaInsets();
   const isDark = theme.text.toLowerCase() === "#ffffff";
   const complete = code.every(Boolean);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalPolicyTab | null>(null);
+  const canVerify = complete && agreedToTerms;
+  const LEGAL_LINK_TOKEN = "__LEGAL_LINK__";
+  const AGREEMENT_LINK_LABEL = "Terms & Privacy Policy";
+  const rawAgreementSentence = t("auth.otp.agreeSentence", {
+    link: LEGAL_LINK_TOKEN,
+    defaultValue: `I agree to the ${LEGAL_LINK_TOKEN}`,
+  });
+  const tokenIdx = rawAgreementSentence.indexOf(LEGAL_LINK_TOKEN);
+  const agreeBefore =
+    tokenIdx >= 0 ? rawAgreementSentence.slice(0, tokenIdx) : "I agree to the ";
+  const agreeAfter =
+    tokenIdx >= 0
+      ? rawAgreementSentence.slice(tokenIdx + LEGAL_LINK_TOKEN.length)
+      : "";
+  const agreementAccessibilityLabel = `${agreeBefore}${AGREEMENT_LINK_LABEL}${agreeAfter}`;
   const [initialHeight] = useState(() => Dimensions.get("window").height);
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -251,11 +271,18 @@ export default function OtpScreen() {
       triggerShake();
       return;
     }
+    if (!agreedToTerms) {
+      setError(t("auth.otp.termsRequired"));
+      triggerShake();
+      return;
+    }
+    if (!navLock.tryAcquire()) return;
     setError("");
     setIsVerifying(true);
 
     const digits = phone ? phone.replace(/\D/g, "") : "";
     const enteredOtp = code.join("");
+    let didNavigate = false;
 
     try {
       const response = await verifyOtp(digits, enteredOtp, "+91", language);
@@ -271,11 +298,17 @@ export default function OtpScreen() {
           ? "/(onboarding)/set-profile"
           : "/(tab)/matches",
       );
+      didNavigate = true;
     } catch (err: any) {
       setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsVerifying(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -421,6 +454,72 @@ export default function OtpScreen() {
                       </Animated.View>
                     )}
                   </View>
+
+                  <View
+                    style={[
+                      styles.agreementRow,
+                      { marginTop: error ? 42 : 24 },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => {
+                        const next = !agreedToTerms;
+                        setAgreedToTerms(next);
+                        if (next && error === t("auth.otp.termsRequired")) {
+                          setError("");
+                        }
+                      }}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: agreedToTerms }}
+                      accessibilityLabel={agreementAccessibilityLabel}
+                      hitSlop={8}
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor:
+                            error === t("auth.otp.termsRequired")
+                              ? "#FF3B30"
+                              : agreedToTerms
+                                ? theme.primaryButton
+                                : theme.border,
+                          backgroundColor: agreedToTerms
+                            ? theme.primaryButton
+                            : isDark
+                              ? theme.backgroundElement
+                              : "#FFFFFF",
+                        },
+                        Platform.OS === "web" &&
+                          ({ cursor: "pointer" } as any),
+                      ]}
+                    >
+                      {agreedToTerms && (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color="#000000"
+                        />
+                      )}
+                    </Pressable>
+
+                    <Text
+                      style={[
+                        styles.agreementText,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      {agreeBefore || null}
+                      <Text
+                        onPress={() => setLegalModalTab("terms")}
+                        style={[
+                          styles.agreementLink,
+                          { color: isDark ? "#2DD4BF" : "#0D7A74" },
+                        ]}
+                      >
+                        {AGREEMENT_LINK_LABEL}
+                      </Text>
+                      {agreeAfter || null}
+                    </Text>
+                  </View>
                 </View>
 
                 <View style={styles.bottomButtonSection}>
@@ -429,7 +528,7 @@ export default function OtpScreen() {
                     style={[
                       styles.verifyButton,
                       {
-                        backgroundColor: complete
+                        backgroundColor: canVerify
                           ? theme.primaryButton
                           : "#BDFFF9",
                       },
@@ -444,6 +543,13 @@ export default function OtpScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LegalPolicyModal
+        visible={legalModalTab !== null}
+        activeTab={legalModalTab ?? "terms"}
+        onSelectTab={setLegalModalTab}
+        onClose={() => setLegalModalTab(null)}
+      />
     </View>
   );
 }
@@ -556,6 +662,30 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
     marginTop: 6,
     marginLeft: 2,
+  },
+  agreementRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  agreementText: {
+    flex: 1,
+    fontFamily: "DM_Sans_400Regular",
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  agreementLink: {
+    fontFamily: "DM_Sans_500Medium",
+    textDecorationLine: "underline",
   },
   bottomButtonSection: {
     width: "100%",

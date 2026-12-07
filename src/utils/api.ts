@@ -76,6 +76,20 @@ function extractErrorMessage(errData: any, fallbackMessage: string): string {
     return errData.message;
   }
 
+  if (
+    typeof errData.error === "string" &&
+    errData.error.trim().length > 0
+  ) {
+    return errData.error;
+  }
+
+  if (
+    typeof errData.data?.message === "string" &&
+    errData.data.message.trim().length > 0
+  ) {
+    return errData.data.message;
+  }
+
   return fallbackMessage;
 }
 
@@ -132,6 +146,12 @@ export async function apiRequest<T>(
     );
     const classified = classifyError({ message: rawMessage, status: response.status });
     const error: any = new Error(classified.userMessage);
+    const backendCode =
+      json?.code || json?.error?.code || json?.data?.code;
+    if (backendCode) {
+      error.code = backendCode;
+    }
+    error.rawMessage = rawMessage;
     error.status = response.status;
     error.data = json;
     throw error;

@@ -10,6 +10,7 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const QUALIFICATION_KEYS: Record<string, string> = {
   'High School': 'onboarding.steps.career.highSchool',
@@ -35,14 +36,17 @@ export default function QualificationScreen() {
   const [selected, setSelected] = useState<string | null>(
     initialDraft.qualification || null,
   );
+  const navLock = useNavigationSubmitLock();
 
   const handleSelect = (qual: string) => {
+    if (!navLock.tryAcquire()) return;
     setSelected(qual);
     updateOnboardingProfileDraft({ qualification: qual });
     router.push({
       pathname: '/study',
       params: { qualification: qual },
     });
+    navLock.releaseAfterTransition();
   };
 
   const handleBack = () => {
@@ -59,7 +63,10 @@ export default function QualificationScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.responsiveContainer}>
-        {/* Top Bar with Back Button */}
+        {/* Progress Bar */}
+        <OnboardingHeader progress={0.35} />
+
+        {/* Back Button */}
         <View style={styles.topBar}>
           <Pressable
             onPress={handleBack}
@@ -75,7 +82,7 @@ export default function QualificationScreen() {
           </Pressable>
         </View>
 
-        <OnboardingHeader progress={0.35} />
+        {/* <OnboardingHeader progress={0.35} /> */}
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Header */}
@@ -146,7 +153,7 @@ const styles = StyleSheet.create({
   },
   topBar: {
     paddingHorizontal: 24,
-    paddingTop: 8,
+    paddingTop: 5,
     paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',

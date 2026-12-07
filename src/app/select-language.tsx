@@ -7,15 +7,28 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function LanguageSelectionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
+  const navLock = useNavigationSubmitLock();
 
   const handleSelectLanguage = async (selected: 'en' | 'te' | 'hi') => {
-    await changeLanguage(selected, false);
-    router.push('/login' as any);
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      await changeLanguage(selected, false);
+      router.push('/login' as any);
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
   };
 
   return (
@@ -23,7 +36,11 @@ export default function LanguageSelectionScreen() {
       <View style={styles.container}>
         <Pressable 
           onPress={() => {
-            router.replace('/verified-profiles' as any);
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/verified-profiles' as any);
+            }
           }} 
           style={[styles.backButton, { top: 8, left: 16 }]}
           accessibilityRole="button"

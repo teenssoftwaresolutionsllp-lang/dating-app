@@ -19,6 +19,7 @@ import {
 } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const STATUS_OPTIONS = [
   'Single',
@@ -50,6 +51,7 @@ export default function RelationshipScreen() {
     initialDraft.relationshipStatus || null,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -101,16 +103,23 @@ export default function RelationshipScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ relationshipStatus: selectedStatus });
       await updateCurrentProfile({ relationshipStatus: selectedStatus }).catch((e) => {
         console.warn('Backend sync warning on relationship status update:', e);
       });
       router.push('/(onboarding)/languages' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect } from 'react';
-import { Stack, router, usePathname } from 'expo-router';
+import { Stack, router, useNavigationContainerRef, usePathname } from 'expo-router';
+import {
+  installGlobalNavigationGuard,
+  setNavigationGuardRef,
+  syncCurrentNavigationPathname,
+} from '../utils/navigationGuard';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -30,11 +35,23 @@ import {
   resetNavigationToLogin,
 } from '@/utils/sessionNavigation';
 
+installGlobalNavigationGuard();
+
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync();
 }
 
 export default function RootLayout() {
+  const navigationRef = useNavigationContainerRef();
+  const guardPathname = usePathname();
+
+  useEffect(() => {
+    setNavigationGuardRef(navigationRef);
+  }, [navigationRef]);
+
+  useEffect(() => {
+    syncCurrentNavigationPathname(guardPathname);
+  }, [guardPathname]);
   const theme = useTheme();
   const isDark = theme.isDark;
   const pathname = usePathname();
