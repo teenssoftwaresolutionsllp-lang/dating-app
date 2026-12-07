@@ -22,6 +22,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/use-theme";
 import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   completeOnboarding,
   getMyProfile,
@@ -292,6 +293,7 @@ export default function ProfileReadyScreen() {
   // 1. Top Progress Bar Fill Animation (0.65 -> 1.0)
   const [progressBarAnim] = useState(() => new Animated.Value(0.65));
 
+  const navLock = useNavigationSubmitLock();
   // 2. Blast Radial Expansion (NO fog, NO circles, ONLY Ribbons, Stars, Hearts, Balls!)
   const [blastExpansion] = useState(() => new Animated.Value(0));
   const [blastOverlayOpacity] = useState(() => new Animated.Value(1));
@@ -487,6 +489,7 @@ export default function ProfileReadyScreen() {
   };
 
   const handleLetsDate = async () => {
+    if (!navLock.tryAcquire()) return;
     try {
       await completeOnboarding().catch((e: unknown) => {
         console.warn("Backend sync warning on complete onboarding:", e);
@@ -497,11 +500,14 @@ export default function ProfileReadyScreen() {
       console.warn("Error completing onboarding:", err);
     } finally {
       router.replace("/(tab)/matches" as any);
+      navLock.releaseAfterTransition();
     }
   };
 
   const handleEditProfile = () => {
+    if (!navLock.tryAcquire()) return;
     router.push("/(onboarding)/set-profile" as any);
+    navLock.releaseAfterTransition();
   };
 
   const userAge = calculateAge(profile.dateOfBirth);

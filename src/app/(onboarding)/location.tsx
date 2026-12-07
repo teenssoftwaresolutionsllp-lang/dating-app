@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Animated,
   Dimensions,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type ImageSourcePropType,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -16,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -37,6 +40,74 @@ import {
   ThiruvananthapuramIcon,
   AhmedabadIcon,
 } from "@/components/illustrations/landmark-icons";
+
+const LOCATION_IMAGES: Record<
+  string,
+  { black: ImageSourcePropType; white: ImageSourcePropType }
+> = {
+  ahmedabad: {
+    black: require("@/assets/images/Loactions/ahemdabadBlack.png"),
+    white: require("@/assets/images/Loactions/ahemdabadWhite.png"),
+  },
+  ahemdabad: {
+    black: require("@/assets/images/Loactions/ahemdabadBlack.png"),
+    white: require("@/assets/images/Loactions/ahemdabadWhite.png"),
+  },
+  bengaluru: {
+    black: require("@/assets/images/Loactions/bangaloreBlack.png"),
+    white: require("@/assets/images/Loactions/bangloreWhite.png"),
+  },
+  bangalore: {
+    black: require("@/assets/images/Loactions/bangaloreBlack.png"),
+    white: require("@/assets/images/Loactions/bangloreWhite.png"),
+  },
+  chennai: {
+    black: require("@/assets/images/Loactions/chennaiBlack.png"),
+    white: require("@/assets/images/Loactions/chennaiWhite.png"),
+  },
+  delhi: {
+    black: require("@/assets/images/Loactions/delhiBlack.png"),
+    white: require("@/assets/images/Loactions/delhiWhite.png"),
+  },
+  "new delhi": {
+    black: require("@/assets/images/Loactions/delhiBlack.png"),
+    white: require("@/assets/images/Loactions/delhiWhite.png"),
+  },
+  hyderabad: {
+    black: require("@/assets/images/Loactions/hyderabadBlack.png"),
+    white: require("@/assets/images/Loactions/hyderabadWhite.png"),
+  },
+  jaipur: {
+    black: require("@/assets/images/Loactions/jaipurBlack.png"),
+    white: require("@/assets/images/Loactions/jaipurWhite.png"),
+  },
+  kolkata: {
+    black: require("@/assets/images/Loactions/kolkataBlack.png"),
+    white: require("@/assets/images/Loactions/kolkataWhite.png"),
+  },
+  mumbai: {
+    black: require("@/assets/images/Loactions/mumbaiBlack.png"),
+    white: require("@/assets/images/Loactions/mumbaiWhite.png"),
+  },
+  pune: {
+    black: require("@/assets/images/Loactions/puneBlack.png"),
+    white: require("@/assets/images/Loactions/puneWhite.png"),
+  },
+  surat: {
+    black: require("@/assets/images/Loactions/suratBlack.png"),
+    white: require("@/assets/images/Loactions/suratWhite.png"),
+  },
+};
+
+function getCityImage(
+  cityName: string,
+  isDark: boolean,
+): ImageSourcePropType | null {
+  const key = cityName.trim().toLowerCase();
+  const entry = LOCATION_IMAGES[key];
+  if (!entry) return null;
+  return isDark ? entry.white : entry.black;
+}
 
 const CITIES = [
   { id: "hyderabad", name: "Hyderabad", Icon: HyderabadIcon },
@@ -71,6 +142,7 @@ export default function LocationScreen() {
   );
   const [selectedCity, setSelectedCity] = useState<string | null>(initialCity);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isFocused, setIsFocused] = useState(false);
   const [locationError, setLocationError] = useState(false);
   const [popularLocations, setPopularLocations] = useState<
@@ -89,11 +161,16 @@ export default function LocationScreen() {
   const [locationShakeAnim] = useState(() => new Animated.Value(0));
 
   const cityOptions = popularLocations.length
-    ? popularLocations.map((location, index) => ({
-      ...location,
-      id: location.locationId,
-      Icon: CITIES[index % CITIES.length].Icon,
-    }))
+    ? popularLocations.map((location) => {
+      const matchedCity = CITIES.find(
+        (c) => c.name.toLowerCase() === location.name.trim().toLowerCase(),
+      );
+      return {
+        ...location,
+        id: location.locationId,
+        Icon: matchedCity?.Icon ?? HyderabadIcon,
+      };
+    })
     : CITIES.map((city) => ({
       id: city.id,
       locationId: null,
@@ -197,9 +274,10 @@ export default function LocationScreen() {
       return;
     }
 
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
 
     setIsSubmitting(true);
+    let didNavigate = false;
 
     try {
       if (selectedLocationId) {
@@ -217,11 +295,17 @@ export default function LocationScreen() {
       });
 
       router.push("/(onboarding)/relationship" as any);
+      didNavigate = true;
     } catch (error) {
       console.warn("Location selection could not be saved:", error);
       setLocationError(true);
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -373,6 +457,7 @@ export default function LocationScreen() {
                 {filteredCities.map((city) => {
                   const isSelected = selectedCity === city.name;
                   const CityIcon = city.Icon;
+                  const cityImage = getCityImage(city.name, isDark && !isSelected);
                   return (
                     <TouchableOpacity
                       key={city.id}
@@ -402,7 +487,15 @@ export default function LocationScreen() {
                       activeOpacity={0.8}
                     >
                       <View style={styles.iconWrapper}>
-                        <CityIcon size={42} />
+                        {cityImage ? (
+                          <Image
+                            source={cityImage}
+                            style={{ width: 42, height: 42 }}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <CityIcon size={42} />
+                        )}
                       </View>
                       <Text
                         style={[
@@ -572,6 +665,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   iconWrapper: {
+    color:"#e41ca5",
     marginBottom: 6,
     alignItems: "center",
     justifyContent: "center",

@@ -1,10 +1,15 @@
 import React from 'react';
 import Svg, { Path, Rect, Circle, Line, Polygon, G } from 'react-native-svg';
+import { useTheme } from "@/hooks/use-theme";
 
-const strokeColor = '#333333';
 const strokeWidth = 1.6;
 
 export function HyderabadIcon({ size = 44 }: { size?: number }) {
+  const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -34,6 +39,11 @@ export function HyderabadIcon({ size = 44 }: { size?: number }) {
 }
 
 export function DelhiIcon({ size = 44 }: { size?: number }) {
+    const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -58,6 +68,11 @@ export function DelhiIcon({ size = 44 }: { size?: number }) {
 }
 
 export function ChennaiIcon({ size = 44 }: { size?: number }) {
+    const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -86,6 +101,11 @@ export function ChennaiIcon({ size = 44 }: { size?: number }) {
 }
 
 export function BengaluruIcon({ size = 44 }: { size?: number }) {
+    const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -116,6 +136,11 @@ export function BengaluruIcon({ size = 44 }: { size?: number }) {
 }
 
 export function ThiruvananthapuramIcon({ size = 44 }: { size?: number }) {
+    const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -140,6 +165,11 @@ export function ThiruvananthapuramIcon({ size = 44 }: { size?: number }) {
 }
 
 export function AhmedabadIcon({ size = 44 }: { size?: number }) {
+    const theme = useTheme();
+const isDark = Boolean(theme.isDark);
+const strokeColor = isDark?'#E5E7EB':'#333333';
+
+
   return (
     <Svg width={size} height={size} viewBox="0 0 50 50" fill="none">
       <G stroke={strokeColor} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">

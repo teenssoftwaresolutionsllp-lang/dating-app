@@ -202,7 +202,7 @@ export const en = {
         "genderError": "Select your gender",
         "male": "Male",
         "female": "Female",
-        "genderWarning": "Gender can't be changed later",
+        "genderWarning": "Gender can't be changed once profile is created",
         "other": "Other",
         "nonBinary": "Non-binary",
         "bioLabel": "About Me (Bio)",
@@ -394,6 +394,8 @@ export const en = {
         "govIdTitle": "Government ID",
         "governmentIdUploaded": "Government ID Uploaded",
         "govIdSuccess": "ID uploaded & verified successfully",
+        "govIdPlaceholder": "Upload a valid government-issued ID",
+        "selfiePlaceholder": "Take a quick selfie to confirm it's you",
         "selfieTitle": "Selfie Verification",
         "selfieUploaded": "Selfie Uploaded", "selfieSuccess": "Face confirmed via live camera",
         "analyzingGovId": "Analyzing & verifying ID document...",
@@ -428,7 +430,26 @@ export const en = {
         "invalidFormat": "Invalid file format. Please upload a valid JPEG, PNG, or WebP photo.",
         "lowResolutionGovId": "ID photo resolution too low. Please upload a clear, high-resolution photo of your Government ID.",
         "lowQualitySelfie": "Selfie quality too low. Please take a clear, well-lit photo of your face using the front camera.",
-        "docTypeMismatch": "Document does not match selected type. Please upload a valid Government ID."
+        "docTypeMismatch": "Document does not match selected type. Please upload a valid Government ID.",
+        "genderMismatchSelfie": "Gender Mismatch: You selected {{expected}} in your profile, but uploaded a {{detected}} selfie. Please ensure your documents and selfie match your profile details.",
+        "genderMismatchDoc": "Gender Mismatch: You selected {{expected}} in your profile, but uploaded a {{detected}} Government ID. Please ensure your documents match your profile details.",
+        "genderMismatchGeneric": "Gender Mismatch: You selected {{expected}} in your profile, but uploaded a mismatched Government ID or selfie. Please ensure your documents and selfie match your profile details.",
+        "genderMismatchFallback": "Gender Mismatch: Your uploaded document or selfie does not match the gender selected in your profile.",
+        "biometricMismatch": "Biometric Mismatch: The live selfie does not match the photo on your Government ID. Please upload your own documents.",
+        "aiGeneratedNotSupported": "AI-generated or synthetic images are not supported. Please upload a real, genuine photo.",
+        "screenSpoofDetected": "Screen or spoofed selfie detected. Please take a live selfie of your real face.",
+        "documentMismatch": "Document Mismatch: You selected {{expected}}, but uploaded a {{detected}} photo. Please upload your selected Government ID ({{expected}}).",
+        "unsupportedDocument": "Unsupported Document: {{detected}} is not supported. Please upload your selected Government ID ({{expected}}). Only Aadhaar Card, PAN Card, Passport, or Driving License are accepted.",
+        "docTypes": {
+          "aadhaarCard": "Aadhaar Card",
+          "panCard": "PAN Card",
+          "passport": "Passport",
+          "drivingLicense": "Driving License",
+          "voterId": "Voter ID",
+          "rationCard": "Ration Card",
+          "studentId": "Student/Employee ID",
+          "vehicleRc": "Vehicle Registration Certificate (RC)"
+        }
       },
       "ready": {
         "title": "Your profile is ready!",
@@ -493,7 +514,9 @@ export const en = {
       "invalidOtp": "Invalid OTP",
       "missingPhone": "Phone number is missing",
       "resendFailed": "Failed to resend OTP. Please try again.",
-      "resendSuccess": "OTP has been resent successfully."
+      "resendSuccess": "OTP has been resent successfully.",
+      "agreeSentence": "I agree to the {{link}}",
+      "termsRequired": "Please agree to the Terms & Privacy Policy to continue."
     }
   },
   "tabs": {

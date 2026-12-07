@@ -23,6 +23,7 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 import { updateEducation } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import { getProfessionLabel as getLocalizedProfession } from '@/utils/localizationHelpers';
 
 const PROFESSIONS = [
@@ -58,6 +59,7 @@ export default function ProfessionScreen() {
     initialDraft.profession || null,
   );
   const [error, setError] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const isProfessionValid = Boolean(selectedProfession);
 
   const getProfessionLabel = (item: string) => {
@@ -117,21 +119,32 @@ export default function ProfessionScreen() {
       return;
     }
 
-    const finalProfession = selectedProfession;
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      const finalProfession = selectedProfession;
 
-    updateOnboardingProfileDraft({ profession: finalProfession });
+      updateOnboardingProfileDraft({ profession: finalProfession });
 
-    await updateEducation({
-      profession: finalProfession,
-      occupation: finalProfession,
-    }).catch((e) => {
-      console.warn('Backend sync warning on profession update:', e);
-    });
+      await updateEducation({
+        profession: finalProfession,
+        occupation: finalProfession,
+      }).catch((e) => {
+        console.warn('Backend sync warning on profession update:', e);
+      });
 
-    router.push({
-      pathname: '/(onboarding)/company',
-      params: { profession: finalProfession },
-    });
+      router.push({
+        pathname: '/(onboarding)/company',
+        params: { profession: finalProfession },
+      });
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
   };
 
   const handleBack = () => {

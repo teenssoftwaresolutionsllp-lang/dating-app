@@ -20,6 +20,7 @@ import {
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
 import { updateCurrentProfile } from "@/services/profileApi";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 
 interface NatureOption {
   id: string;
@@ -66,6 +67,7 @@ export default function NatureScreen() {
         : [];
   const [selectedTraits, setSelectedTraits] = useState<string[]>(initialTraits);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -134,8 +136,9 @@ export default function NatureScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({
         nature: selectedTraits,
@@ -148,8 +151,14 @@ export default function NatureScreen() {
         console.warn("Backend sync warning on nature update:", e);
       });
       router.push("/(onboarding)/religion" as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

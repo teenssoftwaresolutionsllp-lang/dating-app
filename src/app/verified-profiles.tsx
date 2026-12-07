@@ -46,9 +46,12 @@ export default function VerifiedProfilesScreen() {
   };
 
   const handleBack = () => {
-    // router.replace('/' as any);
-    router.push('/' as any);
-  }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/' as any);
+    }
+  };
 
 
 

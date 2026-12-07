@@ -20,6 +20,7 @@ import {
 import { updateEducation } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const INCOME_OPTIONS = [
   'Below ₹2 Lakh',
@@ -49,6 +50,7 @@ export default function IncomeScreen() {
     initialDraft.incomeRange || null,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -100,8 +102,9 @@ export default function IncomeScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ incomeRange: selectedIncome });
       const profile = getStoredUserProfile();
@@ -119,8 +122,14 @@ export default function IncomeScreen() {
       });
 
       router.push('/(onboarding)/verification' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

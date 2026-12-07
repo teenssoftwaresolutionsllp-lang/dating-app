@@ -23,6 +23,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateEducation } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function StudyScreen() {
   const { qualification } = useLocalSearchParams<{ qualification?: string }>();
@@ -98,6 +99,7 @@ export default function StudyScreen() {
   );
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [error, setError] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -280,23 +282,34 @@ export default function StudyScreen() {
       triggerShake();
       return;
     }
-    const finalStudy = isOtherSelected ? otherText.trim() : selected;
-    updateOnboardingProfileDraft({
-      qualification: currentQualification,
-      study: selected,
-      studyOtherText: isOtherSelected ? otherText.trim() : '',
-      education: `${currentQualification} - ${finalStudy}`,
-    });
-    await updateEducation({
-      educationLevel: currentQualification,
-      qualification: finalStudy,
-    }).catch((e) => {
-      console.warn('Backend sync warning on study update:', e);
-    });
-    router.push({
-      pathname: '/profession',
-      params: { qualification: currentQualification, study: finalStudy },
-    });
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      const finalStudy = isOtherSelected ? otherText.trim() : selected;
+      updateOnboardingProfileDraft({
+        qualification: currentQualification,
+        study: selected,
+        studyOtherText: isOtherSelected ? otherText.trim() : '',
+        education: `${currentQualification} - ${finalStudy}`,
+      });
+      await updateEducation({
+        educationLevel: currentQualification,
+        qualification: finalStudy,
+      }).catch((e) => {
+        console.warn('Backend sync warning on study update:', e);
+      });
+      router.push({
+        pathname: '/profession',
+        params: { qualification: currentQualification, study: finalStudy },
+      });
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
   };
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -461,7 +474,13 @@ export default function StudyScreen() {
                     {t('onboarding.steps.study.unavailable')}
                   </Text>
                   <Pressable
-                    onPress={() => router.replace('/qualification')}
+                    onPress={() => {
+                      if (router.canGoBack()) {
+                        router.back();
+                      } else {
+                        router.replace('/qualification');
+                      }
+                    }}
                     style={styles.backToQualification}
                     accessibilityRole="button"
                   >

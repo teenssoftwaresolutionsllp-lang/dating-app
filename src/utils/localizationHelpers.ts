@@ -547,6 +547,30 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   }
 
   // AI Image Validation & Selfie Verification
+  if (lower.includes("gender mismatch")) {
+    const gmMatch = trimmed.match(
+      /You selected\s+([A-Za-z]+)\s+in your profile,\s*but uploaded a\s+([A-Za-z]+)\s+(?:live\s+)?(selfie|Government ID)/i,
+    );
+    if (gmMatch) {
+      const expected =
+        gmMatch[1].toLowerCase() === "female"
+          ? activeT("onboarding.steps.setProfile.female")
+          : gmMatch[1].toLowerCase() === "male"
+            ? activeT("onboarding.steps.setProfile.male")
+            : gmMatch[1];
+      const detected =
+        gmMatch[2].toLowerCase() === "female"
+          ? activeT("onboarding.steps.setProfile.female")
+          : gmMatch[2].toLowerCase() === "male"
+            ? activeT("onboarding.steps.setProfile.male")
+            : gmMatch[2];
+      const key = gmMatch[3].toLowerCase().includes("selfie")
+        ? "onboarding.steps.verification.genderMismatchSelfie"
+        : "onboarding.steps.verification.genderMismatchDoc";
+      return activeT(key, { expected, detected });
+    }
+    return activeT("onboarding.steps.verification.genderMismatchFallback");
+  }
   if (
     lower.includes("face mismatch") ||
     lower.includes("match your verified selfie") ||

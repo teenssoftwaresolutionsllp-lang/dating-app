@@ -18,6 +18,7 @@ import { Image } from 'expo-image';
 import { DatePicker } from '@/components/date-picker';
 import { OnboardingFooter } from '@/components/onboarding-footer';
 import { OnboardingHeader } from '@/components/onboarding-header';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -85,6 +86,7 @@ export default function BirthdayScreen() {
   const [heightFeet, setHeightFeet] = useState(initialHeight.feet);
   const [heightInches, setHeightInches] = useState(initialHeight.inches);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const [pickerDate, setPickerDate] = useState<Date | null>(initialDob.date);
   const [dobError, setDobError] = useState(false);
@@ -222,7 +224,9 @@ export default function BirthdayScreen() {
     if (!isFeetValid || !isInchesValid || heightFeet.trim().length === 0 || heightInches.trim().length === 0 || isSubmitting) {
       return;
     }
+    if (!navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       const d = day.padStart(2, '0');
       const m = month.padStart(2, '0');
@@ -243,8 +247,14 @@ export default function BirthdayScreen() {
       });
 
       router.push('/location');
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

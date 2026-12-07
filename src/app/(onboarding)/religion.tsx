@@ -12,6 +12,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function ReligionScreen() {
   const theme = useTheme();
@@ -42,6 +43,7 @@ export default function ReligionScreen() {
   const [error, setError] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const getReligionLabel = (rel: string) => {
     if (!rel) return '';
@@ -108,8 +110,9 @@ export default function ReligionScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ religion: selectedReligion });
       await updateCurrentProfile({ religion: selectedReligion }).catch((e) => {
@@ -119,8 +122,14 @@ export default function ReligionScreen() {
         pathname: '/(onboarding)/looking-for',
         params: { religion: selectedReligion },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

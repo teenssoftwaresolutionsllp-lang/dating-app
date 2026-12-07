@@ -23,6 +23,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { sendOtp } from '@/utils/api';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function LoginScreen() {
   const { t } = useTranslation();
@@ -31,6 +32,7 @@ export default function LoginScreen() {
   const [error, setError] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -110,16 +112,24 @@ export default function LoginScreen() {
       triggerShake();
       return;
     }
+    if (!navLock.tryAcquire()) return;
     setError('');
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       await sendOtp(digits, '+91', language);
       router.push({ pathname: '/otp' as any, params: { phone: digits } });
+      didNavigate = true;
     } catch (err: any) {
       setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -144,11 +154,11 @@ export default function LoginScreen() {
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <Pressable
         onPress={() => {
-          // if (router.canGoBack()) {
-          //   router.back();
-          // } else {
-          router.replace('/select-language' as any);
-          // }
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/select-language' as any);
+          }
         }}
         style={[styles.backButton, { top: insets.top + 8, left: 16 }]}
         accessibilityRole="button"

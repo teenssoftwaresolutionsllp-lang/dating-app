@@ -23,6 +23,7 @@ import {
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import {
   getInterestLabel,
   getReligionLabel as getLocalizedReligion,
@@ -209,6 +210,7 @@ export default function IdealMatchScreen() {
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const handleNext = async () => {
     if (!selectedDistance) {
@@ -226,9 +228,10 @@ export default function IdealMatchScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
 
     setIsSubmitting(true);
+    let didNavigate = false;
 
     try {
       const distanceNum = selectedDistance
@@ -273,11 +276,17 @@ export default function IdealMatchScreen() {
       } else {
         router.push('/(onboarding)/ready' as any);
       }
+      didNavigate = true;
 
     } catch (error) {
       console.error('Error completing ideal match:', error);
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

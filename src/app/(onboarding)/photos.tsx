@@ -27,12 +27,14 @@ import {
 } from '@/constants/userProfile';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function AddPhotosScreen() {
   const router = useRouter();
   const theme = useTheme();
   const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
+  const navLock = useNavigationSubmitLock();
 
   const initialDraft = getOnboardingProfileDraft();
   const initialPhotos: (string | null)[] = Array.isArray(initialDraft.photos)
@@ -239,9 +241,10 @@ export default function AddPhotosScreen() {
       return;
     }
 
-    if (isUploading) return;
+    if (isUploading || !navLock.tryAcquire()) return;
     setIsUploading(true);
     setErrorMessage(null);
+    let didNavigate = false;
 
     try {
       const formData = new FormData();
@@ -287,12 +290,18 @@ export default function AddPhotosScreen() {
       });
 
       router.push('/(onboarding)/interests' as any);
+      didNavigate = true;
     } catch (err: any) {
       console.warn('Photo upload error:', err);
       setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsUploading(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

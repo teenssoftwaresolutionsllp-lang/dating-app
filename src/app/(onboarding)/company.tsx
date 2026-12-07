@@ -21,6 +21,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateEducation } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function CompanyScreen() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function CompanyScreen() {
   const [isFocused, setIsFocused] = useState(false);
   const [error, setError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const isCompanyValid = Boolean(companyName.trim().length > 0);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -83,8 +85,9 @@ export default function CompanyScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       const cleanCompany = companyName.trim();
       updateOnboardingProfileDraft({ company: cleanCompany });
@@ -94,8 +97,14 @@ export default function CompanyScreen() {
         console.warn('Backend sync warning on company update:', e);
       });
       router.push('/(onboarding)/income' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
