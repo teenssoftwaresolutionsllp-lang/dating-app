@@ -219,16 +219,31 @@ function removePersistedJson(key: string) {
 let storedProfile: UserProfile = { ...INITIAL_USER_PROFILE };
 let onboardingProfileDraft: Partial<UserProfile> = {};
 let hasProfileSessionWrites = false;
+let isProfileHydrated = false;
 const userProfileListeners = new Set<(profile: UserProfile) => void>();
+
+export function hasProfileHydrated(): boolean {
+  return isProfileHydrated;
+}
+
+export function setProfileHydrated(value: boolean): void {
+  isProfileHydrated = value;
+}
 
 loadPersistedJson<Partial<UserProfile>>(
   PROFILE_STORAGE_KEY,
   (parsed) => {
     storedProfile = { ...INITIAL_USER_PROFILE, ...parsed };
+    if (parsed && (parsed.name || parsed.avatarUri)) {
+      isProfileHydrated = true;
+    }
   },
   (parsed) => {
     if (hasProfileSessionWrites) return;
     storedProfile = { ...INITIAL_USER_PROFILE, ...parsed };
+    if (parsed && (parsed.name || parsed.avatarUri)) {
+      isProfileHydrated = true;
+    }
     userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
   },
 );
@@ -360,6 +375,7 @@ export function subscribePartnerPreferences(
 export function resetOnboardingDrafts(): void {
   hasProfileSessionWrites = true;
   hasPartnerSessionWrites = true;
+  isProfileHydrated = false;
   storedProfile = { ...INITIAL_USER_PROFILE };
   storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES };
   onboardingProfileDraft = {};

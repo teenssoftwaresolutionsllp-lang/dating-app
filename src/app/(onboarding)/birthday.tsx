@@ -23,6 +23,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
+import { isAtLeastAge } from '@/utils/age';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 
@@ -86,7 +87,7 @@ export default function BirthdayScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [pickerDate, setPickerDate] = useState<Date | null>(initialDob.date);
-  const [dobError, setDobError] = useState(false);
+  const [dobError, setDobError] = useState<string | null>(null);
 
   const [dobShakeAnim] = useState(() => new Animated.Value(0));
 
@@ -214,19 +215,28 @@ export default function BirthdayScreen() {
 
   const handleNext = async () => {
     if (!isDobValid) {
-      setDobError(true);
+      setDobError(t('onboarding.steps.birthday.dobError'));
       triggerDobShake();
       return;
     }
+    const d = day.padStart(2, '0');
+    const m = month.padStart(2, '0');
+    const y = year;
+    const dobString = `${y}-${m}-${d}`;
+
+    if (!isAtLeastAge(dobString, 18)) {
+      setDobError(
+        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
+      );
+      triggerDobShake();
+      return;
+    }
+
     if (!isFeetValid || !isInchesValid || heightFeet.trim().length === 0 || heightInches.trim().length === 0 || isSubmitting) {
       return;
     }
     setIsSubmitting(true);
     try {
-      const d = day.padStart(2, '0');
-      const m = month.padStart(2, '0');
-      const y = year;
-      const dobString = `${y}-${m}-${d}`;
       const totalCm = Math.round((parseInt(heightFeet, 10) * 12 + parseInt(heightInches, 10)) * 2.54);
 
       updateOnboardingProfileDraft({
@@ -237,11 +247,15 @@ export default function BirthdayScreen() {
       await updateCurrentProfile({
         dateOfBirth: dobString,
         heightCm: totalCm,
-      }).catch((e) => {
-        console.warn('Backend sync warning on birthday update:', e);
       });
 
       router.push('/location');
+    } catch (err: any) {
+      setDobError(
+        err?.message ||
+        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
+      );
+      triggerDobShake();
     } finally {
       setIsSubmitting(false);
     }
@@ -256,17 +270,25 @@ export default function BirthdayScreen() {
   };
 
   const handleDatePicked = (selectedDate: Date) => {
-    setDobError(false);
+    setDobError(null);
     setPickerDate(selectedDate);
     const d = String(selectedDate.getDate()).padStart(2, '0');
     const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
     const y = String(selectedDate.getFullYear());
+    const dobString = `${y}-${m}-${d}`;
     setDay(d);
     setMonth(m);
     setYear(y);
     updateOnboardingProfileDraft({
-      dateOfBirth: `${y}-${m}-${d}`,
+      dateOfBirth: dobString,
     });
+    if (!isAtLeastAge(dobString, 18)) {
+      setDobError(
+        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
+      );
+      triggerDobShake();
+      return;
+    }
     setTimeout(() => {
       feetInputRef.current?.focus();
     }, 150);
@@ -309,7 +331,7 @@ export default function BirthdayScreen() {
                   feetInputRef.current?.focus();
                 }}
                 placeholder={t('onboarding.steps.birthday.dobPlaceholder')}
-                hasError={dobError}
+                hasError={Boolean(dobError)}
               />
               {dobError && (
                 <Animated.Text
@@ -320,7 +342,7 @@ export default function BirthdayScreen() {
                     },
                   ]}
                 >
-                  {t('onboarding.steps.birthday.dobError')}
+                  {dobError}
                 </Animated.Text>
               )}
             </View>
@@ -562,13 +584,13 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
   dobErrorMessage: {
-    position: 'absolute',
-    bottom: -16,
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#FF3B30',
-    alignSelf: 'center',
-    left: 10
+    marginTop: 8,
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#DC2626',
+    textAlign: 'center',
+    paddingHorizontal: 12,
   },
   scrollerContainer: {
     width: '100%',

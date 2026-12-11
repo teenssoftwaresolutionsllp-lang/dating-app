@@ -23,6 +23,12 @@ import {
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
+import {
+  DISTANCE_OPTIONS,
+  RELIGION_OPTIONS,
+  formatDistanceOptionLabel,
+  parseDistanceOptionKm,
+} from '@/constants/matchFilters';
 
 export default function IdealMatchScreen() {
   const theme = useTheme();
@@ -34,7 +40,7 @@ export default function IdealMatchScreen() {
   const initialDistance = initialPartnerDraft.maxDistanceLabel
     ? initialPartnerDraft.maxDistanceLabel
     : typeof initialPartnerDraft.maxDistanceKm === 'number'
-      ? `${initialPartnerDraft.maxDistanceKm} km`
+      ? formatDistanceOptionLabel(initialPartnerDraft.maxDistanceKm)
       : null;
   const initialReligion =
     Array.isArray(initialPartnerDraft.religionPreferences) &&
@@ -56,25 +62,13 @@ export default function IdealMatchScreen() {
   const [trackWidth, setTrackWidth] = useState(240);
 
   // Distance state
-  const distanceOptions = ["5 km", "10 km", "25 km", "50 km", "Any Where"];
+  const distanceOptions = DISTANCE_OPTIONS;
   const [selectedDistance, setSelectedDistance] = useState<string | null>(
     initialDistance,
   );
 
   // Partner Religion state
-  const religionOptions = [
-    "Open to all",
-    "Hindu",
-    "Muslim",
-    "Christian",
-    "Sikh",
-    "Jain",
-    "Buddhist",
-    "Spiritual - not religious",
-    "Agnostic",
-    "Atheist",
-    "Other",
-  ];
+  const religionOptions = RELIGION_OPTIONS;
   const [selectedReligion, setSelectedReligion] = useState<string>(
     initialReligion,
   );
@@ -197,9 +191,7 @@ export default function IdealMatchScreen() {
     setIsSubmitting(true);
 
   try {
-    const distanceNum = selectedDistance
-      ? parseInt(selectedDistance.replace(/\D/g, ''), 10) || 50
-      : 50;
+    const distanceNum = parseDistanceOptionKm(selectedDistance);
 
     updateOnboardingPartnerDraft({
       minAge: 18,
@@ -362,7 +354,7 @@ export default function IdealMatchScreen() {
                     key={dist}
                     onPress={() => {
                       setSelectedDistance(dist);
-                      const distanceNum = dist ? parseInt(dist.replace(/\D/g, ''), 10) || 50 : 50;
+                      const distanceNum = parseDistanceOptionKm(dist);
                       updateOnboardingPartnerDraft({
                         maxDistanceKm: distanceNum,
                         maxDistanceLabel: dist,

@@ -4,6 +4,7 @@ import { Stack, useFocusEffect, usePathname, router } from 'expo-router';
 import { registerForPushNotifications } from '@/services/notificationService';
 import { authStorage } from '@/services/authStorage';
 import { resetNavigationToLogin } from '@/utils/sessionNavigation';
+import { syncProfileFromServer } from '@/services/profileSync';
 
 export default function TabLayout() {
   const pathname = usePathname();
@@ -24,6 +25,11 @@ export default function TabLayout() {
 
   useEffect(() => {
     void registerForPushNotifications();
+    void authStorage.getToken().then((token) => {
+      if (token) {
+        void syncProfileFromServer().catch(() => {});
+      }
+    });
   }, []);
 
   useEffect(() => {

@@ -20,12 +20,13 @@ import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { PhotoActionSheetModal } from "@/components/PhotoActionSheetModal";
-import { ASSET_IMAGES } from "@/constants/datingData";
+import { UNLIMITED_DISTANCE_KM, formatDistanceOptionLabel } from "@/constants/matchFilters";
 import {
   UserProfile,
   PartnerPreferences,
   calculateAge,
   getStoredUserProfile,
+  hasProfileHydrated,
   updateStoredUserProfile,
   subscribeUserProfile,
   getStoredPartnerPreferences,
@@ -33,9 +34,6 @@ import {
   subscribePartnerPreferences,
 } from "@/constants/userProfile";
 import {
-  getMyProfile,
-  getCurrentProfile,
-  getSelectedLocation,
   updateCurrentProfile,
   updateEducation,
   updateDatingPreferences,
@@ -47,9 +45,14 @@ import {
   updateInterests,
   type CatalogItem,
   type ProfilePhotoItem,
-  type SelectedLocation,
 } from "@/services/profileApi";
 import { formatApiImageUrl } from "@/services/api";
+import { compressImageForUpload } from "@/utils/imageCompression";
+import {
+  getCachedGalleryPhotos,
+  setCachedGalleryPhotos,
+  syncProfileFromServer,
+} from "@/services/profileSync";
 
 interface MeScreenProps {
   showTabBar?: boolean;
@@ -94,92 +97,6 @@ function parseHeightToCm(height: string): number | null {
   return Number.isFinite(value) ? Math.round(value * 30.48) : null;
 }
 
-function normalizeCompleteProfile(
-  data: any,
-  current: UserProfile,
-  selectedLocation: SelectedLocation | null,
-): { user: UserProfile; partner: Partial<PartnerPreferences> } {
-  if (!data) return { user: current, partner: {} };
-  const p = data.profile || {};
-  const edu = data.education || {};
-  const photos = Array.isArray(data.photos) ? data.photos : [];
-  const primaryPhoto = photos.find((ph: any) => ph.isPrimary) || photos[0];
-  const prefs = data.datingPreferences || {};
-
-  const langs =
-    Array.isArray(data.languages) && data.languages.length > 0
-      ? data.languages
-        .map((l: any) => (typeof l === "string" ? l : l.name))
-        .filter(Boolean)
-        .join(", ")
-      : current.languages;
-
-  const ints =
-    Array.isArray(data.interests) && data.interests.length > 0
-      ? data.interests
-        .map((i: any) => (typeof i === "string" ? i : i.name))
-        .filter(Boolean)
-      : current.interests;
-
-  const locationParts = [
-    selectedLocation?.city,
-    selectedLocation?.state,
-    selectedLocation?.country,
-  ].filter(Boolean);
-  const locationStr =
-    locationParts.length > 0 ? locationParts.join(", ") : current.location;
-
-  const educationStr =
-    edu.educationLevel || edu.qualification
-      ? [edu.educationLevel, edu.qualification].filter(Boolean).join(" - ")
-      : current.education;
-
-  const user: UserProfile = {
-    ...current,
-    name: p.name || current.name || "User",
-    dateOfBirth: p.dateOfBirth || current.dateOfBirth,
-    gender: p.gender || current.gender,
-    religion: p.religion || current.religion,
-    about:
-      p.bio !== undefined && p.bio !== null && p.bio !== ""
-        ? p.bio
-        : current.about,
-    relationshipStatus: p.relationshipStatus || current.relationshipStatus,
-    foodPreference:
-      p.foodPreference || current.foodPreference || "Foodie / Veg",
-    drinking: p.drinking || current.drinking || "Socially",
-    smoking: p.smoking || current.smoking || "No",
-    vibes:
-      Array.isArray(p.vibes) && p.vibes.length > 0 ? p.vibes : current.vibes,
-    location: locationStr || current.location,
-    profession: edu.profession || edu.occupation || current.profession,
-    company: edu.companyName || current.company,
-    education: educationStr || current.education,
-    languages: langs || current.languages,
-    interests: ints && ints.length > 0 ? ints : current.interests,
-    avatarUri: primaryPhoto?.url || current.avatarUri,
-  };
-
-  const partner: Partial<PartnerPreferences> = {};
-  if (prefs.maxAge) partner.maxAge = prefs.maxAge;
-  if (prefs.minAge) partner.minAge = prefs.minAge;
-  if (prefs.maxDistanceKm) partner.maxDistanceKm = prefs.maxDistanceKm;
-  if (
-    Array.isArray(prefs.religionPreferences) &&
-    prefs.religionPreferences.length > 0
-  ) {
-    partner.religionPreferences = prefs.religionPreferences;
-  }
-  if (
-    Array.isArray(prefs.relationshipIntentions) &&
-    prefs.relationshipIntentions.length > 0
-  ) {
-    partner.relationshipIntentions = prefs.relationshipIntentions;
-  }
-
-  return { user, partner };
-}
-
 export default function MeScreen({
   showTabBar = true,
   showHeaderBar = true,
@@ -207,13 +124,18 @@ export default function MeScreen({
   const [photoSheetMode, setPhotoSheetMode] = useState<
     "primary" | "add_gallery" | "replace_gallery"
   >("primary");
-  const [galleryPhotos, setGalleryPhotos] = useState<ProfilePhotoItem[]>([]);
+  const [galleryPhotos, setGalleryPhotos] = useState<ProfilePhotoItem[]>(() =>
+    getCachedGalleryPhotos(),
+  );
   const [selectedGalleryPhoto, setSelectedGalleryPhoto] =
     useState<ProfilePhotoItem | null>(null);
   const [showGalleryMenuModal, setShowGalleryMenuModal] = useState(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const [hasSyncedProfile, setHasSyncedProfile] = useState(() =>
+    hasProfileHydrated(),
+  );
   const [imageError, setImageError] = useState(false);
   const [interestsCatalog, setInterestsCatalog] = useState<CatalogItem[]>([]);
 
@@ -246,8 +168,11 @@ export default function MeScreen({
     const primary = sorted.find((p) => p.isPrimary);
     const gallery = sorted.filter((p) => !p.isPrimary).slice(0, 3);
     setGalleryPhotos(gallery);
+    setCachedGalleryPhotos(gallery);
 
     if (primary?.url) {
+      setImageError(false);
+      void Image.prefetch(formatApiImageUrl(primary.url));
       const updated = updateStoredUserProfile({ avatarUri: primary.url });
       setProfile(updated);
       setEditForm(updated);
@@ -255,14 +180,18 @@ export default function MeScreen({
   };
 
   const buildPhotoFormData = async (uri: string, filename: string) => {
+    const uploadUri = await compressImageForUpload(uri, {
+      maxWidth: 1080,
+      compress: 0.74,
+    });
     const formData = new FormData();
     if (Platform.OS === "web") {
-      const res = await fetch(uri);
+      const res = await fetch(uploadUri);
       const blob = await res.blob();
       formData.append("photo", blob, filename);
     } else {
       formData.append("photo", {
-        uri,
+        uri: uploadUri,
         name: filename,
         type: "image/jpeg",
       } as any);
@@ -274,6 +203,9 @@ export default function MeScreen({
     const unsubProfile = subscribeUserProfile((updated) => {
       setProfile(updated);
       setEditForm(updated);
+      if (hasProfileHydrated()) {
+        setHasSyncedProfile(true);
+      }
     });
 
     const unsubPartner = subscribePartnerPreferences((updated) => {
@@ -284,57 +216,15 @@ export default function MeScreen({
     const loadProfile = async () => {
       setIsLoadingProfile(true);
       try {
-        const [fullData, selectedLocation] = await Promise.all([
-          getMyProfile().catch(() => null),
-          getSelectedLocation(),
-        ]);
-        if (fullData) {
-          const { user, partner } = normalizeCompleteProfile(
-            fullData,
-            getStoredUserProfile(),
-            selectedLocation,
-          );
-          updateStoredUserProfile(user);
-          setProfile(user);
-          setEditForm(user);
-          if (Array.isArray(fullData.photos)) {
-            syncPhotosFromServer(fullData.photos);
-          }
-          if (Object.keys(partner).length > 0) {
-            const updatedPartner = updateStoredPartnerPreferences(partner);
-            setPartnerPrefs(updatedPartner);
-            setEditPartnerForm(updatedPartner);
-          }
-        } else {
-          const [backendProfile, photosList] = await Promise.all([
-            getCurrentProfile().catch(() => null),
-            getMyPhotos().catch(() => [] as ProfilePhotoItem[]),
-          ]);
-          if (photosList.length > 0) {
-            syncPhotosFromServer(photosList);
-          }
-          if (backendProfile) {
-            const locParts = [
-              selectedLocation?.city,
-              selectedLocation?.state,
-              selectedLocation?.country,
-            ].filter(Boolean);
-            const mapped = updateStoredUserProfile({
-              name: backendProfile.name || profile.name,
-              dateOfBirth: backendProfile.dateOfBirth || profile.dateOfBirth,
-              location:
-                locParts.length > 0 ? locParts.join(", ") : profile.location,
-              about: backendProfile.bio || profile.about,
-              religion: backendProfile.religion || profile.religion,
-              relationshipStatus:
-                backendProfile.relationshipStatus || profile.relationshipStatus,
-              gender: backendProfile.gender || profile.gender,
-            });
-            setProfile(mapped);
-            setEditForm(mapped);
-          }
+        const synced = await syncProfileFromServer();
+        if (synced) {
+          setProfile(synced.user);
+          setEditForm(synced.user);
+          setGalleryPhotos(synced.galleryPhotos);
+          setHasSyncedProfile(true);
+          setImageError(false);
         }
-      } catch (error) {
+      } catch {
         const fallbackUser = getStoredUserProfile();
         const fallbackPartner = getStoredPartnerPreferences();
         setProfile(fallbackUser);
@@ -403,7 +293,10 @@ export default function MeScreen({
         const formData = await buildPhotoFormData(uri, `gallery_${Date.now()}.jpg`);
         formData.append("isPrimary", "false");
         const uploaded = await uploadPhotos(formData);
-        const latestPhotos = await getMyPhotos().catch(() => uploaded);
+        const latestPhotos =
+          Array.isArray(uploaded) && uploaded.length > 0
+            ? uploaded
+            : await getMyPhotos().catch(() => uploaded);
         syncPhotosFromServer(latestPhotos);
         triggerToast("Gallery photo added!");
       } catch (e: any) {
@@ -451,7 +344,10 @@ export default function MeScreen({
       const formData = await buildPhotoFormData(uri, "avatar.jpg");
       formData.append("isPrimary", "true");
       const uploaded = await uploadPhotos(formData);
-      const latestPhotos = await getMyPhotos().catch(() => uploaded);
+      const latestPhotos =
+        Array.isArray(uploaded) && uploaded.length > 0
+          ? uploaded
+          : await getMyPhotos().catch(() => uploaded);
       syncPhotosFromServer(latestPhotos);
       triggerToast("Main profile photo updated!");
     } catch (e: any) {
@@ -477,12 +373,22 @@ export default function MeScreen({
   // Save Edit Changes
   const handleSaveEdit = async () => {
     const updated = { ...editForm };
-    const updatedPartner = { ...editPartnerForm };
+    const safeMinAge = Math.max(18, Math.min(100, Number(editPartnerForm.minAge) || 18));
+    const safeMaxAge = Math.max(safeMinAge, Math.min(100, Number(editPartnerForm.maxAge) || 35));
+    const safeDistanceKm = Math.max(
+      1,
+      Math.min(UNLIMITED_DISTANCE_KM, Number(editPartnerForm.maxDistanceKm) || 50),
+    );
+    const updatedPartner = {
+      ...editPartnerForm,
+      minAge: safeMinAge,
+      maxAge: safeMaxAge,
+      maxDistanceKm: safeDistanceKm,
+    };
 
     try {
       const backendPayload = {
         name: updated.name,
-        dateOfBirth: updated.dateOfBirth,
         gender: updated.gender || "female",
         bio: updated.about,
         relationshipStatus: updated.relationshipStatus,
@@ -578,13 +484,13 @@ export default function MeScreen({
   const avatarSource =
     profile.avatarUri?.trim() && !imageError
       ? { uri: formatApiImageUrl(profile.avatarUri) }
-      : ASSET_IMAGES.userProfile;
+      : null;
 
   const editAvatarSource = editForm.avatarUri?.trim()
     ? { uri: formatApiImageUrl(editForm.avatarUri) }
     : profile.avatarUri?.trim()
       ? { uri: formatApiImageUrl(profile.avatarUri) }
-      : ASSET_IMAGES.userProfile;
+      : null;
 
   const photoActionSheetModal = (
     <PhotoActionSheetModal
@@ -644,13 +550,23 @@ export default function MeScreen({
             >
               {/* Change Avatar Row */}
               <View style={styles.editAvatarRow}>
-                <Image
-                  source={editAvatarSource}
-                  style={styles.editAvatarImage}
-                  contentFit="cover"
-                  placeholder={ASSET_IMAGES.userProfile}
-                  transition={150}
-                />
+                {editAvatarSource ? (
+                  <Image
+                    source={editAvatarSource}
+                    style={styles.editAvatarImage}
+                    contentFit="cover"
+                    transition={120}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.editAvatarImage,
+                      styles.avatarPlaceholderBox,
+                    ]}
+                  >
+                    <Ionicons name="person" size={36} color="#0F766E" />
+                  </View>
+                )}
                 <TouchableOpacity
                   style={styles.changePhotoButton}
                   onPress={openPrimaryPhotoPicker}
@@ -876,16 +792,21 @@ export default function MeScreen({
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>Max Distance (km)</Text>
+                  <Text style={styles.formLabel}>Max Distance (km, max 1000)</Text>
                   <TextInput
                     style={styles.formInput}
                     value={String(editPartnerForm.maxDistanceKm)}
                     onChangeText={(val) => {
                       const num = parseInt(val, 10);
-                      if (!isNaN(num)) {
+                      if (val.trim() === "") {
                         setEditPartnerForm({
                           ...editPartnerForm,
-                          maxDistanceKm: num,
+                          maxDistanceKm: 1,
+                        });
+                      } else if (!isNaN(num)) {
+                        setEditPartnerForm({
+                          ...editPartnerForm,
+                          maxDistanceKm: Math.max(1, Math.min(UNLIMITED_DISTANCE_KM, num)),
                         });
                       }
                     }}
@@ -933,11 +854,18 @@ export default function MeScreen({
   }
 
   const userAge = calculateAge(profile.dateOfBirth);
-  const displayName = profile.name?.trim() || "User";
-  const displayLocation = profile.location?.trim() || "Location not set";
-  const displayProfession = profile.company?.trim()
-    ? `${profile.profession?.trim() || "Profession"} at ${profile.company.trim()}`
-    : profile.profession?.trim() || "Profession not set";
+  const showInitialLoading = isLoadingProfile && !hasSyncedProfile;
+  const displayName = showInitialLoading
+    ? "Loading..."
+    : profile.name?.trim() || "User";
+  const displayLocation = showInitialLoading
+    ? "Syncing location..."
+    : profile.location?.trim() || "Location not set";
+  const displayProfession = showInitialLoading
+    ? "Syncing details..."
+    : profile.company?.trim()
+      ? `${profile.profession?.trim() || "Profession"} at ${profile.company.trim()}`
+      : profile.profession?.trim() || "Profession not set";
 
   // RENDER MAIN PROFILE SCREEN
   return (
@@ -978,7 +906,7 @@ export default function MeScreen({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {isLoadingProfile && (
+          {showInitialLoading && (
             <View style={styles.loadingState}>
               <Text style={styles.loadingText}>Syncing profile…</Text>
             </View>
@@ -987,14 +915,19 @@ export default function MeScreen({
           {/* User Profile Card Header */}
           <View style={styles.profileHeaderCard}>
             <View style={styles.avatarContainer}>
-              <Image
-                source={avatarSource}
-                style={styles.avatarImage}
-                contentFit="cover"
-                placeholder={ASSET_IMAGES.userProfile}
-                transition={150}
-                onError={() => setImageError(true)}
-              />
+              {avatarSource ? (
+                <Image
+                  source={avatarSource}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                  transition={120}
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <View style={[styles.avatarImage, styles.avatarPlaceholderBox]}>
+                  <Ionicons name="person" size={44} color="#0F766E" />
+                </View>
+              )}
               <TouchableOpacity
                 style={styles.cameraEditBadge}
                 onPress={openPrimaryPhotoPicker}
@@ -1007,7 +940,7 @@ export default function MeScreen({
             {/* Name & Verified Badge */}
             <View style={styles.nameRow}>
               <Text style={styles.profileName}>
-                {displayName}, {userAge}
+                {showInitialLoading ? displayName : `${displayName}, ${userAge}`}
               </Text>
               <Ionicons
                 name="checkmark-circle"
@@ -1411,7 +1344,9 @@ export default function MeScreen({
                       {t('profile.maxDistance')}
                     </Text>
                     <Text style={styles.partnerItemValue}>
-                      {t('profile.withinDistance', { distance: partnerPrefs.maxDistanceKm })}
+                      {partnerPrefs.maxDistanceKm >= UNLIMITED_DISTANCE_KM
+                        ? formatDistanceOptionLabel(partnerPrefs.maxDistanceKm)
+                        : t('profile.withinDistance', { distance: partnerPrefs.maxDistanceKm })}
                     </Text>
                   </View>
                 </View>
@@ -1730,6 +1665,13 @@ const styles = StyleSheet.create({
     height: 110,
     borderRadius: 55,
     backgroundColor: "#F1F5F9",
+  },
+  avatarPlaceholderBox: {
+    backgroundColor: "#E6FAF9",
+    borderWidth: 1.5,
+    borderColor: "#CCFBF1",
+    alignItems: "center",
+    justifyContent: "center",
   },
   cameraEditBadge: {
     position: "absolute",

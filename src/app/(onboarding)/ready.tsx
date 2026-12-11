@@ -505,7 +505,7 @@ export default function ProfileReadyScreen() {
     >
       <View style={styles.responsiveContainer}>
         {/* Top Animated Progress Bar */}
-        <OnboardingHeader progress={1.0} />
+        <OnboardingHeader progress={1.0} showExitButton={false} />
 
         {/* CELEBRATION BLAST OVERLAY (Ribbons, Stars, Hearts, Ball Shapes ONLY - NO Circle, NO Fog) */}
         <Animated.View

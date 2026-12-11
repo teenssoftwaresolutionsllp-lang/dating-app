@@ -39,6 +39,7 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
+import { compressImageForUpload } from "@/utils/imageCompression";
 
 export default function VerificationScreen() {
   const router = useRouter();
@@ -70,9 +71,25 @@ export default function VerificationScreen() {
   const [isVerifyingGovId, setIsVerifyingGovId] = useState(false);
   const [isVerifyingSelfie, setIsVerifyingSelfie] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const isVerificationComplete = Boolean(govIdUploaded && selfieVerified);
   const [shakeAnim] = React.useState(() => new Animated.Value(0));
+
+  const applyVerificationError = (err: any, fallbackMessage: string) => {
+    const code = typeof err?.code === "string" ? err.code : null;
+    const rawMsg = err?.message || fallbackMessage;
+    setErrorCode(code);
+    if (code === "UNDERAGE_RESTRICTED" || rawMsg.toLowerCase().includes("restricted for you")) {
+      setErrorCode("UNDERAGE_RESTRICTED");
+      setErrorMessage(
+        "This app is restricted for you. You must be 18 years or older to use Crushzo.",
+      );
+    } else {
+      setErrorMessage(rawMsg);
+    }
+    triggerShake();
+  };
 
   const triggerShake = () => {
     shakeAnim.setValue(0);
@@ -125,17 +142,22 @@ export default function VerificationScreen() {
   ) => {
     setIsVerifyingGovId(true);
     setErrorMessage(null);
+    setErrorCode(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 1280,
+        compress: 0.78,
+      });
       const formData = new FormData();
       formData.append("documentType", selectedDocType);
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("documentPhoto", blob, "gov_id.jpg");
       } else {
         formData.append("documentPhoto", {
-          uri,
+          uri: uploadUri,
           name: "gov_id.jpg",
           type: "image/jpeg",
         } as any);
@@ -143,25 +165,29 @@ export default function VerificationScreen() {
 
       await verifyKycDocumentApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (store already-compressed URI so Next upload is instant)
       setGovIdMethod(method);
       setGovIdUploaded(true);
-      setGovIdUri(uri);
+      setGovIdUri(uploadUri);
       setErrorMessage(null);
+      setErrorCode(null);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded: true,
-        govIdUri: uri,
+        govIdUri: uploadUri,
         govIdMethod: method,
       });
     } catch (err: any) {
       setGovIdUploaded(false);
       setGovIdUri(null);
-      const msg =
-        err?.message ||
-        "Unrelated or invalid document photo detected. Please upload a clear photo of your Government ID (Aadhaar, PAN, Passport, or DL).";
-      setErrorMessage(msg);
-      triggerShake();
+      updateOnboardingProfileDraft({
+        govIdUploaded: false,
+        govIdUri: null,
+      });
+      applyVerificationError(
+        err,
+        "Unrelated or invalid document photo detected. Please upload a clear photo of your Government ID (Aadhaar, PAN, Passport, or DL).",
+      );
     } finally {
       setIsVerifyingGovId(false);
     }
@@ -175,15 +201,19 @@ export default function VerificationScreen() {
     setIsVerifyingSelfie(true);
     setErrorMessage(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 960,
+        compress: 0.72,
+      });
       const formData = new FormData();
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("selfiePhoto", blob, "selfie.jpg");
       } else {
         formData.append("selfiePhoto", {
-          uri,
+          uri: uploadUri,
           name: "selfie.jpg",
           type: "image/jpeg",
         } as any);
@@ -191,13 +221,13 @@ export default function VerificationScreen() {
 
       await verifySelfieApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (keep compressed URI so final KYC submit skips slow re-encoding)
       setSelfieVerified(true);
-      setSelfieUri(uri);
+      setSelfieUri(uploadUri);
       setErrorMessage(null);
       updateOnboardingProfileDraft({
         selfieVerified: true,
-        selfieUri: uri,
+        selfieUri: uploadUri,
       });
     } catch (err: any) {
       setSelfieVerified(false);
@@ -441,6 +471,7 @@ export default function VerificationScreen() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setErrorMessage(null);
+    setErrorCode(null);
 
     try {
       const formData = new FormData();
@@ -480,11 +511,16 @@ export default function VerificationScreen() {
       router.push("/(onboarding)/photos" as any);
     } catch (err: any) {
       console.warn("KYC submit error:", err);
-      const msg =
-        err?.message ||
-        "Verification failed. Please ensure both document and selfie photos are clear.";
-      setErrorMessage(msg);
-      triggerShake();
+      const code = typeof err?.code === "string" ? err.code : null;
+      if (code === "KYC_DOB_MISMATCH" || code === "UNDERAGE_RESTRICTED") {
+        setGovIdUploaded(false);
+        setGovIdUri(null);
+        updateOnboardingProfileDraft({ govIdUploaded: false, govIdUri: null });
+      }
+      applyVerificationError(
+        err,
+        "Verification failed. Please ensure both document and selfie photos are clear.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -611,13 +647,28 @@ export default function VerificationScreen() {
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
-              <Ionicons
-                name="alert-circle"
-                size={18}
-                color="#EF4444"
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              <View style={styles.errorRowTop}>
+                <Ionicons
+                  name={errorCode === "UNDERAGE_RESTRICTED" ? "ban" : "alert-circle"}
+                  size={18}
+                  color="#EF4444"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+              {(errorCode === "KYC_DOB_MISMATCH" ||
+                errorMessage.toLowerCase().includes("date of birth mismatch")) && (
+                  <TouchableOpacity
+                    style={styles.fixDobButton}
+                    onPress={() => router.push("/(onboarding)/birthday" as any)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="calendar-outline" size={15} color="#0F766E" />
+                    <Text style={styles.fixDobButtonText}>
+                      Fix Date of Birth in Profile
+                    </Text>
+                  </TouchableOpacity>
+                )}
             </Animated.View>
           )}
 
@@ -1079,24 +1130,50 @@ const styles = StyleSheet.create({
   },
 
   errorContainer: {
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FECACA",
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     marginBottom: 16,
+    width: "100%",
+  },
+
+  errorRowTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     width: "100%",
   },
 
   errorBannerText: {
     flex: 1,
     fontSize: 13,
+    lineHeight: 18,
     color: "#B91C1C",
     fontWeight: "500",
     fontFamily: "DM_Sans_500Medium",
+  },
+
+  fixDobButton: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#0F766E",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+
+  fixDobButtonText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0F766E",
+    fontFamily: "DM_Sans_700Bold",
   },
 
   docTypeRow: {

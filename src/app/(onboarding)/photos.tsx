@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { Image as ExpoImage } from 'expo-image';
 
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
@@ -25,6 +26,7 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
+import { compressImageForUpload } from '@/utils/imageCompression';
 import { useTranslation } from 'react-i18next';
 
 export default function AddPhotosScreen() {
@@ -80,33 +82,35 @@ export default function AddPhotosScreen() {
 
   const verifyAndSetSlot = async (slotIndex: number, uri: string, webFile?: File) => {
     if (slotIndex !== 0) {
-      // Remaining photos (Slots 1, 2, 3): no face/selfie requirement
-      updatePhotoSlot(slotIndex, uri);
+      // Remaining photos (Slots 1, 2, 3): compress before storing for fast final upload
+      const compressedUri = webFile
+        ? uri
+        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.72 });
+      updatePhotoSlot(slotIndex, compressedUri);
       return;
     }
 
-    // Main Profile Photo (Slot 0): Enforce face presence & KYC selfie matching
+    // Main Profile Photo (Slot 0): Enforce solo face presence & KYC selfie matching
     setValidatingSlot(0);
     setErrorMessage(null);
 
     try {
+      const compressedUri = webFile
+        ? uri
+        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.74 });
       const formData = new FormData();
       formData.append('isPrimary', 'true');
 
       if (Platform.OS === 'web') {
         if (webFile) {
           formData.append('photo', webFile);
-        } else if (uri.startsWith('blob:') || uri.startsWith('data:')) {
-          const res = await fetch(uri);
-          const blob = await res.blob();
-          formData.append('photo', blob, 'main_profile.jpg');
         } else {
-          const res = await fetch(uri);
+          const res = await fetch(compressedUri);
           const blob = await res.blob();
           formData.append('photo', blob, 'main_profile.jpg');
         }
       } else {
-        const cleanUri = uri;
+        const cleanUri = compressedUri;
         const rawFilename = cleanUri.split('/').pop() || 'main_profile.jpg';
         const filename = rawFilename.includes('.') ? rawFilename : 'main_profile.jpg';
         const extMatch = filename.split('.').pop()?.toLowerCase() || 'jpg';
@@ -121,8 +125,8 @@ export default function AddPhotosScreen() {
 
       await validatePhotoApi(formData);
 
-      // Successfully verified face & selfie match!
-      updatePhotoSlot(0, uri);
+      // Successfully verified solo face & selfie match!
+      updatePhotoSlot(0, compressedUri);
     } catch (err: any) {
       console.warn('Slot 0 selfie verification error:', err);
       updatePhotoSlot(0, null);
@@ -281,10 +285,32 @@ export default function AddPhotosScreen() {
       formData.append('isPrimary', photos[0] ? 'true' : 'false');
       formData.append('replaceAll', 'true');
 
-      const res = await uploadPhotos(formData);
+      const uploadedList = await uploadPhotos(formData);
+      const sortedUploaded = Array.isArray(uploadedList)
+        ? [...uploadedList].sort((a, b) => {
+            if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+            return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+          })
+        : [];
+      const primaryRemoteUrl =
+        sortedUploaded.find((item) => item.isPrimary)?.url ||
+        sortedUploaded[0]?.url;
+      if (primaryRemoteUrl) {
+        void ExpoImage.prefetch(primaryRemoteUrl);
+      }
+
+      const nextPhotos: (string | null)[] = [
+        sortedUploaded[0]?.url ?? photos[0],
+        sortedUploaded[1]?.url ?? photos[1],
+        sortedUploaded[2]?.url ?? photos[2],
+        sortedUploaded[3]?.url ?? photos[3],
+      ];
+
       updateOnboardingProfileDraft({
-        photos: [...photos],
-        ...(selectedPhotos[0] ? { avatarUri: selectedPhotos[0] } : {}),
+        photos: nextPhotos,
+        ...(primaryRemoteUrl || selectedPhotos[0]
+          ? { avatarUri: primaryRemoteUrl || selectedPhotos[0] }
+          : {}),
       });
 
       router.push('/(onboarding)/interests' as any);

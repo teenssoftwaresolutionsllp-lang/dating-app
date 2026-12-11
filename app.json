@@ -66,6 +66,7 @@
           "cameraPermission": "Allow Dating App to access your camera for live KYC selfie verification and video calls."
         }
       ],
+      "./plugins/withScreenProtection",
       [
         "expo-build-properties",
         {
