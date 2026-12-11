@@ -57,6 +57,7 @@ export default function LikesScreen() {
       subtitle: item.user?.city,
       isMatched: item.isMatched === true,
       matchId: item.matchId ?? null,
+      blurPhoto: item.isMatched !== true,
     });
   };
 
@@ -175,6 +176,7 @@ export default function LikesScreen() {
                             source={{ uri: formatApiImageUrl(photo) }}
                             style={styles.cardImg}
                             resizeMode="cover"
+                            blurRadius={item.isMatched ? 0 : 20}
                           />
                         ) : (
                           <View

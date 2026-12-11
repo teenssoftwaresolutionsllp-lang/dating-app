@@ -293,11 +293,30 @@ export default function OtpScreen() {
           ? language
           : (userLang === 'te' || userLang === 'hi' ? userLang : 'en');
       await changeLanguage(activeLanguage, true);
-      router.replace(
-        response.data.isNewUser
-          ? "/(onboarding)/set-profile"
-          : "/(tab)/matches",
-      );
+
+      let nextRoute = response.data.isNewUser
+        ? "/(onboarding)/set-profile"
+        : "/(tab)/matches";
+
+      if (!response.data.isNewUser) {
+        try {
+          const status = await getOnboardingStatus();
+          if (status && !status.completed) {
+            nextRoute = resolveOnboardingRoute(status.onboardingStep);
+          }
+        } catch {
+          // fallback
+        }
+      }
+
+      try {
+        if (router.canDismiss()) {
+          router.dismissAll();
+        }
+      } catch {
+        // Ignore when already at stack root
+      }
+      router.replace(nextRoute as any);
       didNavigate = true;
     } catch (err: any) {
       setError(getLocalizedErrorMessage(err, t));
@@ -489,7 +508,7 @@ export default function OtpScreen() {
                               : "#FFFFFF",
                         },
                         Platform.OS === "web" &&
-                          ({ cursor: "pointer" } as any),
+                        ({ cursor: "pointer" } as any),
                       ]}
                     >
                       {agreedToTerms && (

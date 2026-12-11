@@ -23,6 +23,12 @@ import {
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
+import {
+  DISTANCE_OPTIONS,
+  RELIGION_OPTIONS,
+  formatDistanceOptionLabel,
+  parseDistanceOptionKm,
+} from '@/constants/matchFilters';
 import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import {
   getInterestLabel,
@@ -55,7 +61,7 @@ export default function IdealMatchScreen() {
   const initialDistance = initialPartnerDraft.maxDistanceLabel
     ? initialPartnerDraft.maxDistanceLabel
     : typeof initialPartnerDraft.maxDistanceKm === 'number'
-      ? `${initialPartnerDraft.maxDistanceKm} km`
+      ? formatDistanceOptionLabel(initialPartnerDraft.maxDistanceKm)
       : null;
   const initialReligion =
     Array.isArray(initialPartnerDraft.religionPreferences) &&
@@ -77,25 +83,13 @@ export default function IdealMatchScreen() {
   const [trackWidth, setTrackWidth] = useState(240);
 
   // Distance state
-  const distanceOptions = ["5 km", "10 km", "25 km", "50 km", "Any Where"];
+  const distanceOptions = DISTANCE_OPTIONS;
   const [selectedDistance, setSelectedDistance] = useState<string | null>(
     initialDistance,
   );
 
   // Partner Religion state
-  const religionOptions = [
-    "Open to all",
-    "Hindu",
-    "Muslim",
-    "Christian",
-    "Sikh",
-    "Jain",
-    "Buddhist",
-    "Spiritual - not religious",
-    "Agnostic",
-    "Atheist",
-    "Other",
-  ];
+  const religionOptions = RELIGION_OPTIONS;
   const [selectedReligion, setSelectedReligion] = useState<string>(
     initialReligion,
   );
@@ -234,9 +228,7 @@ export default function IdealMatchScreen() {
     let didNavigate = false;
 
     try {
-      const distanceNum = selectedDistance
-        ? parseInt(selectedDistance.replace(/\D/g, ''), 10) || 50
-        : 50;
+      const distanceNum = parseDistanceOptionKm(selectedDistance);
 
       updateOnboardingPartnerDraft({
         minAge: 18,
@@ -249,24 +241,24 @@ export default function IdealMatchScreen() {
         preferredInterests: selectedInterests,
       });
 
-    const preferredInterestIds = selectedInterests
-      .map(
-        (name) =>
-          interestsCatalog.find(
-            (c) => c.name.toLowerCase() === name.toLowerCase(),
-          )?.id,
-      )
-      .filter((id): id is number => typeof id === 'number');
+      const preferredInterestIds = selectedInterests
+        .map(
+          (name) =>
+            interestsCatalog.find(
+              (c) => c.name.toLowerCase() === name.toLowerCase(),
+            )?.id,
+        )
+        .filter((id): id is number => typeof id === 'number');
 
-    await updateDatingPreferences({
-      maxAge: maxAge || 35,
-      minAge: 18,
-      maxDistanceKm: distanceNum,
-      religionPreferences: selectedReligion
-        ? [selectedReligion]
-        : undefined,
-      ...(preferredInterestIds.length > 0 ? { preferredInterestIds } : {}),
-    });
+      await updateDatingPreferences({
+        maxAge: maxAge || 35,
+        minAge: 18,
+        maxDistanceKm: distanceNum,
+        religionPreferences: selectedReligion
+          ? [selectedReligion]
+          : undefined,
+        ...(preferredInterestIds.length > 0 ? { preferredInterestIds } : {}),
+      });
 
       // Get gender from database
       const profile = await getCurrentProfile();
@@ -405,7 +397,7 @@ export default function IdealMatchScreen() {
                     key={dist}
                     onPress={() => {
                       setSelectedDistance(dist);
-                      const distanceNum = dist ? parseInt(dist.replace(/\D/g, ''), 10) || 50 : 50;
+                      const distanceNum = parseDistanceOptionKm(dist);
                       updateOnboardingPartnerDraft({
                         maxDistanceKm: distanceNum,
                         maxDistanceLabel: dist,

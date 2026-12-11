@@ -23,10 +23,26 @@
         "EXPO_PUBLIC_API_URL": "https://dating-be-p9nx.onrender.com"
       }
     },
+    "store-screenshots": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "cache": {
+        "disabled": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://dating-be-p9nx.onrender.com",
+        "EXPO_PUBLIC_ALLOW_SCREENSHOTS": "true"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "cache": {
         "disabled": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://dating-be-p9nx.onrender.com"
       }
     }
   },

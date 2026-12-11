@@ -24,6 +24,8 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { IncomingCallOverlay } from '@/components/IncomingCallOverlay';
 import { AppToastOverlay } from '@/components/AppToast';
+import { AppPrivacyShield } from '@/components/AppPrivacyShield';
+import { useAppPrivacyShield } from '@/hooks/useAppPrivacyShield';
 import * as Notifications from 'expo-notifications';
 import { authStorage } from '@/services/authStorage';
 import {
@@ -55,6 +57,7 @@ export default function RootLayout() {
   const theme = useTheme();
   const isDark = theme.isDark;
   const pathname = usePathname();
+  const privacyShieldVisible = useAppPrivacyShield();
   const [fontsLoaded, fontError] = useFonts({
     DM_Sans_400Regular: DMSans_400Regular,
     DM_Sans_500Medium: DMSans_500Medium,
@@ -165,6 +168,7 @@ export default function RootLayout() {
       {Platform.OS !== 'web' && <AnimatedSplashOverlay />}
       <IncomingCallOverlay />
       <AppToastOverlay />
+      <AppPrivacyShield visible={privacyShieldVisible} />
     </>
   );
 

@@ -13,7 +13,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 // import { Image } from 'expo-image';
 
@@ -28,13 +28,33 @@ import {
 import { updateCurrentProfile } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
+import { useOnboardingExit } from '@/context/OnboardingExitContext';
 
 export default function SetProfileScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const navLock = useNavigationSubmitLock();
   const theme = useTheme();
   const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
+  const { openExitModal, allowExitRef } = useOnboardingExit();
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
+      if (allowExitRef.current) return;
+      const actionType = e?.data?.action?.type;
+      if (
+        actionType !== 'GO_BACK' &&
+        actionType !== 'POP' &&
+        actionType !== 'POP_TO_TOP'
+      ) {
+        return;
+      }
+      e.preventDefault();
+      openExitModal();
+    });
+    return unsubscribe;
+  }, [allowExitRef, navigation, openExitModal]);
   const initialDraft = getOnboardingProfileDraft();
   const initialGender =
     initialDraft.gender?.toLowerCase() === 'female'
@@ -554,6 +574,8 @@ export default function SetProfileScreen() {
 
         {/* Action Button */}
         <OnboardingFooter
+          showBack
+          onBack={openExitModal}
           onNext={handleNext}
           disabled={isSubmitting}
           nextButtonStyle={{

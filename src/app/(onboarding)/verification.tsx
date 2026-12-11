@@ -41,15 +41,18 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
+import { compressImageForUpload } from "@/utils/imageCompression";
 
 type ResolvedVerificationError =
   | { type: "i18n"; key: string }
+  | { type: "underageRestricted" }
+  | { type: "dobMismatch"; rawMessage: string }
   | {
-      type: "genderMismatch";
-      variant: "selfie" | "doc" | "generic";
-      expectedGender: string;
-      detectedGender?: string;
-    }
+    type: "genderMismatch";
+    variant: "selfie" | "doc" | "generic";
+    expectedGender: string;
+    detectedGender?: string;
+  }
   | { type: "genderMismatchFallback"; rawMessage: string }
   | { type: "documentMismatch"; expectedDoc: string; detectedDoc: string }
   | { type: "unsupportedDocument"; expectedDoc: string; detectedDoc: string }
@@ -107,14 +110,22 @@ function resolveVerificationError(
     typeof err === "string"
       ? err
       : err?.rawMessage ||
-        err?.message ||
-        err?.data?.message ||
-        err?.data?.error ||
-        ""
+      err?.message ||
+      err?.data?.message ||
+      err?.data?.error ||
+      ""
   )
     .toString()
     .trim();
   const msg = rawMsg.toLowerCase();
+
+  // Age restriction & DOB mismatch
+  if (code === "UNDERAGE_RESTRICTED" || msg.includes("restricted for you")) {
+    return { type: "underageRestricted" };
+  }
+  if (code === "KYC_DOB_MISMATCH" || msg.includes("date of birth mismatch")) {
+    return { type: "dobMismatch", rawMessage: rawMsg };
+  }
 
   // 0. Gender mismatch (exact backend error & dynamic localization)
   if (code === "GENDER_MISMATCH" || msg.includes("gender mismatch")) {
@@ -415,6 +426,15 @@ function formatResolvedVerificationError(
   if (resolved.type === "i18n") {
     return t(resolved.key);
   }
+  if (resolved.type === "underageRestricted") {
+    return "This app is restricted for you. You must be 18 years or older to use Crushzo.";
+  }
+  if (resolved.type === "dobMismatch") {
+    return (
+      resolved.rawMessage ||
+      t("onboarding.steps.verification.submitFailed")
+    );
+  }
   if (resolved.type === "genderMismatch") {
     const expected = translateGenderParam(resolved.expectedGender, t);
     const detected = resolved.detectedGender
@@ -500,6 +520,8 @@ export default function VerificationScreen() {
   const errorMessage = resolvedError
     ? formatResolvedVerificationError(resolvedError, t, i18n.language || "en")
     : null;
+  const isUnderageError = resolvedError?.type === "underageRestricted";
+  const isDobMismatchError = resolvedError?.type === "dobMismatch";
 
   const isVerificationComplete = Boolean(govIdUploaded && selfieVerified);
   const [shakeAnim] = React.useState(() => new Animated.Value(0));
@@ -556,16 +578,20 @@ export default function VerificationScreen() {
     setIsVerifyingGovId(true);
     setResolvedError(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 1280,
+        compress: 0.78,
+      });
       const formData = new FormData();
       formData.append("documentType", selectedDocType);
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("documentPhoto", blob, "gov_id.jpg");
       } else {
         formData.append("documentPhoto", {
-          uri,
+          uri: uploadUri,
           name: "gov_id.jpg",
           type: "image/jpeg",
         } as any);
@@ -573,20 +599,24 @@ export default function VerificationScreen() {
 
       await verifyKycDocumentApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (store already-compressed URI so Next upload is instant)
       setGovIdMethod(method);
       setGovIdUploaded(true);
-      setGovIdUri(uri);
+      setGovIdUri(uploadUri);
       setResolvedError(null);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded: true,
-        govIdUri: uri,
+        govIdUri: uploadUri,
         govIdMethod: method,
       });
     } catch (err: any) {
       setGovIdUploaded(false);
       setGovIdUri(null);
+      updateOnboardingProfileDraft({
+        govIdUploaded: false,
+        govIdUri: null,
+      });
       setResolvedError(
         resolveVerificationError(
           err,
@@ -607,15 +637,19 @@ export default function VerificationScreen() {
     setIsVerifyingSelfie(true);
     setResolvedError(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 960,
+        compress: 0.72,
+      });
       const formData = new FormData();
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("selfiePhoto", blob, "selfie.jpg");
       } else {
         formData.append("selfiePhoto", {
-          uri,
+          uri: uploadUri,
           name: "selfie.jpg",
           type: "image/jpeg",
         } as any);
@@ -623,13 +657,13 @@ export default function VerificationScreen() {
 
       await verifySelfieApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (keep compressed URI so final KYC submit skips slow re-encoding)
       setSelfieVerified(true);
-      setSelfieUri(uri);
+      setSelfieUri(uploadUri);
       setResolvedError(null);
       updateOnboardingProfileDraft({
         selfieVerified: true,
-        selfieUri: uri,
+        selfieUri: uploadUri,
       });
     } catch (err: any) {
       setSelfieVerified(false);
@@ -937,12 +971,19 @@ export default function VerificationScreen() {
       if (__DEV__ && (!err?.status || err.status >= 500)) {
         console.warn("KYC submit error:", err);
       }
-      setResolvedError(
-        resolveVerificationError(
-          err,
-          "onboarding.steps.verification.submitFailed",
-        ),
+      const resolved = resolveVerificationError(
+        err,
+        "onboarding.steps.verification.submitFailed",
       );
+      if (
+        resolved.type === "dobMismatch" ||
+        resolved.type === "underageRestricted"
+      ) {
+        setGovIdUploaded(false);
+        setGovIdUri(null);
+        updateOnboardingProfileDraft({ govIdUploaded: false, govIdUri: null });
+      }
+      setResolvedError(resolved);
       triggerShake();
     } finally {
       setIsSubmitting(false);
@@ -1076,20 +1117,34 @@ export default function VerificationScreen() {
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
-              <Ionicons
-                name="alert-circle"
-                size={18}
-                color={isDark ? "#F87171" : "#EF4444"}
-                style={styles.errorBannerIcon}
-              />
-              <Text
-                style={[
-                  styles.errorBannerText,
-                  isDark && styles.errorBannerTextDark,
-                ]}
-              >
-                {errorMessage}
-              </Text>
+              <View style={styles.errorRowTop}>
+                <Ionicons
+                  name={isUnderageError ? "ban" : "alert-circle"}
+                  size={18}
+                  color={isDark ? "#F87171" : "#EF4444"}
+                  style={styles.errorBannerIcon}
+                />
+                <Text
+                  style={[
+                    styles.errorBannerText,
+                    isDark && styles.errorBannerTextDark,
+                  ]}
+                >
+                  {errorMessage}
+                </Text>
+              </View>
+              {isDobMismatchError && (
+                <TouchableOpacity
+                  style={styles.fixDobButton}
+                  onPress={() => router.push("/(onboarding)/birthday" as any)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="calendar-outline" size={15} color="#0F766E" />
+                  <Text style={styles.fixDobButtonText}>
+                    Fix Date of Birth in Profile
+                  </Text>
+                </TouchableOpacity>
+              )}
             </Animated.View>
           )}
 
@@ -1553,8 +1608,6 @@ const styles = StyleSheet.create({
   },
 
   errorContainer: {
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FECACA",
@@ -1562,6 +1615,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 16,
+    width: "100%",
+  },
+
+  errorRowTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     width: "100%",
   },
 
@@ -1585,6 +1644,27 @@ const styles = StyleSheet.create({
 
   errorBannerTextDark: {
     color: "#FCA5A5",
+  },
+
+  fixDobButton: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#0F766E",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+
+  fixDobButtonText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0F766E",
+    fontFamily: "DM_Sans_700Bold",
   },
 
   docTypeRow: {

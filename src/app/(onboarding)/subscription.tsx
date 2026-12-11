@@ -16,6 +16,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/hooks/use-theme';
+import { useOnboardingExit } from '@/context/OnboardingExitContext';
+import { navigateToPreviousOnboardingStep } from '@/utils/onboardingRoute';
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -26,6 +28,7 @@ type PlanType = 'monthly' | 'yearly';
 export default function SubscriptionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { openExitModal } = useOnboardingExit();
   const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -68,11 +71,7 @@ export default function SubscriptionScreen() {
     router.push('/(onboarding)/ready' as any);
   };
   const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/ideal-match');
-    }
+    navigateToPreviousOnboardingStep('subscription');
   };
 
   const responsiveHeaderHeight = isCompact ? 136 : 156;
@@ -82,7 +81,7 @@ export default function SubscriptionScreen() {
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: isDark ? theme.background : '#FFFFFF' }]}
       edges={['left', 'right']}>
-      <StatusBar style={isDark ? 'light' : 'dark'}/>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View
         style={[
@@ -90,16 +89,16 @@ export default function SubscriptionScreen() {
           { backgroundColor: isDark ? theme.background : '#FFFFFF' },
         ]}>
         <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          isCompact && styles.scrollContentCompact,
-          { flexGrow: 1 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-        overScrollMode="never"
-      >
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isCompact && styles.scrollContentCompact,
+            { flexGrow: 1 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          overScrollMode="never"
+        >
           {/* Top Header Banner with exact background image and artwork */}
           <View
             style={[
@@ -130,16 +129,33 @@ export default function SubscriptionScreen() {
                 <Ionicons name="chevron-back-outline" size={24} color={isDark ? theme.text : '#111827'} />
               </Pressable>
 
-              <Pressable
-                onPress={handleNext}
-                style={[styles.skipButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Skip subscription"
-              >
-                <Text style={[styles.skipText, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.skip')}</Text>
-                <Ionicons name="chevron-forward" size={15} color={isDark ? theme.text : '#111827'} />
-              </Pressable>
+              <View style={styles.topRightActions}>
+                <Pressable
+                  onPress={handleNext}
+                  style={[styles.skipButton, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip subscription"
+                >
+                  <Text style={[styles.skipText, isDark && { color: theme.text }]}>{t('onboarding.steps.subscription.skip')}</Text>
+                  <Ionicons name="chevron-forward" size={15} color={isDark ? theme.text : '#111827'} />
+                </Pressable>
+                <Pressable
+                  onPress={openExitModal}
+                  style={[
+                    styles.exitButton,
+                    isDark && { backgroundColor: 'rgba(255, 255, 255, 0.14)' },
+                    Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                  ]}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('onboarding.exitModal.exitButtonLabel', {
+                    defaultValue: 'Exit onboarding',
+                  })}
+                >
+                  <Ionicons name="close" size={18} color={isDark ? theme.text : '#111827'} />
+                </Pressable>
+              </View>
             </View>
 
             {/* Header Title & Subtitle */}
@@ -283,18 +299,18 @@ export default function SubscriptionScreen() {
               backgroundColor: isDark ? theme.background : '#FFFFFF',
             },
           ]}
-        >          
-        <TouchableOpacity
-          style={[
-            styles.subscriptionButton,
-            isDark && { backgroundColor: theme.primaryButton },
-            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-          ]}
-          onPress={handleNext}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Subscription"
         >
+          <TouchableOpacity
+            style={[
+              styles.subscriptionButton,
+              isDark && { backgroundColor: theme.primaryButton },
+              Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+            ]}
+            onPress={handleNext}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Subscription"
+          >
             <Text style={[styles.subscriptionButtonText, isDark && { color: '#000000' }]}>{t('onboarding.steps.subscription.subscribeBtn')}</Text>
           </TouchableOpacity>
         </View>
@@ -363,6 +379,19 @@ const styles = StyleSheet.create({
   },
   topBarSpacer: {
     flex: 1,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  exitButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   skipButton: {
     flexDirection: 'row',

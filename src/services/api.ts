@@ -164,8 +164,10 @@ export async function uploadFormData<T>(
         const rawMsg =
           payload?.message || `Upload failed with status ${xhr.status}`;
         const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
-        const err = new Error(errorMsg);
-        (err as any).code = payload?.code;
+        const err: any = new Error(errorMsg);
+        err.rawMessage = rawMsg;
+        if (payload?.code) err.code = payload.code;
+        err.status = xhr.status;
         reject(err);
       }
     };
@@ -268,7 +270,12 @@ export async function apiRequest<T>(
 
   if (!response.ok || payload.success === false) {
     const errorMsg = payload?.message || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    const classified = classifyError({ message: errorMsg, status: response.status });
+    const err: any = new Error(classified.userMessage);
+    err.rawMessage = errorMsg;
+    if (payload?.code) err.code = payload.code;
+    err.status = response.status;
+    throw err;
   }
 
   return payload.data as T;

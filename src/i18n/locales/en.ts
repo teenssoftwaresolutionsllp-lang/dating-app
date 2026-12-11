@@ -174,6 +174,13 @@ export const en = {
       "slide3Black": " people",
       "next": "Next"
     },
+    "exitModal": {
+      "exitButtonLabel": "Exit onboarding",
+      "title": "Breaking up before the first date? 🥺",
+      "message": "We haven't even introduced you to anyone yet! Walking out now wipes your profile completely. Give love one more minute?",
+      "stay": "Stay",
+      "leave": "Leave"
+    },
     "languageSelection": {
       "title": "Set Your Display Language",
       "subtitle": "Select your preferred language to continue using the app",
