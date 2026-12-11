@@ -10,7 +10,9 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
+import { useTheme } from '@/hooks/use-theme';
 
 interface PhotoActionSheetModalProps {
   visible: boolean;
@@ -29,14 +31,18 @@ export function PhotoActionSheetModal({
   subtitle = 'Choose an option to update your profile photo',
   aspect = [1, 1],
 }: PhotoActionSheetModalProps) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
   const handleUseCamera = async () => {
     try {
       if (Platform.OS !== 'web') {
         const { status } = await ImagePicker.requestCameraPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert(
-            'Permission Denied',
-            'Camera permission is required to take a new profile photo.'
+            t('modals.permissionDenied'),
+            t('modals.cameraPermissionRequired')
           );
           return;
         }
@@ -54,7 +60,7 @@ export function PhotoActionSheetModal({
       }
     } catch (error) {
       console.warn('Camera picker error:', error);
-      Alert.alert('Camera Error', 'Could not access the camera on this device.');
+      Alert.alert(t('modals.cameraError'), t('modals.cameraError'));
     }
   };
 
@@ -64,8 +70,8 @@ export function PhotoActionSheetModal({
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert(
-            'Permission Denied',
-            'Photo library permission is required to choose a profile photo.'
+            t('modals.permissionDenied'),
+            t('modals.photoPermissionRequired')
           );
           return;
         }
@@ -84,7 +90,7 @@ export function PhotoActionSheetModal({
       }
     } catch (error) {
       console.warn('Gallery picker error:', error);
-      Alert.alert('Upload Error', 'Could not open photo gallery.');
+      Alert.alert(t('modals.uploadError'), t('modals.uploadError'));
     }
   };
 
@@ -98,45 +104,45 @@ export function PhotoActionSheetModal({
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={styles.overlayBackdrop}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheetContainer}>
+            <View style={[styles.sheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
               {/* Top Handle Indicator */}
-              <View style={styles.dragHandle} />
+              <View style={[styles.dragHandle, { backgroundColor: isDark ? '#262A32' : '#E2E8F0' }]} />
 
-              <Text style={styles.sheetTitle}>{title}</Text>
-              <Text style={styles.sheetSubtitle}>
-                {subtitle}
+              <Text style={[styles.sheetTitle, { color: theme.text }]}>{t('modals.changeProfilePhoto')}</Text>
+              <Text style={[styles.sheetSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                {t('modals.choosePhotoOption')}
               </Text>
 
               {/* Action Buttons */}
               <View style={styles.optionsWrapper}>
                 {/* Option 1: Use Camera */}
                 <TouchableOpacity
-                  style={styles.optionButton}
+                  style={[styles.optionButton, { backgroundColor: isDark ? '#1E232B' : '#F8FAFC', borderColor: isDark ? '#262A32' : '#F1F5F9' }]}
                   onPress={handleUseCamera}
                   activeOpacity={0.75}
                 >
-                  <View style={[styles.iconCircle, { backgroundColor: '#E6FFFA' }]}>
-                    <Ionicons name="camera" size={22} color="#0D7A74" />
+                  <View style={[styles.iconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}>
+                    <Ionicons name="camera" size={22} color={brandIconColor} />
                   </View>
                   <View style={styles.optionTextContainer}>
-                    <Text style={styles.optionTitle}>Use Camera</Text>
-                    <Text style={styles.optionDescription}>Take a new photo now</Text>
+                    <Text style={[styles.optionTitle, { color: theme.text }]}>{t('modals.useCamera')}</Text>
+                    <Text style={[styles.optionDescription, { color: isDark ? '#94A3B8' : '#64748B' }]}>{t('modals.takeNewPhoto')}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
                 </TouchableOpacity>
 
                 {/* Option 2: Upload */}
                 <TouchableOpacity
-                  style={styles.optionButton}
+                  style={[styles.optionButton, { backgroundColor: isDark ? '#1E232B' : '#F8FAFC', borderColor: isDark ? '#262A32' : '#F1F5F9' }]}
                   onPress={handleUploadFromGallery}
                   activeOpacity={0.75}
                 >
-                  <View style={[styles.iconCircle, { backgroundColor: '#EFF6FF' }]}>
-                    <Ionicons name="images" size={22} color="#2563EB" />
+                  <View style={[styles.iconCircle, { backgroundColor: isDark ? '#172554' : '#EFF6FF' }]}>
+                    <Ionicons name="images" size={22} color="#3B82F6" />
                   </View>
                   <View style={styles.optionTextContainer}>
-                    <Text style={styles.optionTitle}>Upload</Text>
-                    <Text style={styles.optionDescription}>Choose from your gallery</Text>
+                    <Text style={[styles.optionTitle, { color: theme.text }]}>{t('modals.upload')}</Text>
+                    <Text style={[styles.optionDescription, { color: isDark ? '#94A3B8' : '#64748B' }]}>{t('modals.chooseFromGallery')}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
                 </TouchableOpacity>
@@ -144,11 +150,11 @@ export function PhotoActionSheetModal({
 
               {/* Cancel Button */}
               <TouchableOpacity
-                style={styles.cancelButton}
+                style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F1F5F9' }]}
                 onPress={onClose}
                 activeOpacity={0.8}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#475569' }]}>{t('common.cancel')}</Text>
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>

@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { useOnboardingExit } from "@/context/OnboardingExitContext";
 import { navigateToPreviousOnboardingStep } from "@/utils/onboardingRoute";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   completeOnboarding,
   getMyProfile,
@@ -44,6 +45,17 @@ import {
   subscribeUserProfile,
 } from "@/constants/userProfile";
 import { ASSET_IMAGES } from "@/constants/datingData";
+import {
+  getFoodPreferenceLabel,
+  getDrinkingLabel,
+  getSmokingLabel,
+  getReligionLabel,
+  getLanguagesLabel,
+  getEducationLabel,
+  getProfessionLabel,
+  getInterestLabel,
+  getNatureLabel,
+} from "@/utils/localizationHelpers";
 
 const NATURE_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
   Caring: "heart",
@@ -56,6 +68,19 @@ const NATURE_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
   Chill: "cafe",
   Positive: "sunny",
   Creative: "color-palette",
+};
+
+const NATURE_KEY_MAP: Record<string, string> = {
+  Caring: "onboarding.steps.nature.caring",
+  "Fun & Funny": "onboarding.steps.nature.funFunny",
+  Peaceful: "onboarding.steps.nature.peaceful",
+  "Deep Talks": "onboarding.steps.nature.deepTalks",
+  Romantic: "onboarding.steps.nature.romantic",
+  Adventurous: "onboarding.steps.nature.adventurous",
+  Classy: "onboarding.steps.nature.classy",
+  Chill: "onboarding.steps.nature.chill",
+  Positive: "onboarding.steps.nature.positive",
+  Creative: "onboarding.steps.nature.creative",
 };
 
 // Vibrant celebratory color palette for ribbons, stars, hearts, and balls
@@ -222,13 +247,25 @@ function mergeBackendProfileIntoStored(
     drinking: p.drinking || current.drinking,
     smoking: p.smoking || current.smoking,
     vibes:
-      Array.isArray(p.vibes) && p.vibes.length > 0 ? p.vibes : current.vibes,
+      Array.isArray(p.vibes)
+        ? p.vibes
+        : Array.isArray(current.vibes)
+          ? current.vibes
+          : [],
     nature:
-      Array.isArray(p.nature) && p.nature.length > 0
+      Array.isArray(p.nature)
         ? p.nature
         : Array.isArray(p.vibes)
           ? p.vibes
-          : current.nature,
+          : Array.isArray(current.nature)
+            ? current.nature
+            : [],
+    lookingFor:
+      Array.isArray(p.lookingFor)
+        ? p.lookingFor
+        : Array.isArray(current.lookingFor)
+          ? current.lookingFor
+          : [],
     location: locationStr || current.location,
     profession: edu.profession || edu.occupation || current.profession,
     company: edu.companyName || current.company,
@@ -243,7 +280,7 @@ export default function ProfileReadyScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const { allowOnboardingNavigationExit } = useOnboardingExit();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
@@ -259,6 +296,7 @@ export default function ProfileReadyScreen() {
   // 1. Top Progress Bar Fill Animation (0.65 -> 1.0)
   const [progressBarAnim] = useState(() => new Animated.Value(0.65));
 
+  const navLock = useNavigationSubmitLock();
   // 2. Blast Radial Expansion (NO fog, NO circles, ONLY Ribbons, Stars, Hearts, Balls!)
   const [blastExpansion] = useState(() => new Animated.Value(0));
   const [blastOverlayOpacity] = useState(() => new Animated.Value(1));
@@ -454,6 +492,7 @@ export default function ProfileReadyScreen() {
   };
 
   const handleLetsDate = async () => {
+    if (!navLock.tryAcquire()) return;
     try {
       await completeOnboarding().catch((e: unknown) => {
         console.warn("Backend sync warning on complete onboarding:", e);
@@ -466,25 +505,26 @@ export default function ProfileReadyScreen() {
       allowOnboardingNavigationExit();
     } finally {
       router.replace("/(tab)/matches" as any);
+      navLock.releaseAfterTransition();
     }
   };
 
   const handleEditProfile = () => {
+    if (!navLock.tryAcquire()) return;
     router.push("/(onboarding)/set-profile" as any);
+    navLock.releaseAfterTransition();
   };
 
   const userAge = calculateAge(profile.dateOfBirth);
   const displayName = profile.name?.trim() || "User";
   const displayLocation = profile.location?.trim() || "Location not set";
-  const displayProfession = profile.profession?.trim() || "Profession";
+  const displayProfession = profile.profession?.trim();
+  const localizedProfession = displayProfession ? getProfessionLabel(displayProfession, t) : t('profile.profession', 'Profession');
   const displayCompany = profile.company?.trim();
   const displayProfessionText = displayCompany
-    ? `${displayProfession} at ${displayCompany}`
-    : displayProfession;
+    ? `${localizedProfession} at ${displayCompany}`
+    : localizedProfession;
 
-  const displayReligion = profile.religion?.trim() || "Religion";
-  const displayLanguages = profile.languages?.trim() || "Language";
-  const displayEducation = profile.education?.trim() || "Education";
   const displayInterests =
     Array.isArray(profile.interests) && profile.interests.length > 0
       ? profile.interests
@@ -752,21 +792,21 @@ export default function ProfileReadyScreen() {
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
                 >
-                  <Ionicons
+                  {/* <Ionicons
                     name="sparkles"
                     size={14}
                     color={theme.primaryButton}
-                  />
+                  /> */}
                   <Text
                     style={[
                       styles.aboutHeaderTitle,
                       { color: theme.textSecondary },
                     ]}
                   >
-                    About Me
+                    {t('onboarding.steps.ready.aboutMe')}
                   </Text>
                 </View>
-                <TouchableOpacity
+                {/* <TouchableOpacity
                   onPress={() => {
                     setBioDraft(profile.about || "");
                     setIsEditingBio(!isEditingBio);
@@ -774,12 +814,12 @@ export default function ProfileReadyScreen() {
                   activeOpacity={0.7}
                   hitSlop={8}
                   style={styles.editBioBtn}
-                >
-                  {/* <Ionicons name={isEditingBio ? 'close' : 'create-outline'} size={15} color="#0D7A74" />
+                > */}
+                {/* <Ionicons name={isEditingBio ? 'close' : 'create-outline'} size={15} color="#0D7A74" />
                   <Text style={styles.editBioBtnText}>
                     {isEditingBio ? 'Cancel' : (profile.about?.trim() ? 'Edit' : 'Add Bio')}
                   </Text> */}
-                </TouchableOpacity>
+                {/* </TouchableOpacity> */}
               </View>
 
               {isEditingBio ? (
@@ -795,7 +835,7 @@ export default function ProfileReadyScreen() {
                     ]}
                     value={bioDraft}
                     onChangeText={setBioDraft}
-                    placeholder="Write a short bio about yourself..."
+                    placeholder={t('onboarding.steps.ready.bioPlaceholder')}
                     placeholderTextColor="#9CA3AF"
                     multiline
                     numberOfLines={3}
@@ -821,7 +861,7 @@ export default function ProfileReadyScreen() {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.bioSaveBtnText}>
-                        {isSavingBio ? "Saving..." : "Save"}
+                        {isSavingBio ? t('common.saving') : t('common.save')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -832,7 +872,7 @@ export default function ProfileReadyScreen() {
                   numberOfLines={4}
                 >
                   {profile.about?.trim() ||
-                    "Add your bio to introduce yourself, share what you love, and attract the right matches."}
+                    t('onboarding.steps.ready.bioPlaceholder')}
                 </Text>
               )}
             </View>
@@ -849,39 +889,41 @@ export default function ProfileReadyScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    My Nature
+                    {t('onboarding.steps.ready.myNature')}
                   </Text>
                   <View style={styles.interestsRow}>
-                    {(profile.nature || profile.vibes || []).map((trait) => (
-                      <View
-                        key={trait}
-                        style={[
-                          styles.interestPill,
-                          {
-                            backgroundColor: isDark ? "#1E3A37" : "#F0FDFA",
-                            borderColor: isDark ? "#0D7A74" : "#CCFBF1",
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={NATURE_ICON_MAP[trait] || "sparkles"}
-                          size={14}
-                          color="#0D7A74"
-                          style={{ marginRight: 5 }}
-                        />
-                        <Text
+                    {(profile.nature || profile.vibes || [])
+                      .slice(0, 5)
+                      .map((trait: string) => (
+                        <View
+                          key={trait}
                           style={[
-                            styles.interestText,
+                            styles.interestPill,
                             {
-                              color: isDark ? "#99F6E4" : "#0F766E",
-                              fontWeight: "600",
+                              backgroundColor: isDark ? "#1E3A37" : "#F0FDFA",
+                              borderColor: isDark ? "#0D7A74" : "#CCFBF1",
                             },
                           ]}
                         >
-                          {trait}
-                        </Text>
-                      </View>
-                    ))}
+                          <Ionicons
+                            name={NATURE_ICON_MAP[trait] || "sparkles"}
+                            size={14}
+                            color="#0D7A74"
+                            style={{ marginRight: 5 }}
+                          />
+                          <Text
+                            style={[
+                              styles.interestText,
+                              {
+                                color: isDark ? "#99F6E4" : "#0F766E",
+                                fontWeight: "600",
+                              },
+                            ]}
+                          >
+                            {getNatureLabel(trait, t)}
+                          </Text>
+                        </View>
+                      ))}
                   </View>
                 </View>
               )}
@@ -898,7 +940,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {profile.foodPreference || "Foodie / Veg"}
+                  {getFoodPreferenceLabel(profile.foodPreference, t) || getFoodPreferenceLabel("Foodie / Veg", t)}
                 </Text>
               </View>
 
@@ -912,7 +954,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {profile.drinking || "Socially"}
+                  {getDrinkingLabel(profile.drinking, t) || getDrinkingLabel("Socially", t)}
                 </Text>
               </View>
 
@@ -926,7 +968,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {profile.smoking || "No"}
+                  {getSmokingLabel(profile.smoking, t) || getSmokingLabel("No", t)}
                 </Text>
               </View>
             </View>
@@ -943,7 +985,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {displayReligion}
+                  {getReligionLabel(profile.religion, t) || t('profile.religion', 'Religion')}
                 </Text>
               </View>
 
@@ -957,7 +999,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {displayLanguages}
+                  {getLanguagesLabel(profile.languages, t) || t('profile.languages', 'Languages')}
                 </Text>
               </View>
 
@@ -971,7 +1013,7 @@ export default function ProfileReadyScreen() {
                   style={[styles.badgeText, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {displayEducation}
+                  {getEducationLabel(profile.education, t) || t('profile.education', 'Education')}
                 </Text>
               </View>
             </View>
@@ -984,10 +1026,10 @@ export default function ProfileReadyScreen() {
                   { color: theme.textSecondary },
                 ]}
               >
-                Interests
+                {t('onboarding.steps.ready.interests')}
               </Text>
               <View style={styles.interestsRow}>
-                {displayInterests.map((interest) => (
+                {displayInterests.map((interest: string) => (
                   <View
                     key={interest}
                     style={[
@@ -999,7 +1041,7 @@ export default function ProfileReadyScreen() {
                     ]}
                   >
                     <Text style={[styles.interestText, { color: theme.text }]}>
-                      {interest}
+                      {getInterestLabel(interest, t)}
                     </Text>
                     <Ionicons
                       name="checkmark-circle"

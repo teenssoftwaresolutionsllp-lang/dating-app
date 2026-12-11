@@ -19,6 +19,7 @@ import {
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
 import { updateCurrentProfile } from "@/services/profileApi";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 
 const DRINKING_OPTIONS = [
   "Never",
@@ -49,7 +50,7 @@ const OPTION_KEYS: Record<string, string> = {
 export default function LifestyleHabitsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const initialDraft = getOnboardingProfileDraft();
   const [selectedDrinking, setSelectedDrinking] = useState<string | null>(
     initialDraft.drinking || null,
@@ -59,6 +60,7 @@ export default function LifestyleHabitsScreen() {
   );
   const [error, setError] = useState<'drinking' | 'smoking' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -114,8 +116,9 @@ export default function LifestyleHabitsScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({
         drinking: selectedDrinking,
@@ -128,8 +131,14 @@ export default function LifestyleHabitsScreen() {
         console.warn("Backend sync warning on lifestyle update:", e);
       });
       router.push("/(onboarding)/nature" as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

@@ -12,11 +12,12 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function ReligionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === '#ffffff';
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
 
   const religionOptions = [
@@ -42,6 +43,14 @@ export default function ReligionScreen() {
   const [error, setError] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
+
+  const getReligionLabel = (rel: string) => {
+    if (!rel) return '';
+    const key = 'common.religions.' + rel.toLowerCase().replace(/[\s\/-]+/g, '_');
+    const tr = t(key);
+    return tr !== key ? tr : rel;
+  };
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -101,8 +110,9 @@ export default function ReligionScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ religion: selectedReligion });
       await updateCurrentProfile({ religion: selectedReligion }).catch((e) => {
@@ -112,8 +122,14 @@ export default function ReligionScreen() {
         pathname: '/(onboarding)/looking-for',
         params: { religion: selectedReligion },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -164,7 +180,7 @@ export default function ReligionScreen() {
                 },
               ]}
             >
-              {selectedReligion || t('onboarding.steps.religion.placeholder')}
+              {selectedReligion ? getReligionLabel(selectedReligion) : t('onboarding.steps.religion.placeholder')}
             </Text>
             <Ionicons
               name="chevron-down"
@@ -254,7 +270,7 @@ export default function ReligionScreen() {
                             },
                           ]}
                         >
-                          {item}
+                          {getReligionLabel(item)}
                         </Text>
                         {isSelected && (
                           <Ionicons name="checkmark-circle" size={20} color={theme.primaryButton} />

@@ -15,6 +15,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
@@ -39,7 +40,7 @@ const DEFAULT_LANGUAGES = [
 export default function ChooseLanguagesScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
 
   const initialDraft = getOnboardingProfileDraft();
   const initialSelectedLanguages = initialDraft.languages
@@ -52,7 +53,14 @@ export default function ChooseLanguagesScreen() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [selected, setSelected] = useState<string[]>(initialSelectedLanguages);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [languageError, setLanguageError] = useState(false);
+
+  const getLanguageLabel = (l: string) => {
+    const key = 'common.languages.' + l.toLowerCase().trim();
+    const tr = t(key);
+    return tr !== key ? tr : l;
+  };
 
   const [languageShakeAnim] = useState(() => new Animated.Value(0));
 
@@ -135,8 +143,9 @@ export default function ChooseLanguagesScreen() {
       triggerLanguageShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ languages: selected.join(", ") });
       const languageIds = selected
@@ -153,8 +162,14 @@ export default function ChooseLanguagesScreen() {
         });
       }
       router.push("/qualification");
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -233,7 +248,7 @@ export default function ChooseLanguagesScreen() {
                       },
                     ]}
                   >
-                    {lang}
+                    {getLanguageLabel(lang)}
                   </Text>
                 </Pressable>
               );

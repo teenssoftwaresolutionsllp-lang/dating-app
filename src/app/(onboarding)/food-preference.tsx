@@ -20,6 +20,7 @@ import {
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
 import { updateCurrentProfile } from "@/services/profileApi";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 
 const FOOD_OPTIONS = [
   "Vegetarian",
@@ -44,13 +45,14 @@ const FOOD_LABEL_KEY: Record<string, string> = {
 export default function FoodPreferenceScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
-  const isDark = theme.text === "#ffffff";
+  const isDark = Boolean(theme.isDark);
   const initialDraft = getOnboardingProfileDraft();
   const [selectedFood, setSelectedFood] = useState<string | null>(
     initialDraft.foodPreference || null,
   );
   const [error, setError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -109,8 +111,9 @@ export default function FoodPreferenceScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ foodPreference: selectedFood });
       await updateCurrentProfile({ foodPreference: selectedFood }).catch(
@@ -119,8 +122,14 @@ export default function FoodPreferenceScreen() {
         },
       );
       router.push("/(onboarding)/lifestyle" as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

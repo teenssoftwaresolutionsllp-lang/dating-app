@@ -23,6 +23,8 @@ import {
 } from "@/utils/routePersistence";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import {
@@ -41,10 +43,452 @@ import {
 } from "@/constants/userProfile";
 import { compressImageForUpload } from "@/utils/imageCompression";
 
+type ResolvedVerificationError =
+  | { type: "i18n"; key: string }
+  | { type: "underageRestricted" }
+  | { type: "dobMismatch"; rawMessage: string }
+  | {
+    type: "genderMismatch";
+    variant: "selfie" | "doc" | "generic";
+    expectedGender: string;
+    detectedGender?: string;
+  }
+  | { type: "genderMismatchFallback"; rawMessage: string }
+  | { type: "documentMismatch"; expectedDoc: string; detectedDoc: string }
+  | { type: "unsupportedDocument"; expectedDoc: string; detectedDoc: string }
+  | { type: "backendRaw"; rawMessage: string; fallbackKey: string };
+
+function translateGenderParam(raw: string, t: any): string {
+  const norm = raw.trim().toLowerCase();
+  if (norm === "female") return t("onboarding.steps.setProfile.female");
+  if (norm === "male") return t("onboarding.steps.setProfile.male");
+  return raw;
+}
+
+function translateDocParam(raw: string, t: any): string {
+  const norm = raw.trim().toLowerCase();
+  if (norm.includes("aadhaar") || norm.includes("aadhar")) {
+    return t("onboarding.steps.verification.docTypes.aadhaarCard");
+  }
+  if (norm.includes("pan")) {
+    return t("onboarding.steps.verification.docTypes.panCard");
+  }
+  if (norm.includes("passport")) {
+    return t("onboarding.steps.verification.docTypes.passport");
+  }
+  if (norm.includes("driving") || norm === "dl") {
+    return t("onboarding.steps.verification.docTypes.drivingLicense");
+  }
+  if (norm.includes("voter")) {
+    return t("onboarding.steps.verification.docTypes.voterId");
+  }
+  if (norm.includes("ration")) {
+    return t("onboarding.steps.verification.docTypes.rationCard");
+  }
+  if (norm.includes("student") || norm.includes("employee")) {
+    return t("onboarding.steps.verification.docTypes.studentId");
+  }
+  if (norm.includes("vehicle") || norm.includes("rc")) {
+    return t("onboarding.steps.verification.docTypes.vehicleRc");
+  }
+  return raw;
+}
+
+function resolveVerificationError(
+  err: any,
+  fallbackKey: string,
+): ResolvedVerificationError {
+  const code = (
+    err?.code ||
+    err?.data?.code ||
+    err?.data?.error?.code ||
+    ""
+  )
+    .toString()
+    .toUpperCase();
+  const rawMsg = (
+    typeof err === "string"
+      ? err
+      : err?.rawMessage ||
+      err?.message ||
+      err?.data?.message ||
+      err?.data?.error ||
+      ""
+  )
+    .toString()
+    .trim();
+  const msg = rawMsg.toLowerCase();
+
+  // Age restriction & DOB mismatch
+  if (code === "UNDERAGE_RESTRICTED" || msg.includes("restricted for you")) {
+    return { type: "underageRestricted" };
+  }
+  if (code === "KYC_DOB_MISMATCH" || msg.includes("date of birth mismatch")) {
+    return { type: "dobMismatch", rawMessage: rawMsg };
+  }
+
+  // 0. Gender mismatch (exact backend error & dynamic localization)
+  if (code === "GENDER_MISMATCH" || msg.includes("gender mismatch")) {
+    const detailedMatch = rawMsg.match(
+      /You selected\s+([A-Za-z]+)\s+in your profile,\s*but uploaded a\s+([A-Za-z]+)\s+(?:live\s+)?(selfie|Government ID)/i,
+    );
+    if (detailedMatch) {
+      return {
+        type: "genderMismatch",
+        expectedGender: detailedMatch[1],
+        detectedGender: detailedMatch[2],
+        variant: detailedMatch[3].toLowerCase().includes("selfie")
+          ? "selfie"
+          : "doc",
+      };
+    }
+
+    const structuredExpected = (
+      err?.expectedGender ||
+      err?.data?.expectedGender ||
+      err?.data?.selectedGender ||
+      rawMsg.match(/selected(?:\s+gender)?[:\s]+(Female|Male)\b/i)?.[1] ||
+      ""
+    ).trim();
+    const structuredDetected = (
+      err?.detectedGender ||
+      err?.data?.detectedGender ||
+      rawMsg.match(
+        /(?:uploaded a|detected(?:\s+gender)?[:\s]+)\s*(Female|Male)\b/i,
+      )?.[1] ||
+      ""
+    ).trim();
+
+    if (structuredExpected && structuredDetected) {
+      return {
+        type: "genderMismatch",
+        expectedGender: structuredExpected,
+        detectedGender: structuredDetected,
+        variant:
+          msg.includes("government id") || msg.includes("document")
+            ? "doc"
+            : "selfie",
+      };
+    }
+
+    if (structuredExpected) {
+      return {
+        type: "genderMismatch",
+        expectedGender: structuredExpected,
+        variant: "generic",
+      };
+    }
+
+    return {
+      type: "genderMismatchFallback",
+      rawMessage: rawMsg,
+    };
+  }
+
+  // 1. Document type mismatch with explicit selected/detected names
+  const docMismatchMatch = rawMsg.match(
+    /You selected\s+([^,]+),\s*but uploaded a\s+(.+?)\s+photo/i,
+  );
+  if (docMismatchMatch) {
+    return {
+      type: "documentMismatch",
+      expectedDoc: docMismatchMatch[1].trim(),
+      detectedDoc: docMismatchMatch[2].trim(),
+    };
+  }
+
+  const unsupportedMatch = rawMsg.match(
+    /Unsupported Document:\s*(.+?)\s+is not supported.*?Government ID\s*\(([^)]+)\)/i,
+  );
+  if (unsupportedMatch) {
+    return {
+      type: "unsupportedDocument",
+      detectedDoc: unsupportedMatch[1].trim(),
+      expectedDoc: unsupportedMatch[2].trim(),
+    };
+  }
+
+  // 2. Backend error codes
+  if (
+    code === "KYC_FACE_MISMATCH" ||
+    msg.includes("biometric mismatch") ||
+    msg.includes("does not match the photo on your government id")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.biometricMismatch" };
+  }
+  if (
+    code === "AI_GENERATED_IMAGE_NOT_SUPPORTED" ||
+    msg.includes("ai-generated") ||
+    msg.includes("synthetic image")
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.aiGeneratedNotSupported",
+    };
+  }
+  if (
+    code === "SCREEN_SPOOF_DETECTED" ||
+    msg.includes("spoofed selfie") ||
+    msg.includes("screen replay")
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.screenSpoofDetected",
+    };
+  }
+  if (code === "FILE_TOO_LARGE") {
+    return { type: "i18n", key: "onboarding.steps.verification.fileTooLarge" };
+  }
+  if (code === "INVALID_IMAGE_FORMAT") {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidFormat" };
+  }
+  if (code === "INVALID_KYC_RESOLUTION") {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowResolutionGovId",
+    };
+  }
+  if (
+    code === "INVALID_DOC_TYPE" ||
+    code === "DOCUMENT_TYPE_MISMATCH" ||
+    code === "UNSUPPORTED_DOCUMENT_TYPE"
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.docTypeMismatch",
+    };
+  }
+  if (code === "DIMENSIONS_TOO_SMALL") {
+    return {
+      type: "i18n",
+      key: fallbackKey.toLowerCase().includes("govid")
+        ? "onboarding.steps.verification.lowResolutionGovId"
+        : "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+  if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidGovId" };
+  }
+  if (
+    code === "NO_FACE_DETECTED" ||
+    code === "INVALID_SELFIE" ||
+    code === "FACE_MISMATCH"
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidSelfie" };
+  }
+  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+  if (
+    code === "DOCUMENT_PHOTO_REQUIRED" ||
+    code === "KYC_DOCUMENT_PHOTO_REQUIRED"
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.govIdRequired" };
+  }
+  if (code === "SELFIE_PHOTO_REQUIRED") {
+    return { type: "i18n", key: "onboarding.steps.verification.selfieRequired" };
+  }
+
+  // 3. Network & connection errors
+  if (
+    msg.includes("network") ||
+    msg.includes("connection") ||
+    msg.includes("internet") ||
+    msg.includes("offline") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("fetch") ||
+    msg.includes("econnrefused") ||
+    msg.includes("enotfound")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.networkError" };
+  }
+
+  // 4. Upload failures
+  if (
+    msg.includes("upload failed") ||
+    msg.includes("failed to upload") ||
+    msg.includes("upload error")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.uploadError" };
+  }
+
+  // 5. File size & format errors
+  if (
+    msg.includes("exceeds maximum") ||
+    msg.includes("too large") ||
+    msg.includes("file size") ||
+    msg.includes("10 mb") ||
+    msg.includes("15 mb")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.fileTooLarge" };
+  }
+  if (
+    msg.includes("invalid file format") ||
+    msg.includes("invalid image format") ||
+    msg.includes("jpeg, png") ||
+    msg.includes("jpeg or png") ||
+    msg.includes("webp")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidFormat" };
+  }
+
+  // 6. Resolution & photo quality
+  if (msg.includes("resolution") || msg.includes("dimensions too small")) {
+    return {
+      type: "i18n",
+      key: fallbackKey.toLowerCase().includes("govid")
+        ? "onboarding.steps.verification.lowResolutionGovId"
+        : "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+
+  // 7. Document type mismatch
+  if (
+    msg.includes("document type") ||
+    msg.includes("does not match") ||
+    msg.includes("valid id: aadhaar") ||
+    msg.includes("please upload your selected government id") ||
+    msg.includes("unsupported document")
+  ) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.docTypeMismatch",
+    };
+  }
+
+  // 8. Unrelated photo / Document rejection
+  if (
+    msg.includes("not a government id") ||
+    msg.includes("unrelated photo") ||
+    msg.includes("no valid government id") ||
+    msg.includes("invalid id") ||
+    msg.includes("invalid government") ||
+    msg.includes("unable to read document details")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidGovId" };
+  }
+
+  // 9. Face / selfie detection rejection
+  if (
+    msg.includes("no human face") ||
+    msg.includes("no face detected") ||
+    msg.includes("face mismatch") ||
+    msg.includes("invalid selfie") ||
+    msg.includes("face detection failed") ||
+    msg.includes("unable to detect a clear human face")
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.invalidSelfie" };
+  }
+  if (msg.includes("selfie quality") || msg.includes("low quality")) {
+    return {
+      type: "i18n",
+      key: "onboarding.steps.verification.lowQualitySelfie",
+    };
+  }
+
+  // 10. Required fields
+  if (
+    msg.includes("document photo is required") ||
+    (msg.includes("government id") && msg.includes("required")) ||
+    (msg.includes("aadhaar") && msg.includes("required"))
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.govIdRequired" };
+  }
+  if (
+    msg.includes("selfie photo is required") ||
+    (msg.includes("selfie") && msg.includes("required"))
+  ) {
+    return { type: "i18n", key: "onboarding.steps.verification.selfieRequired" };
+  }
+
+  // 11. Preserve clean backend message if returned instead of generic fallback
+  if (
+    rawMsg.length > 0 &&
+    !msg.startsWith("request failed with status") &&
+    !msg.startsWith("server returned error status") &&
+    !msg.includes("something went wrong")
+  ) {
+    return { type: "backendRaw", rawMessage: rawMsg, fallbackKey };
+  }
+
+  return { type: "i18n", key: fallbackKey };
+}
+
+function formatResolvedVerificationError(
+  resolved: ResolvedVerificationError,
+  t: any,
+  language: string,
+): string {
+  if (resolved.type === "i18n") {
+    return t(resolved.key);
+  }
+  if (resolved.type === "underageRestricted") {
+    return "This app is restricted for you. You must be 18 years or older to use Crushzo.";
+  }
+  if (resolved.type === "dobMismatch") {
+    return (
+      resolved.rawMessage ||
+      t("onboarding.steps.verification.submitFailed")
+    );
+  }
+  if (resolved.type === "genderMismatch") {
+    const expected = translateGenderParam(resolved.expectedGender, t);
+    const detected = resolved.detectedGender
+      ? translateGenderParam(resolved.detectedGender, t)
+      : "";
+    if (resolved.variant === "selfie") {
+      return t("onboarding.steps.verification.genderMismatchSelfie", {
+        expected,
+        detected,
+      });
+    }
+    if (resolved.variant === "doc") {
+      return t("onboarding.steps.verification.genderMismatchDoc", {
+        expected,
+        detected,
+      });
+    }
+    return t("onboarding.steps.verification.genderMismatchGeneric", {
+      expected,
+    });
+  }
+  if (resolved.type === "genderMismatchFallback") {
+    if (language.startsWith("en") && resolved.rawMessage) {
+      return resolved.rawMessage;
+    }
+    return t("onboarding.steps.verification.genderMismatchFallback");
+  }
+  if (resolved.type === "documentMismatch") {
+    return t("onboarding.steps.verification.documentMismatch", {
+      expected: translateDocParam(resolved.expectedDoc, t),
+      detected: translateDocParam(resolved.detectedDoc, t),
+    });
+  }
+  if (resolved.type === "unsupportedDocument") {
+    return t("onboarding.steps.verification.unsupportedDocument", {
+      expected: translateDocParam(resolved.expectedDoc, t),
+      detected: translateDocParam(resolved.detectedDoc, t),
+    });
+  }
+  if (language.startsWith("en")) {
+    return resolved.rawMessage;
+  }
+  const localized = getLocalizedErrorMessage(resolved.rawMessage, t);
+  if (localized && localized !== t("errors.generalError")) {
+    return localized;
+  }
+  return t(resolved.fallbackKey);
+}
+
 export default function VerificationScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { t } = useTranslation();
+  const isDark = Boolean(theme.isDark);
+  const { t, i18n } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedDocType, setSelectedDocType] = useState<string>(
     initialDraft.verificationDocType || "Aadhaar Card",
@@ -68,28 +512,19 @@ export default function VerificationScreen() {
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [showLiveSelfieScanner, setShowLiveSelfieScanner] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isVerifyingGovId, setIsVerifyingGovId] = useState(false);
   const [isVerifyingSelfie, setIsVerifyingSelfie] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [resolvedError, setResolvedError] =
+    useState<ResolvedVerificationError | null>(null);
+  const errorMessage = resolvedError
+    ? formatResolvedVerificationError(resolvedError, t, i18n.language || "en")
+    : null;
+  const isUnderageError = resolvedError?.type === "underageRestricted";
+  const isDobMismatchError = resolvedError?.type === "dobMismatch";
 
   const isVerificationComplete = Boolean(govIdUploaded && selfieVerified);
   const [shakeAnim] = React.useState(() => new Animated.Value(0));
-
-  const applyVerificationError = (err: any, fallbackMessage: string) => {
-    const code = typeof err?.code === "string" ? err.code : null;
-    const rawMsg = err?.message || fallbackMessage;
-    setErrorCode(code);
-    if (code === "UNDERAGE_RESTRICTED" || rawMsg.toLowerCase().includes("restricted for you")) {
-      setErrorCode("UNDERAGE_RESTRICTED");
-      setErrorMessage(
-        "This app is restricted for you. You must be 18 years or older to use Crushzo.",
-      );
-    } else {
-      setErrorMessage(rawMsg);
-    }
-    triggerShake();
-  };
 
   const triggerShake = () => {
     shakeAnim.setValue(0);
@@ -141,8 +576,7 @@ export default function VerificationScreen() {
     method: "upload" | "camera",
   ) => {
     setIsVerifyingGovId(true);
-    setErrorMessage(null);
-    setErrorCode(null);
+    setResolvedError(null);
     try {
       const uploadUri = await compressImageForUpload(uri, {
         maxWidth: 1280,
@@ -169,8 +603,7 @@ export default function VerificationScreen() {
       setGovIdMethod(method);
       setGovIdUploaded(true);
       setGovIdUri(uploadUri);
-      setErrorMessage(null);
-      setErrorCode(null);
+      setResolvedError(null);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded: true,
@@ -184,10 +617,13 @@ export default function VerificationScreen() {
         govIdUploaded: false,
         govIdUri: null,
       });
-      applyVerificationError(
-        err,
-        "Unrelated or invalid document photo detected. Please upload a clear photo of your Government ID (Aadhaar, PAN, Passport, or DL).",
+      setResolvedError(
+        resolveVerificationError(
+          err,
+          "onboarding.steps.verification.invalidGovId",
+        ),
       );
+      triggerShake();
     } finally {
       setIsVerifyingGovId(false);
     }
@@ -199,7 +635,7 @@ export default function VerificationScreen() {
    */
   const processSelfieImage = async (uri: string) => {
     setIsVerifyingSelfie(true);
-    setErrorMessage(null);
+    setResolvedError(null);
     try {
       const uploadUri = await compressImageForUpload(uri, {
         maxWidth: 960,
@@ -224,7 +660,7 @@ export default function VerificationScreen() {
       // Validation succeeded (keep compressed URI so final KYC submit skips slow re-encoding)
       setSelfieVerified(true);
       setSelfieUri(uploadUri);
-      setErrorMessage(null);
+      setResolvedError(null);
       updateOnboardingProfileDraft({
         selfieVerified: true,
         selfieUri: uploadUri,
@@ -232,10 +668,12 @@ export default function VerificationScreen() {
     } catch (err: any) {
       setSelfieVerified(false);
       setSelfieUri(null);
-      const msg =
-        err?.message ||
-        "No face detected or unrelated photo. Please take a clear live selfie of your face directly in the camera.";
-      setErrorMessage(msg);
+      setResolvedError(
+        resolveVerificationError(
+          err,
+          "onboarding.steps.verification.invalidSelfie",
+        ),
+      );
       triggerShake();
     } finally {
       setIsVerifyingSelfie(false);
@@ -278,7 +716,7 @@ export default function VerificationScreen() {
   }, []);
 
   const openPhotoPicker = async (callback: (uri?: string) => void) => {
-    setErrorMessage(null);
+    setResolvedError(null);
     // Web
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const input = document.createElement("input");
@@ -315,9 +753,10 @@ export default function VerificationScreen() {
         await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
-        setErrorMessage(
-          "Media library permission is required to select document",
-        );
+        setResolvedError({
+          type: "i18n",
+          key: "onboarding.steps.verification.mediaPermissionRequired",
+        });
         triggerShake();
         await clearPendingVerificationAction();
         return;
@@ -347,7 +786,7 @@ export default function VerificationScreen() {
     callback: (uri?: string) => void,
     isFrontCamera = false,
   ) => {
-    setErrorMessage(null);
+    setResolvedError(null);
     // Web
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const input = document.createElement("input");
@@ -383,9 +822,10 @@ export default function VerificationScreen() {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
 
       if (!permission.granted) {
-        setErrorMessage(
-          "Camera permission is required to capture verification photo",
-        );
+        setResolvedError({
+          type: "i18n",
+          key: "onboarding.steps.verification.cameraPermissionRequired",
+        });
         triggerShake();
         await clearPendingVerificationAction();
         return;
@@ -414,6 +854,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdPhotos = async () => {
+    setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_upload");
 
@@ -425,6 +866,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdCamera = async () => {
+    setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_camera");
 
@@ -436,6 +878,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectSelfieCamera = async () => {
+    setResolvedError(null);
     setShowSelfieModal(false);
 
     if (Platform.OS === "web") {
@@ -452,26 +895,40 @@ export default function VerificationScreen() {
   };
 
   const handleNext = async () => {
-    if (!govIdUploaded || !govIdUri) {
-      setErrorMessage(
-        "Please upload or capture a verified photo of your Government ID.",
-      );
+    const isGovIdMissing = !govIdUploaded || !govIdUri;
+    const isSelfieMissing = !selfieVerified || !selfieUri;
+
+    if (isGovIdMissing && isSelfieMissing) {
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.bothRequired",
+      });
       triggerShake();
       return;
     }
 
-    if (!selfieVerified || !selfieUri) {
-      setErrorMessage(
-        "Please take a verified face selfie with the front camera to confirm identity.",
-      );
+    if (isGovIdMissing) {
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.govIdRequired",
+      });
       triggerShake();
       return;
     }
 
-    if (isSubmitting) return;
+    if (isSelfieMissing) {
+      setResolvedError({
+        type: "i18n",
+        key: "onboarding.steps.verification.selfieRequired",
+      });
+      triggerShake();
+      return;
+    }
+
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
-    setErrorMessage(null);
-    setErrorCode(null);
+    setResolvedError(null);
+    let didNavigate = false;
 
     try {
       const formData = new FormData();
@@ -509,20 +966,32 @@ export default function VerificationScreen() {
       });
       setLastActiveRoute("/(onboarding)/photos");
       router.push("/(onboarding)/photos" as any);
+      didNavigate = true;
     } catch (err: any) {
-      console.warn("KYC submit error:", err);
-      const code = typeof err?.code === "string" ? err.code : null;
-      if (code === "KYC_DOB_MISMATCH" || code === "UNDERAGE_RESTRICTED") {
+      if (__DEV__ && (!err?.status || err.status >= 500)) {
+        console.warn("KYC submit error:", err);
+      }
+      const resolved = resolveVerificationError(
+        err,
+        "onboarding.steps.verification.submitFailed",
+      );
+      if (
+        resolved.type === "dobMismatch" ||
+        resolved.type === "underageRestricted"
+      ) {
         setGovIdUploaded(false);
         setGovIdUri(null);
         updateOnboardingProfileDraft({ govIdUploaded: false, govIdUri: null });
       }
-      applyVerificationError(
-        err,
-        "Verification failed. Please ensure both document and selfie photos are clear.",
-      );
+      setResolvedError(resolved);
+      triggerShake();
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -536,7 +1005,7 @@ export default function VerificationScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.6} />
 
@@ -545,9 +1014,9 @@ export default function VerificationScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>{t('onboarding.steps.verification.mainTitle')}</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.verification.mainTitle')}</Text>
 
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
             {t('onboarding.steps.verification.mainSubtitle')}
           </Text>
 
@@ -561,17 +1030,17 @@ export default function VerificationScreen() {
               disabled={isVerifyingGovId}
             >
               <View style={styles.iconContainer}>
-                <GovernmentIdIcon size={46} color="#6B7280" />
+                <GovernmentIdIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
               </View>
 
               <View style={styles.cardTextContent}>
-                <Text style={styles.cardTitle}>{t('onboarding.steps.verification.govIdTitle')}</Text>
+                <Text style={[styles.cardTitle, { color: theme.text }]}>{t('onboarding.steps.verification.govIdTitle')}</Text>
 
-                <Text style={styles.cardSubtitle}>
+                <Text style={[styles.cardSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {isVerifyingGovId
                     ? t('onboarding.steps.verification.analyzingGovId')
                     : govIdUploaded
-                      ? t('onboarding.steps.verification.govIdSuccess')
+                      ? t('onboarding.steps.verification.governmentIdUploaded')
                       : t('onboarding.steps.verification.govIdPlaceholder')}
                 </Text>
               </View>
@@ -595,7 +1064,7 @@ export default function VerificationScreen() {
             </TouchableOpacity>
 
             {/* Divider */}
-            <View style={styles.divider} />
+            <View style={[styles.divider, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
             {/* Selfie Verification Item */}
             <TouchableOpacity
@@ -605,17 +1074,17 @@ export default function VerificationScreen() {
               disabled={isVerifyingSelfie}
             >
               <View style={styles.iconContainer}>
-                <SelfieScanIcon size={46} color="#6B7280" />
+                <SelfieScanIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
               </View>
 
               <View style={styles.cardTextContent}>
-                <Text style={styles.cardTitle}>{t('onboarding.steps.verification.selfieTitle')}</Text>
+                <Text style={[styles.cardTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selfieTitle')}</Text>
 
-                <Text style={styles.cardSubtitle}>
+                <Text style={[styles.cardSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                   {isVerifyingSelfie
                     ? t('onboarding.steps.verification.analyzingSelfie')
                     : selfieVerified
-                      ? t('onboarding.steps.verification.selfieSuccess')
+                      ? t('onboarding.steps.verification.selfieUploaded')
                       : t('onboarding.steps.verification.selfiePlaceholder')}
                 </Text>
               </View>
@@ -644,31 +1113,38 @@ export default function VerificationScreen() {
             <Animated.View
               style={[
                 styles.errorContainer,
+                isDark && styles.errorContainerDark,
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
               <View style={styles.errorRowTop}>
                 <Ionicons
-                  name={errorCode === "UNDERAGE_RESTRICTED" ? "ban" : "alert-circle"}
+                  name={isUnderageError ? "ban" : "alert-circle"}
                   size={18}
-                  color="#EF4444"
-                  style={{ marginRight: 8 }}
+                  color={isDark ? "#F87171" : "#EF4444"}
+                  style={styles.errorBannerIcon}
                 />
-                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+                <Text
+                  style={[
+                    styles.errorBannerText,
+                    isDark && styles.errorBannerTextDark,
+                  ]}
+                >
+                  {errorMessage}
+                </Text>
               </View>
-              {(errorCode === "KYC_DOB_MISMATCH" ||
-                errorMessage.toLowerCase().includes("date of birth mismatch")) && (
-                  <TouchableOpacity
-                    style={styles.fixDobButton}
-                    onPress={() => router.push("/(onboarding)/birthday" as any)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="calendar-outline" size={15} color="#0F766E" />
-                    <Text style={styles.fixDobButtonText}>
-                      Fix Date of Birth in Profile
-                    </Text>
-                  </TouchableOpacity>
-                )}
+              {isDobMismatchError && (
+                <TouchableOpacity
+                  style={styles.fixDobButton}
+                  onPress={() => router.push("/(onboarding)/birthday" as any)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="calendar-outline" size={15} color="#0F766E" />
+                  <Text style={styles.fixDobButtonText}>
+                    Fix Date of Birth in Profile
+                  </Text>
+                </TouchableOpacity>
+              )}
             </Animated.View>
           )}
 
@@ -677,7 +1153,7 @@ export default function VerificationScreen() {
             <Ionicons name="lock-closed" size={16} color="#16A34A" />
 
             <Text style={styles.securityText}>
-              Your information is encrypted, private, and secure.
+              {t('onboarding.steps.verification.securityNotice')}
             </Text>
           </View>
         </ScrollView>
@@ -689,10 +1165,10 @@ export default function VerificationScreen() {
           onNext={handleNext}
           nextText={
             isSubmitting
-              ? "Submitting..."
+              ? t('onboarding.steps.verification.submitting')
               : isVerifyingGovId || isVerifyingSelfie
-                ? "Verifying..."
-                : "Next"
+                ? t('onboarding.steps.verification.verifying')
+                : t('common.next')
           }
           disabled={isSubmitting || isVerifyingGovId || isVerifyingSelfie}
           nextButtonStyle={{
@@ -717,13 +1193,13 @@ export default function VerificationScreen() {
         <TouchableWithoutFeedback onPress={() => setShowGovIdModal(false)}>
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalSheetContainer}>
-                <View style={styles.grabHandle} />
+              <View style={[styles.modalSheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
+                <View style={[styles.grabHandle, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
-                <Text style={styles.modalTitle}>Select Government ID</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selectGovId')}</Text>
 
-                <Text style={styles.modalSubtitle}>
-                  Choose document type & upload a clear, legible photo
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                  {t('onboarding.steps.verification.selectGovIdSubtitle')}
                 </Text>
 
                 {/* Document Type Selector Chips */}
@@ -738,7 +1214,8 @@ export default function VerificationScreen() {
                       key={doc}
                       style={[
                         styles.docChip,
-                        selectedDocType === doc && styles.docChipSelected,
+                        { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                        selectedDocType === doc && [styles.docChipSelected, isDark && { backgroundColor: '#112926', borderColor: '#00E4E8' }],
                       ]}
                       onPress={() => {
                         setSelectedDocType(doc);
@@ -749,6 +1226,7 @@ export default function VerificationScreen() {
                       <Text
                         style={[
                           styles.docChipText,
+                          { color: isDark ? '#CBD5E1' : '#374151' },
                           selectedDocType === doc && styles.docChipTextSelected,
                         ]}
                       >
@@ -761,25 +1239,25 @@ export default function VerificationScreen() {
                 <View style={styles.modalOptionsList}>
                   {/* Photos Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectGovIdPhotos}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="images-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>
-                        Upload Document Photo
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>
+                        {t('onboarding.steps.verification.uploadPhoto')}
                       </Text>
 
-                      <Text style={styles.modalOptionDesc}>
-                        Choose from device photo gallery
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                        {t('onboarding.steps.verification.uploadPhotoSubtitle')}
                       </Text>
                     </View>
 
@@ -792,25 +1270,25 @@ export default function VerificationScreen() {
 
                   {/* Camera Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectGovIdCamera}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="camera-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>
-                        Take Document Photo
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>
+                        {t('onboarding.steps.verification.takePhoto')}
                       </Text>
 
-                      <Text style={styles.modalOptionDesc}>
-                        Capture photo with all 4 corners visible
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                        {t('onboarding.steps.verification.takePhotoSubtitle')}
                       </Text>
                     </View>
 
@@ -824,11 +1302,11 @@ export default function VerificationScreen() {
 
                 {/* Cancel Button */}
                 <TouchableOpacity
-                  style={styles.cancelButton}
+                  style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                   onPress={() => setShowGovIdModal(false)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                  <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -846,35 +1324,35 @@ export default function VerificationScreen() {
         <TouchableWithoutFeedback onPress={() => setShowSelfieModal(false)}>
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalSheetContainer}>
-                <View style={styles.grabHandle} />
+              <View style={[styles.modalSheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
+                <View style={[styles.grabHandle, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
 
-                <Text style={styles.modalTitle}>Selfie Verification</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{t('onboarding.steps.verification.selfieVerificationTitle')}</Text>
 
-                <Text style={styles.modalSubtitle}>
-                  Take a selfie to confirm your identity
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                  {t('onboarding.steps.verification.selfieVerificationSubtitle')}
                 </Text>
 
                 <View style={styles.modalOptionsList}>
                   {/* Camera Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={handleSelectSelfieCamera}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
                       <Ionicons
                         name="camera-outline"
                         size={22}
-                        color="#0F766E"
+                        color={isDark ? "#2DD4BF" : "#0F766E"}
                       />
                     </View>
 
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>Camera</Text>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>{t('onboarding.steps.verification.cameraOption')}</Text>
 
-                      <Text style={styles.modalOptionDesc}>
-                        Take a selfie directly with your camera
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                        {t('onboarding.steps.verification.cameraOptionSubtitle')}
                       </Text>
                     </View>
 
@@ -888,11 +1366,11 @@ export default function VerificationScreen() {
 
                 {/* Cancel Button */}
                 <TouchableOpacity
-                  style={styles.cancelButton}
+                  style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                   onPress={() => setShowSelfieModal(false)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                  <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
@@ -1146,13 +1624,26 @@ const styles = StyleSheet.create({
     width: "100%",
   },
 
+  errorContainerDark: {
+    backgroundColor: "#2D1515",
+    borderColor: "#7F1D1D",
+  },
+
+  errorBannerIcon: {
+    marginRight: 10,
+  },
+
   errorBannerText: {
     flex: 1,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
     color: "#B91C1C",
     fontWeight: "500",
     fontFamily: "DM_Sans_500Medium",
+  },
+
+  errorBannerTextDark: {
+    color: "#FCA5A5",
   },
 
   fixDobButton: {

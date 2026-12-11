@@ -12,6 +12,7 @@ import {
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const LOOKING_FOR_KEY_MAP: Record<string, string> = {
   'Something casual': 'onboarding.steps.lookingFor.casual',
@@ -41,6 +42,7 @@ export default function LookingForScreen() {
   );
   const [error, setError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -91,8 +93,9 @@ export default function LookingForScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ lookingFor: [selected] });
       await updateDatingPreferences({
@@ -105,8 +108,14 @@ export default function LookingForScreen() {
         pathname: '/(onboarding)/ideal-match',
         params: { lookingFor: selected },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 

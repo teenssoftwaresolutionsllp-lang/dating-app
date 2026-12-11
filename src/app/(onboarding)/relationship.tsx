@@ -19,6 +19,7 @@ import {
 } from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const STATUS_OPTIONS = [
   'Single',
@@ -43,12 +44,14 @@ const OPTION_KEYS: Record<string, string> = {
 export default function RelationshipScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedStatus, setSelectedStatus] = useState<string | null>(
     initialDraft.relationshipStatus || null,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -100,16 +103,23 @@ export default function RelationshipScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ relationshipStatus: selectedStatus });
       await updateCurrentProfile({ relationshipStatus: selectedStatus }).catch((e) => {
         console.warn('Backend sync warning on relationship status update:', e);
       });
       router.push('/(onboarding)/languages' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -122,7 +132,7 @@ export default function RelationshipScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.25} />
 
@@ -131,14 +141,14 @@ export default function RelationshipScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>{t('onboarding.steps.relationship.title')}</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.relationship.title')}</Text>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
             {t('onboarding.steps.relationship.subtitle')}
           </Text>
 
           {/* Section Heading */}
           <View style={styles.sectionHeaderContainer}>
-            <Text style={styles.sectionTitle}>{t('onboarding.steps.relationship.sectionTitle')}</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('onboarding.steps.relationship.sectionTitle')}</Text>
             {error && (
               <Animated.Text
                 style={[
@@ -171,12 +181,13 @@ export default function RelationshipScreen() {
                   <View
                     style={[
                       styles.radioCircle,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#93EAE6' },
                       isSelected && styles.radioCircleSelected,
                     ]}
                   >
                     {isSelected && <View style={styles.radioDot} />}
                   </View>
-                  <Text style={styles.optionText}>
+                  <Text style={[styles.optionText, { color: isDark ? '#CBD5E1' : '#374151' }]}>
                     {OPTION_KEYS[option] ? t(OPTION_KEYS[option] as any) : option}
                   </Text>
                 </TouchableOpacity>

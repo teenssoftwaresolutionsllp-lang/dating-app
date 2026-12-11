@@ -7,15 +7,28 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function LanguageSelectionScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
+  const navLock = useNavigationSubmitLock();
 
-  const handleSelectLanguage = async (selected: 'en' | 'te') => {
-    await changeLanguage(selected, false);
-    router.push('/login' as any);
+  const handleSelectLanguage = async (selected: 'en' | 'te' | 'hi') => {
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      await changeLanguage(selected, false);
+      router.push('/login' as any);
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
   };
 
   return (
@@ -23,7 +36,11 @@ export default function LanguageSelectionScreen() {
       <View style={styles.container}>
         <Pressable 
           onPress={() => {
-            router.replace('/verified-profiles' as any);
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/verified-profiles' as any);
+            }
           }} 
           style={[styles.backButton, { top: 8, left: 16 }]}
           accessibilityRole="button"
@@ -38,7 +55,9 @@ export default function LanguageSelectionScreen() {
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             {language === 'te'
               ? 'యాప్‌ను ఉపయోగించడానికి మీ ప్రాధాన్య భాషను ఎంచుకోండి'
-              : 'తెలుగులో యాప్‌ను ఉపయోగించడానికి మీ భాషను ఎంచుకోండి'}
+              : language === 'hi'
+              ? 'ऐप का उपयोग करने के लिए अपनी पसंदीदा भाषा चुनें'
+              : 'Select your preferred language to continue using the app'}
           </Text>
           <View style={styles.options}>
             <OptionButton 
@@ -52,6 +71,12 @@ export default function LanguageSelectionScreen() {
               style={language === 'te' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
             >
               తెలుగు
+            </OptionButton>
+            <OptionButton 
+              onPress={() => handleSelectLanguage('hi')}
+              style={language === 'hi' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
+            >
+              हिन्दी
             </OptionButton>
           </View>
         </View>

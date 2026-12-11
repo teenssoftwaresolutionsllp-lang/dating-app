@@ -12,13 +12,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { DeactivatePauseGraphic } from "@/components/SettingsIcons";
 import { deactivateAccount } from "@/services/accountApi";
 import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 export default function DeactivateAccountScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const benefits = [
@@ -45,28 +48,30 @@ export default function DeactivateAccountScreen() {
     } catch (error) {
       Alert.alert(
         t("deactivateAccount.alertTitle"),
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t("deactivateAccount.title")}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("deactivateAccount.title")}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -78,10 +83,10 @@ export default function DeactivateAccountScreen() {
           {/* Top Graphic */}
           <View style={styles.topGraphicWrapper}>
             <View style={styles.iconWrapper}>
-              <DeactivatePauseGraphic size={76} color="#0D7A74" />
+              <DeactivatePauseGraphic size={76} color={brandIconColor} />
             </View>
-            <Text style={styles.mainHeading}>{t("deactivateAccount.mainHeading")}</Text>
-            <Text style={styles.subHeading}>
+            <Text style={[styles.mainHeading, { color: theme.text }]}>{t("deactivateAccount.mainHeading")}</Text>
+            <Text style={[styles.subHeading, { color: isDark ? '#FFFFFF' : '#64748B' }]}>
               {t("deactivateAccount.subHeading")}
             </Text>
           </View>
@@ -90,17 +95,17 @@ export default function DeactivateAccountScreen() {
           <View style={styles.checklistContainer}>
             {benefits.map((item, index) => (
               <View key={index} style={styles.checkItem}>
-                <View style={styles.checkCircle}>
-                  <Ionicons name="checkmark" size={14} color="#0D7A74" />
+                <View style={[styles.checkCircle, { backgroundColor: isDark ? '#112926' : '#CCFBF1' }]}>
+                  <Ionicons name="checkmark" size={14} color={brandIconColor} />
                 </View>
-                <Text style={styles.checkText}>{item}</Text>
+                <Text style={[styles.checkText, { color: theme.text }]}>{item}</Text>
               </View>
             ))}
           </View>
         </ScrollView>
 
         {/* Bottom Button */}
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.deactivateBtn}
             activeOpacity={0.8}

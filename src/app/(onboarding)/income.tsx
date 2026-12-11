@@ -20,6 +20,7 @@ import {
 import { updateEducation } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const INCOME_OPTIONS = [
   'Below ₹2 Lakh',
@@ -30,15 +31,26 @@ const INCOME_OPTIONS = [
   'Prefer not to say',
 ];
 
+const INCOME_KEY_MAP: Record<string, string> = {
+  'Below ₹2 Lakh': 'common.income.below2Lakh',
+  '₹2–5 Lakh': 'common.income.twoToFive',
+  '₹5–10 Lakh': 'common.income.fiveToTen',
+  '₹10–20 Lakh': 'common.income.tenToTwenty',
+  '₹20 Lakh+': 'common.income.twentyPlus',
+  'Prefer not to say': 'common.income.preferNotToSay',
+};
+
 export default function IncomeScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedIncome, setSelectedIncome] = useState<string | null>(
     initialDraft.incomeRange || null,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -90,8 +102,9 @@ export default function IncomeScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       updateOnboardingProfileDraft({ incomeRange: selectedIncome });
       const profile = getStoredUserProfile();
@@ -109,8 +122,14 @@ export default function IncomeScreen() {
       });
 
       router.push('/(onboarding)/verification' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -123,7 +142,7 @@ export default function IncomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.55} />
 
@@ -132,14 +151,14 @@ export default function IncomeScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>{t('onboarding.steps.career.mainTitle')}</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.career.mainTitle')}</Text>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
             {t('onboarding.steps.career.mainSubtitle')}
           </Text>
 
           {/* Question Heading */}
           <View style={styles.sectionHeaderContainer}>
-            <Text style={styles.sectionTitle}>{t('onboarding.steps.career.incomeTitle')}</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('onboarding.steps.career.incomeTitle')}</Text>
 
             {error && (
               <Animated.Text
@@ -175,12 +194,13 @@ export default function IncomeScreen() {
                   <View
                     style={[
                       styles.radioCircle,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#93EAE6' },
                       isSelected && styles.radioCircleSelected,
                     ]}
                   >
                     {isSelected && <View style={styles.radioDot} />}
                   </View>
-                  <Text style={styles.optionText}>{option}</Text>
+                  <Text style={[styles.optionText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{INCOME_KEY_MAP[option] ? t(INCOME_KEY_MAP[option]) : option}</Text>
                 </TouchableOpacity>
               );
             })}

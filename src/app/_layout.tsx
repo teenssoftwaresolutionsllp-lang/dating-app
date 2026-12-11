@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect } from 'react';
-import { Stack, router, usePathname } from 'expo-router';
+import { Stack, router, useNavigationContainerRef, usePathname } from 'expo-router';
+import {
+  installGlobalNavigationGuard,
+  setNavigationGuardRef,
+  syncCurrentNavigationPathname,
+} from '../utils/navigationGuard';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import {
   DMSans_400Regular,
   DMSans_500Medium,
@@ -14,6 +20,7 @@ import { Platform, View, StyleSheet } from 'react-native';
 import '@/i18n';
 import { LanguageProvider } from '@/context/LanguageContext';
 import '@/global.css';
+import { useTheme } from '@/hooks/use-theme';
 
 import { IncomingCallOverlay } from '@/components/IncomingCallOverlay';
 import { AppToastOverlay } from '@/components/AppToast';
@@ -30,11 +37,25 @@ import {
   resetNavigationToLogin,
 } from '@/utils/sessionNavigation';
 
+installGlobalNavigationGuard();
+
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync();
 }
 
 export default function RootLayout() {
+  const navigationRef = useNavigationContainerRef();
+  const guardPathname = usePathname();
+
+  useEffect(() => {
+    setNavigationGuardRef(navigationRef);
+  }, [navigationRef]);
+
+  useEffect(() => {
+    syncCurrentNavigationPathname(guardPathname);
+  }, [guardPathname]);
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const pathname = usePathname();
   const privacyShieldVisible = useAppPrivacyShield();
   const [fontsLoaded, fontError] = useFonts({
@@ -137,9 +158,13 @@ export default function RootLayout() {
 
   const content = (
     <>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="login" options={{ gestureEnabled: false }} />
-      </Stack>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
       {Platform.OS !== 'web' && <AnimatedSplashOverlay />}
       <IncomingCallOverlay />
       <AppToastOverlay />
@@ -148,11 +173,11 @@ export default function RootLayout() {
   );
 
   return (
-    <SafeAreaProvider style={styles.provider}>
+    <SafeAreaProvider style={[styles.provider, { backgroundColor: theme.background }]}>
       <LanguageProvider>
         {Platform.OS === 'web' ? (
           <View style={styles.webOuterContainer}>
-            <View style={styles.webAppContainer}>
+            <View style={[styles.webAppContainer, { backgroundColor: theme.background }]}>
               {content}
             </View>
           </View>

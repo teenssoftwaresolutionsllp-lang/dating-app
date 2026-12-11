@@ -8,6 +8,7 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 export interface ScrollPickerOption<T = string | number> {
   label: string;
@@ -29,6 +30,8 @@ export function ScrollPicker<T extends string | number>({
   itemHeight = 44,
   visibleItems = 3,
 }: ScrollPickerProps<T>) {
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const scrollViewRef = useRef<ScrollView>(null);
   const selectedIndex = options.findIndex((opt) => opt.value === value);
   const containerHeight = itemHeight * visibleItems;
@@ -62,7 +65,7 @@ export function ScrollPicker<T extends string | number>({
   };
 
   return (
-    <View style={[styles.container, { height: containerHeight }]}>
+    <View style={[styles.container, { height: containerHeight, backgroundColor: isDark ? '#16191E' : '#FAFAFA', borderColor: isDark ? '#262A32' : '#E5E7EB' }]}>
       {/* Middle Selection Highlight Bar */}
       <View
         style={[
@@ -70,6 +73,8 @@ export function ScrollPicker<T extends string | number>({
           {
             top: paddingVertical,
             height: itemHeight,
+            backgroundColor: isDark ? '#112926' : '#E0FDFD',
+            borderColor: isDark ? '#2DD4BF' : '#00F5D4',
           },
         ]}
         pointerEvents="none"
@@ -99,7 +104,7 @@ export function ScrollPicker<T extends string | number>({
               <Text
                 style={[
                   styles.itemText,
-                  isSelected ? styles.selectedItemText : styles.unselectedItemText,
+                  isSelected ? [styles.selectedItemText, { color: theme.text }] : [styles.unselectedItemText, isDark && { color: '#64748B' }],
                 ]}
               >
                 {option.label}

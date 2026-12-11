@@ -5,6 +5,7 @@ import { authStorage } from "@/services/authStorage";
 import { getLastRegisteredPushToken } from "@/services/notificationService";
 import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
 import { resetOnboardingDrafts } from "@/constants/userProfile";
+import { syncAndStoreUserProfile } from "@/services/profileApi";
 import {
   getAccessToken,
   getRefreshToken,
@@ -75,6 +76,20 @@ function extractErrorMessage(errData: any, fallbackMessage: string): string {
     return errData.message;
   }
 
+  if (
+    typeof errData.error === "string" &&
+    errData.error.trim().length > 0
+  ) {
+    return errData.error;
+  }
+
+  if (
+    typeof errData.data?.message === "string" &&
+    errData.data.message.trim().length > 0
+  ) {
+    return errData.data.message;
+  }
+
   return fallbackMessage;
 }
 
@@ -131,6 +146,12 @@ export async function apiRequest<T>(
     );
     const classified = classifyError({ message: rawMessage, status: response.status });
     const error: any = new Error(classified.userMessage);
+    const backendCode =
+      json?.code || json?.error?.code || json?.data?.code;
+    if (backendCode) {
+      error.code = backendCode;
+    }
+    error.rawMessage = rawMessage;
     error.status = response.status;
     error.data = json;
     throw error;
@@ -209,11 +230,12 @@ export interface LogoutResponse {
 export async function sendOtp(
   phone: string,
   countryCode: string = "+91",
+  preferredLanguage?: string,
 ): Promise<SendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
   return apiRequest<SendOtpResponse>("/api/v1/auth/send-otp", {
     method: "POST",
-    body: JSON.stringify({ phone: cleanedPhone, countryCode }),
+    body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
 }
 
@@ -223,11 +245,12 @@ export async function sendOtp(
 export async function resendOtp(
   phone: string,
   countryCode: string = "+91",
+  preferredLanguage?: string,
 ): Promise<ResendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
   return apiRequest<ResendOtpResponse>("/api/v1/auth/resend-otp", {
     method: "POST",
-    body: JSON.stringify({ phone: cleanedPhone, countryCode }),
+    body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
 }
 
@@ -272,6 +295,14 @@ export async function verifyOtp(
       user: response.data?.user,
       isOnboardingCompleted: !response.data?.isNewUser,
     });
+
+    if (!response.data?.isNewUser) {
+      try {
+        await syncAndStoreUserProfile();
+      } catch (e) {
+        console.warn("Profile pre-sync on login warning:", e);
+      }
+    }
   }
 
   return response;

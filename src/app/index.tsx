@@ -5,13 +5,18 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { isUserLoggedIn, getAuthState } from '@/utils/authPersistence';
 import { getLastActiveRoute } from '@/utils/routePersistence';
 import { getOnboardingStatus } from '@/services/profileApi';
 import { resolveOnboardingRoute } from '@/utils/onboardingRoute';
+import { useLanguage } from '@/context/LanguageContext';
+import { syncAndStoreUserProfile } from '@/services/profileApi';
 
 export default function WelcomeScreen() {
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
+  const { isLoading: languageLoading } = useLanguage();
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -47,6 +52,7 @@ export default function WelcomeScreen() {
             // Fallback if offline
           }
 
+          void syncAndStoreUserProfile().catch(() => {});
           router.replace('/(tab)/matches');
           return;
         } else if (authState?.isLoggedIn && active) {
@@ -78,19 +84,19 @@ export default function WelcomeScreen() {
     router.push('/verified-profiles' as any);
   };
 
-  if (checkingAuth) {
+  if (checkingAuth || languageLoading) {
     return (
-      <View style={styles.root}>
-        <StatusBar style="dark" />
+<View style={[styles.root, { backgroundColor: '#ffffff' }]}>      
+  <StatusBar style={isDark ? "light" : "dark"} />
       </View>
     );
   }
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" />
-      <View style={styles.responsiveContainer}>
-        {/* Background Couple Artwork */}
+<View style={[styles.root, { backgroundColor: '#ffffff' }]}>      
+<StatusBar style={isDark ? "light" : "dark"} />
+<View style={[styles.responsiveContainer, { backgroundColor: '#ffffff' }]}>        
+  {/* Background Couple Artwork */}
         <Image
           source={require('@/assets/images/find_perfect_match.png')}
           style={styles.backgroundImage}
@@ -103,11 +109,10 @@ export default function WelcomeScreen() {
         <SafeAreaView style={styles.overlayContainer} edges={['top', 'bottom']}>
           {/* Header Text Section */}
           <View style={styles.headerSection}>
-            <Text style={styles.titleLine1}>{t('onboarding.findMatch.titleLine1')}</Text>
+            <Text style={[styles.titleLine1, { color: '#000000' }]}>{t('onboarding.findMatch.titleLine1')}</Text>
             <Text style={styles.titleLine2}>
               <Text style={styles.pinkText}>{t('onboarding.findMatch.titleLine2Pink')}</Text>
-              <Text style={styles.blackText}>{t('onboarding.findMatch.titleLine2Black')}</Text>
-            </Text>
+              <Text style={[styles.blackText, { color: '#000000' }]}>{t('onboarding.findMatch.titleLine2Black')}</Text>            </Text>
           </View>
 
           {/* Spacer to push button to bottom */}

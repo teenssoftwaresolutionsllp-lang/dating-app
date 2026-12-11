@@ -23,6 +23,8 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 import { updateEducation } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
+import { getProfessionLabel as getLocalizedProfession } from '@/utils/localizationHelpers';
 
 const PROFESSIONS = [
   'Software Engineer',
@@ -50,13 +52,19 @@ const PROFESSIONS = [
 export default function ProfessionScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const { t } = useTranslation();
   const initialDraft = getOnboardingProfileDraft();
   const [selectedProfession, setSelectedProfession] = useState<string | null>(
     initialDraft.profession || null,
   );
   const [error, setError] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const isProfessionValid = Boolean(selectedProfession);
+
+  const getProfessionLabel = (item: string) => {
+    return getLocalizedProfession(item, t);
+  };
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
@@ -111,21 +119,32 @@ export default function ProfessionScreen() {
       return;
     }
 
-    const finalProfession = selectedProfession;
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      const finalProfession = selectedProfession;
 
-    updateOnboardingProfileDraft({ profession: finalProfession });
+      updateOnboardingProfileDraft({ profession: finalProfession });
 
-    await updateEducation({
-      profession: finalProfession,
-      occupation: finalProfession,
-    }).catch((e) => {
-      console.warn('Backend sync warning on profession update:', e);
-    });
+      await updateEducation({
+        profession: finalProfession,
+        occupation: finalProfession,
+      }).catch((e) => {
+        console.warn('Backend sync warning on profession update:', e);
+      });
 
-    router.push({
-      pathname: '/(onboarding)/company',
-      params: { profession: finalProfession },
-    });
+      router.push({
+        pathname: '/(onboarding)/company',
+        params: { profession: finalProfession },
+      });
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
   };
 
   const handleBack = () => {
@@ -137,7 +156,7 @@ export default function ProfessionScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.45} />
 
@@ -148,14 +167,14 @@ export default function ProfessionScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle */}
-            <Text style={styles.title}>{t('onboarding.steps.career.mainTitle')}</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.career.mainTitle')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
               {t('onboarding.steps.career.mainSubtitle')}
             </Text>
 
             {/* Question Heading */}
             <View style={styles.sectionHeaderContainer}>
-              <Text style={styles.sectionTitle}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
                 {t('onboarding.steps.career.professionTitle')}
               </Text>
 
@@ -196,7 +215,8 @@ export default function ProfessionScreen() {
                         {
                           borderColor: isSelected
                             ? theme.primaryButton
-                            : theme.border,
+                            : (isDark ? '#262A32' : theme.border),
+                          backgroundColor: isDark ? '#16191E' : '#FFFFFF',
                         },
                       ]}
                     >
@@ -210,8 +230,8 @@ export default function ProfessionScreen() {
                       )}
                     </View>
 
-                    <Text style={styles.optionText}>
-                      {profession}
+                    <Text style={[styles.optionText, { color: isDark ? '#CBD5E1' : '#374151' }]}>
+                      {getProfessionLabel(profession)}
                     </Text>
                   </TouchableOpacity>
                 );

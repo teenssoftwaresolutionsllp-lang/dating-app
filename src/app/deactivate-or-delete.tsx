@@ -11,11 +11,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { DeactivateShieldIcon } from "@/components/SettingsIcons";
 
 export default function DeactivateOrDeleteScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -25,21 +27,23 @@ export default function DeactivateOrDeleteScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t('deactivateOrDelete.title')}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('deactivateOrDelete.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -49,8 +53,8 @@ export default function DeactivateOrDeleteScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Top Pink Banner */}
-          <View style={styles.bannerContainer}>
-            <Text style={styles.bannerText}>
+          <View style={[styles.bannerContainer, { backgroundColor: isDark ? '#3E1818' : '#FFE4E6' }]}>
+            <Text style={[styles.bannerText, { color: isDark ? '#FCA5A5' : '#1F2937' }]}>
               {t('deactivateOrDelete.banner')}
             </Text>
           </View>
@@ -59,17 +63,17 @@ export default function DeactivateOrDeleteScreen() {
           <View style={styles.cardsContainer}>
             {/* 1. Deactivate Account */}
             <TouchableOpacity
-              style={styles.card}
+              style={[styles.card, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#F1F5F9' }]}
               activeOpacity={0.75}
               onPress={() => router.push("/deactivate-account")}
             >
               <View style={styles.cardLeft}>
                 <View style={styles.iconContainer}>
-                  <DeactivateShieldIcon size={24} color="#14B8A6" />
+                  <DeactivateShieldIcon size={24} color={isDark ? '#2DD4BF' : '#14B8A6'} />
                 </View>
                 <View style={styles.cardTextWrapper}>
-                  <Text style={styles.cardTitle}>{t('deactivateOrDelete.deactivateTitle')}</Text>
-                  <Text style={styles.cardDesc}>
+                  <Text style={[styles.cardTitle, { color: theme.text }]}>{t('deactivateOrDelete.deactivateTitle')}</Text>
+                  <Text style={[styles.cardDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                     {t('deactivateOrDelete.deactivateDesc')}
                   </Text>
                 </View>
@@ -77,14 +81,14 @@ export default function DeactivateOrDeleteScreen() {
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#0D7A74"
+                color={brandIconColor}
                 style={styles.chevron}
               />
             </TouchableOpacity>
 
             {/* 2. Delete Account */}
             <TouchableOpacity
-              style={[styles.card, styles.deleteCard]}
+              style={[styles.card, styles.deleteCard, { backgroundColor: isDark ? '#201216' : '#FFF7F7', borderColor: isDark ? '#3D1C22' : '#FEE2E2' }]}
               activeOpacity={0.75}
               onPress={() => router.push("/delete-account")}
             >
@@ -95,8 +99,8 @@ export default function DeactivateOrDeleteScreen() {
                   <Ionicons name="trash-outline" size={22} color="#EF4444" />
                 </View>
                 <View style={styles.cardTextWrapper}>
-                  <Text style={styles.cardTitle}>{t('deactivateOrDelete.deleteTitle')}</Text>
-                  <Text style={styles.cardDesc}>
+                  <Text style={[styles.cardTitle, { color: theme.text }]}>{t('deactivateOrDelete.deleteTitle')}</Text>
+                  <Text style={[styles.cardDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                     {t('deactivateOrDelete.deleteDesc')}
                   </Text>
                 </View>
@@ -104,7 +108,7 @@ export default function DeactivateOrDeleteScreen() {
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#0D7A74"
+                color="#EF4444"
                 style={styles.chevron}
               />
             </TouchableOpacity>

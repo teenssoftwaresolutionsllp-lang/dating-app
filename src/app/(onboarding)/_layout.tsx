@@ -1,6 +1,7 @@
 import { Stack, useFocusEffect, useNavigation, usePathname } from 'expo-router';
 import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 import {
   OnboardingExitProvider,
   useOnboardingExit,
@@ -12,6 +13,7 @@ import {
 import { setLastActiveRoute } from '@/utils/routePersistence';
 
 function OnboardingStackShell() {
+  const theme = useTheme();
   const pathname = usePathname();
   const navigation = useNavigation();
   const currentStep = extractOnboardingStepFromPathname(pathname);
@@ -87,7 +89,13 @@ function OnboardingStackShell() {
   }, [allowExitRef, currentStep, navigation, openExitModal]);
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+        contentStyle: { backgroundColor: theme.background },
+      }}
+    >
       <Stack.Screen name="set-profile" />
       <Stack.Screen name="birthday" />
       <Stack.Screen name="location" />

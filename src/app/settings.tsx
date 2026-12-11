@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/hooks/use-theme";
 import {
   SubscriptionIcon,
   TermsDocIcon,
@@ -27,11 +28,13 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
+  const { theme, isDark } = useTheme();
 
   // Dialog States
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
   const [showTrustModal, setShowTrustModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
@@ -58,21 +61,23 @@ export default function SettingsScreen() {
     router.push("/deactivate-or-delete");
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Top Header Nav */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{t("settings.title")}</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("settings.title")}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -83,42 +88,42 @@ export default function SettingsScreen() {
         >
           {/* 1. Change Language */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => setShowLanguageModal(true)}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <Ionicons name="language-outline" size={24} color="#0D7A74" />
+                <Ionicons name="language-outline" size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.changeLanguage")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.changeLanguage")}</Text>
             </View>
             <View style={styles.languageBadge}>
-              <Text style={styles.languageBadgeText}>
-                {language === "te" ? "తెలుగు" : "English"}
+              <Text style={[styles.languageBadgeText, { color: brandIconColor }]}>
+                {language === "te" ? "తెలుగు" : language === "hi" ? "हिन्दी" : "English"}
               </Text>
-              <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+              <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
             </View>
           </TouchableOpacity>
 
           {/* 2. Subscription */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => setShowSubscriptionModal(true)}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <SubscriptionIcon size={24} color="#0D7A74" />
+                <SubscriptionIcon size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.subscription")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.subscription")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
           {/* 3. Notifications */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/notification")}
           >
@@ -127,77 +132,92 @@ export default function SettingsScreen() {
                 <Ionicons
                   name="notifications-outline"
                   size={24}
-                  color="#0D7A74"
+                  color={brandIconColor}
                 />
               </View>
-              <Text style={styles.cardText}>{t("settings.notifications")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.notifications")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
           {/* 4. Terms of Use */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/terms-of-use")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <TermsDocIcon size={24} color="#0D7A74" />
+                <TermsDocIcon size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.termsOfUse")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.termsOfUse")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
           {/* 5. Terms and Security */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/terms-and-security")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <TermsDocIcon size={24} color="#0D7A74" />
+                <TermsDocIcon size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.termsAndSecurity")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.termsAndSecurity")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
           {/* 6. Safety Guidelines */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/safety-guidelines")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <SafetyBadgeIcon size={24} color="#0D7A74" />
+                <SafetyBadgeIcon size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.safetyGuidelines")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.safetyGuidelines")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
           {/* 7. Trust Compatibilities */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/trust-compatibility")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <TrustRosetteIcon size={24} color="#0D7A74" />
+                <TrustRosetteIcon size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.trustCompatibility")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.trustCompatibility")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
-          {/* 8. Deactivate and Delete Account */}
+          {/* 8. Help */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
+            activeOpacity={0.75}
+            onPress={() => setShowHelpModal(true)}
+          >
+            <View style={styles.cardLeft}>
+              <View style={styles.iconContainer}>
+                <Ionicons name="help-circle-outline" size={24} color={brandIconColor} />
+              </View>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.help")}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
+          </TouchableOpacity>
+
+          {/* 9. Deactivate and Delete Account */}
+          <TouchableOpacity
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/deactivate-or-delete")}
           >
@@ -209,22 +229,22 @@ export default function SettingsScreen() {
                 {t("settings.deactivateDelete")}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
 
-          {/* 9. Logout */}
+          {/* 10. Logout */}
           <TouchableOpacity
-            style={styles.cardItem}
+            style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
             onPress={() => router.push("/logout")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
-                <Ionicons name="log-out-outline" size={24} color="#0D7A74" />
+                <Ionicons name="log-out-outline" size={24} color={brandIconColor} />
               </View>
-              <Text style={styles.cardText}>{t("settings.logout")}</Text>
+              <Text style={[styles.cardText, { color: theme.text }]}>{t("settings.logout")}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#0D7A74" />
+            <Ionicons name="chevron-forward" size={20} color={brandIconColor} />
           </TouchableOpacity>
         </ScrollView>
 
@@ -236,23 +256,24 @@ export default function SettingsScreen() {
           onRequestClose={() => setShowLanguageModal(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               <View
-                style={[styles.modalIconCircle, { backgroundColor: "#E6FFFA" }]}
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
               >
-                <Ionicons name="language" size={30} color="#0D7A74" />
+                <Ionicons name="language" size={30} color={brandIconColor} />
               </View>
-              <Text style={styles.modalTitle}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t("settings.modals.language.title")}
               </Text>
-              <Text style={styles.modalDesc}>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                 {t("settings.modals.language.desc")}
               </Text>
 
               <TouchableOpacity
                 style={[
                   styles.languageOptionBtn,
-                  language === "en" && styles.languageOptionActive,
+                  { backgroundColor: isDark ? '#22262F' : '#F8FAFC', borderColor: isDark ? '#2D333F' : '#E2E8F0' },
+                  language === "en" && [styles.languageOptionActive, { borderColor: brandIconColor, backgroundColor: isDark ? '#112926' : '#F0FDFA' }],
                 ]}
                 activeOpacity={0.7}
                 onPress={async () => {
@@ -263,20 +284,22 @@ export default function SettingsScreen() {
                 <Text
                   style={[
                     styles.languageOptionText,
-                    language === "en" && styles.languageOptionTextActive,
+                    { color: isDark ? '#F1F5F9' : '#0F172A' },
+                    language === "en" && [styles.languageOptionTextActive, { color: brandIconColor }],
                   ]}
                 >
                   English
                 </Text>
                 {language === "en" && (
-                  <Ionicons name="checkmark-circle" size={20} color="#0D7A74" />
+                  <Ionicons name="checkmark-circle" size={20} color={brandIconColor} />
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[
                   styles.languageOptionBtn,
-                  language === "te" && styles.languageOptionActive,
+                  { backgroundColor: isDark ? '#22262F' : '#F8FAFC', borderColor: isDark ? '#2D333F' : '#E2E8F0' },
+                  language === "te" && [styles.languageOptionActive, { borderColor: brandIconColor, backgroundColor: isDark ? '#112926' : '#F0FDFA' }],
                 ]}
                 activeOpacity={0.7}
                 onPress={async () => {
@@ -287,13 +310,40 @@ export default function SettingsScreen() {
                 <Text
                   style={[
                     styles.languageOptionText,
-                    language === "te" && styles.languageOptionTextActive,
+                    { color: isDark ? '#F1F5F9' : '#0F172A' },
+                    language === "te" && [styles.languageOptionTextActive, { color: brandIconColor }],
                   ]}
                 >
                   తెలుగు (Telugu)
                 </Text>
                 {language === "te" && (
-                  <Ionicons name="checkmark-circle" size={20} color="#0D7A74" />
+                  <Ionicons name="checkmark-circle" size={20} color={brandIconColor} />
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.languageOptionBtn,
+                  { backgroundColor: isDark ? '#22262F' : '#F8FAFC', borderColor: isDark ? '#2D333F' : '#E2E8F0' },
+                  language === "hi" && [styles.languageOptionActive, { borderColor: brandIconColor, backgroundColor: isDark ? '#112926' : '#F0FDFA' }],
+                ]}
+                activeOpacity={0.7}
+                onPress={async () => {
+                  await changeLanguage("hi", true);
+                  setShowLanguageModal(false);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.languageOptionText,
+                    { color: isDark ? '#F1F5F9' : '#0F172A' },
+                    language === "hi" && [styles.languageOptionTextActive, { color: brandIconColor }],
+                  ]}
+                >
+                  हिन्दी (Hindi)
+                </Text>
+                {language === "hi" && (
+                  <Ionicons name="checkmark-circle" size={20} color={brandIconColor} />
                 )}
               </TouchableOpacity>
 
@@ -301,7 +351,7 @@ export default function SettingsScreen() {
                 style={styles.modalSecondaryBtn}
                 onPress={() => setShowLanguageModal(false)}
               >
-                <Text style={styles.modalSecondaryBtnText}>
+                <Text style={[styles.modalSecondaryBtnText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                   {t("settings.modals.language.close")}
                 </Text>
               </TouchableOpacity>
@@ -317,20 +367,20 @@ export default function SettingsScreen() {
           onRequestClose={() => setShowSubscriptionModal(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               <View
-                style={[styles.modalIconCircle, { backgroundColor: "#E6FFFA" }]}
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
               >
-                <SubscriptionIcon size={32} color="#0D7A74" />
+                <SubscriptionIcon size={32} color={brandIconColor} />
               </View>
-              <Text style={styles.modalTitle}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t("settings.modals.subscription.title")}
               </Text>
-              <Text style={styles.modalDesc}>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                 {t("settings.modals.subscription.desc")}
               </Text>
-              <View style={styles.planBadge}>
-                <Text style={styles.planBadgeText}>
+              <View style={[styles.planBadge, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}>
+                <Text style={[styles.planBadgeText, { color: brandIconColor }]}>
                   {t("settings.modals.subscription.activePlan")}
                 </Text>
               </View>
@@ -352,7 +402,7 @@ export default function SettingsScreen() {
                 style={styles.modalSecondaryBtn}
                 onPress={() => setShowSubscriptionModal(false)}
               >
-                <Text style={styles.modalSecondaryBtnText}>
+                <Text style={[styles.modalSecondaryBtnText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                   {t("settings.modals.subscription.close")}
                 </Text>
               </TouchableOpacity>
@@ -368,21 +418,53 @@ export default function SettingsScreen() {
           onRequestClose={() => setShowTrustModal(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               <View
-                style={[styles.modalIconCircle, { backgroundColor: "#E0F2FE" }]}
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#0C2D48' : '#E0F2FE' }]}
               >
                 <TrustRosetteIcon size={32} color="#0284C7" />
               </View>
-              <Text style={styles.modalTitle}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t("settings.modals.trust.title")}
               </Text>
-              <Text style={styles.modalDesc}>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                 {t("settings.modals.trust.desc")}
               </Text>
               <TouchableOpacity
                 style={styles.modalPrimaryBtn}
                 onPress={() => setShowTrustModal(false)}
+              >
+                <Text style={styles.modalPrimaryBtnText}>
+                  {t("settings.modals.trust.gotIt")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Help Modal */}
+        <Modal
+          visible={showHelpModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowHelpModal(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
+              <View
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
+              >
+                <Ionicons name="help-circle-outline" size={32} color={brandIconColor} />
+              </View>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t("settings.help")}
+              </Text>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                {t("settings.helpDesc")}
+              </Text>
+              <TouchableOpacity
+                style={styles.modalPrimaryBtn}
+                onPress={() => setShowHelpModal(false)}
               >
                 <Text style={styles.modalPrimaryBtnText}>
                   {t("settings.modals.trust.gotIt")}
@@ -400,16 +482,16 @@ export default function SettingsScreen() {
           onRequestClose={() => setShowDeleteModal(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               <View
-                style={[styles.modalIconCircle, { backgroundColor: "#FEE2E2" }]}
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#3E1818' : '#FEE2E2' }]}
               >
                 <Ionicons name="trash" size={30} color="#EF4444" />
               </View>
               <Text style={[styles.modalTitle, { color: "#EF4444" }]}>
                 {t("settings.modals.delete.title")}
               </Text>
-              <Text style={styles.modalDesc}>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                 {t("settings.modals.delete.desc")}
               </Text>
               <TouchableOpacity
@@ -424,7 +506,7 @@ export default function SettingsScreen() {
                 style={styles.modalSecondaryBtn}
                 onPress={() => setShowDeleteModal(false)}
               >
-                <Text style={styles.modalSecondaryBtnText}>
+                <Text style={[styles.modalSecondaryBtnText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                   {t("settings.modals.delete.cancel")}
                 </Text>
               </TouchableOpacity>
@@ -440,16 +522,16 @@ export default function SettingsScreen() {
           onRequestClose={() => setShowLogoutModal(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+            <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               <View
-                style={[styles.modalIconCircle, { backgroundColor: "#E6FFFA" }]}
+                style={[styles.modalIconCircle, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
               >
-                <Ionicons name="log-out-outline" size={30} color="#0D7A74" />
+                <Ionicons name="log-out-outline" size={30} color={brandIconColor} />
               </View>
-              <Text style={styles.modalTitle}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t("settings.modals.logout.title")}
               </Text>
-              <Text style={styles.modalDesc}>
+              <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                 {t("settings.modals.logout.desc")}
               </Text>
               <TouchableOpacity
@@ -464,7 +546,7 @@ export default function SettingsScreen() {
                 style={styles.modalSecondaryBtn}
                 onPress={() => setShowLogoutModal(false)}
               >
-                <Text style={styles.modalSecondaryBtnText}>
+                <Text style={[styles.modalSecondaryBtnText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
                   {t("settings.modals.logout.cancel")}
                 </Text>
               </TouchableOpacity>

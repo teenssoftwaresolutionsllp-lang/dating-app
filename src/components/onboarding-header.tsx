@@ -15,15 +15,14 @@ export function OnboardingHeader({
   showExitButton = true,
 }: OnboardingHeaderProps) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const isDark = theme.text.toLowerCase() === '#ffffff';
+  const { isDark } = useTheme();
   const onboardingExit = useOptionalOnboardingExit();
   const percentage = Math.min(Math.max(progress, 0), 1) * 100;
 
   return (
     <View style={styles.container}>
       <View style={styles.row}>
-        <View style={styles.progressBarBackground}>
+        <View style={[styles.progressBarBackground, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]}>
           <View style={[styles.progressBarFill, { width: `${percentage}%` }]} />
         </View>
         {showExitButton && onboardingExit ? (
