@@ -217,7 +217,7 @@ export const en = {
         "dobPlaceholder": "DD/MM/YY",
         "dobError": "Please Enter DOB",
         "heightTitle": "How tall are you?",
-        "feetError": "Feet should be between 4-10.",
+        "feetError": "Feet should be between 4-7.",
         "inchesError": "Inches should be between 0-11."
       },
       "location": {

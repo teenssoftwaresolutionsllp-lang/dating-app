@@ -21,7 +21,6 @@ import {
 } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  LegalFooter,
   PrimaryButton,
   RelationshipArtwork,
 } from "@/components/onboarding";
@@ -536,7 +535,7 @@ export default function OtpScreen() {
                   >
                     {t("auth.otp.verifyButton")}
                   </PrimaryButton>
-                  <LegalFooter />
+                  {/* <LegalFooter /> */}
                 </View>
               </View>
             </SafeAreaView>

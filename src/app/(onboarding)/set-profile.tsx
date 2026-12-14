@@ -431,6 +431,7 @@ export default function SetProfileScreen() {
                     gender === 'Female' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
+                    Keyboard.dismiss();
                     setGender('Female');
                     updateOnboardingProfileDraft({ gender: 'female' });
                     if (genderError) {
@@ -455,6 +456,7 @@ export default function SetProfileScreen() {
                     gender === 'Male' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
+                    Keyboard.dismiss();
                     setGender('Male');
                     updateOnboardingProfileDraft({ gender: 'male' });
                     if (genderError) {
@@ -689,6 +691,8 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 'auto',
     marginBottom: 8,
+    transform: [{ translateY: -40 }],
+
   },
   warningText: {
     fontSize: 13,

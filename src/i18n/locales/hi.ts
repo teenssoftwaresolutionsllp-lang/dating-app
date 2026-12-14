@@ -216,7 +216,7 @@ export const hi = {
         "dobPlaceholder": "दिन/माह/वर्ष",
         "dobError": "कृपया जन्म तिथि दर्ज करें",
         "heightTitle": "आपकी लंबाई कितनी है?",
-        "feetError": "फीट 4-10 के बीच होना चाहिए।",
+        "feetError": "फीट 4-7 के बीच होना चाहिए।",
         "inchesError": "इंच 0-11 के बीच होना चाहिए।"
       },
       "location": {
