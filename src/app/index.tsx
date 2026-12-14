@@ -26,8 +26,13 @@ export default function WelcomeScreen() {
         const lastRoute = await getLastActiveRoute();
         const authState = await getAuthState();
 
-        // If user was in the middle of an onboarding screen (e.g. returning from camera on Android), resume there!
-        if (lastRoute && lastRoute.startsWith('/(onboarding)')) {
+        // If user was in the middle of an onboarding screen (e.g. returning from camera on Android or reopening mid-setup), resume there!
+        if (
+          authState?.isLoggedIn &&
+          authState?.accessToken &&
+          lastRoute &&
+          lastRoute.startsWith('/(onboarding)')
+        ) {
           if (active) {
             router.replace(lastRoute as any);
             return;

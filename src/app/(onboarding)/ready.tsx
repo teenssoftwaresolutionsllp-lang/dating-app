@@ -22,6 +22,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/use-theme";
 import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
+import { useOnboardingExit } from "@/context/OnboardingExitContext";
+import { navigateToPreviousOnboardingStep } from "@/utils/onboardingRoute";
 import { useNavigationSubmitLock } from "@/utils/navigationGuard";
 import {
   completeOnboarding,
@@ -277,6 +279,7 @@ function mergeBackendProfileIntoStored(
 export default function ProfileReadyScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { allowOnboardingNavigationExit } = useOnboardingExit();
   const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -494,10 +497,12 @@ export default function ProfileReadyScreen() {
       await completeOnboarding().catch((e: unknown) => {
         console.warn("Backend sync warning on complete onboarding:", e);
       });
+      allowOnboardingNavigationExit();
       await clearLastActiveRoute();
       await setUserLoggedIn(true, { isOnboardingCompleted: true });
     } catch (err) {
       console.warn("Error completing onboarding:", err);
+      allowOnboardingNavigationExit();
     } finally {
       router.replace("/(tab)/matches" as any);
       navLock.releaseAfterTransition();
@@ -540,7 +545,7 @@ export default function ProfileReadyScreen() {
     >
       <View style={styles.responsiveContainer}>
         {/* Top Animated Progress Bar */}
-        <OnboardingHeader progress={1.0} />
+        <OnboardingHeader progress={1.0} showExitButton={false} />
 
         {/* CELEBRATION BLAST OVERLAY (Ribbons, Stars, Hearts, Ball Shapes ONLY - NO Circle, NO Fog) */}
         <Animated.View
@@ -810,7 +815,7 @@ export default function ProfileReadyScreen() {
                   hitSlop={8}
                   style={styles.editBioBtn}
                 > */}
-                  {/* <Ionicons name={isEditingBio ? 'close' : 'create-outline'} size={15} color="#0D7A74" />
+                {/* <Ionicons name={isEditingBio ? 'close' : 'create-outline'} size={15} color="#0D7A74" />
                   <Text style={styles.editBioBtnText}>
                     {isEditingBio ? 'Cancel' : (profile.about?.trim() ? 'Edit' : 'Add Bio')}
                   </Text> */}
@@ -1068,7 +1073,7 @@ export default function ProfileReadyScreen() {
         >
           <OnboardingFooter
             showBack
-            onBack={() => router.back()}
+            onBack={() => navigateToPreviousOnboardingStep("ready")}
             onNext={handleLetsDate}
             nextText={t('onboarding.steps.ready.letsDate')}
           />

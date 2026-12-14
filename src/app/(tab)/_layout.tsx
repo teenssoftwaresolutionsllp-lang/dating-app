@@ -5,6 +5,7 @@ import { registerForPushNotifications } from '@/services/notificationService';
 import { useTheme } from '@/hooks/use-theme';
 import { authStorage } from '@/services/authStorage';
 import { resetNavigationToLogin } from '@/utils/sessionNavigation';
+import { syncProfileFromServer } from '@/services/profileSync';
 
 export default function TabLayout() {
   const pathname = usePathname();
@@ -26,6 +27,11 @@ export default function TabLayout() {
 
   useEffect(() => {
     void registerForPushNotifications();
+    void authStorage.getToken().then((token) => {
+      if (token) {
+        void syncProfileFromServer().catch(() => {});
+      }
+    });
   }, []);
 
   useEffect(() => {

@@ -30,6 +30,7 @@ export interface PeopleProfilePreview {
   alreadyLiked?: boolean;
   isMatched?: boolean;
   matchId?: string | null;
+  blurPhoto?: boolean;
 }
 
 interface PeopleProfileModalProps {
@@ -49,10 +50,15 @@ export function PeopleProfileModal({
   const brandIconColor = isDark ? "#2DD4BF" : "#0D7A74";
   const [isSavingLike, setIsSavingLike] = useState(false);
   const [likedProfileId, setLikedProfileId] = useState<string | null>(null);
+  const [matchedProfileId, setMatchedProfileId] = useState<string | null>(null);
   const isLiked =
     profile?.alreadyLiked === true || profile?.id === likedProfileId;
+  const isNowMatched =
+    profile?.isMatched === true || profile?.id === matchedProfileId;
 
   useEffect(() => {
+    setMatchedProfileId(null);
+    setLikedProfileId(null);
     if (profile?.id) {
       void viewerService.recordProfileView(profile.id);
     }
@@ -66,6 +72,7 @@ export function PeopleProfileModal({
       const result = await swipeUser(profile.id, "like");
       setLikedProfileId(profile.id);
       if (result.isMatch) {
+        setMatchedProfileId(profile.id);
         Alert.alert(t('modals.itsAMatch'), t('modals.youBothMatch'));
       }
     } catch (error) {
@@ -158,6 +165,7 @@ export function PeopleProfileModal({
                 source={{ uri: formatApiImageUrl(profile.image) }}
                 style={styles.profileImage}
                 resizeMode="cover"
+                blurRadius={profile.blurPhoto && !isNowMatched ? 22 : 0}
               />
             ) : (
               <View style={[styles.profileImage, styles.imagePlaceholder, isDark && { backgroundColor: '#1E232B' }]}>
@@ -173,7 +181,7 @@ export function PeopleProfileModal({
               {profile.subtitle ? (
                 <Text style={[styles.profileSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>{profile.subtitle}</Text>
               ) : null}
-              {profile.isMatched ? (
+              {isNowMatched ? (
                 <View style={[styles.matchBadge, isDark && { backgroundColor: '#112926', borderColor: '#168A62' }]}>
                   <Ionicons name="heart" size={16} color="#168A62" />
                   <Text style={styles.matchBadgeText}>{t('modals.youBothMatch')}</Text>
@@ -181,7 +189,7 @@ export function PeopleProfileModal({
               ) : null}
 
               <View style={styles.actions}>
-                {!profile.isMatched ? (
+                {!isNowMatched ? (
                   <TouchableOpacity
                     style={[styles.actionButton, styles.likeButton]}
                     onPress={() =>

@@ -188,9 +188,9 @@ function loadPersistedJson<T>(
             onAsync(JSON.parse(raw));
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
-  } catch {}
+  } catch { }
 }
 
 function persistJson(key: string, value: unknown) {
@@ -202,9 +202,9 @@ function persistJson(key: string, value: unknown) {
       }
     } else if (FileSystem.documentDirectory) {
       const filePath = `${FileSystem.documentDirectory}${key}`;
-      FileSystem.writeAsStringAsync(filePath, serialized).catch(() => {});
+      FileSystem.writeAsStringAsync(filePath, serialized).catch(() => { });
     }
-  } catch {}
+  } catch { }
 }
 
 function removePersistedJson(key: string) {
@@ -215,9 +215,9 @@ function removePersistedJson(key: string) {
       }
     } else if (FileSystem.documentDirectory) {
       const filePath = `${FileSystem.documentDirectory}${key}`;
-      FileSystem.deleteAsync(filePath, { idempotent: true }).catch(() => {});
+      FileSystem.deleteAsync(filePath, { idempotent: true }).catch(() => { });
     }
-  } catch {}
+  } catch { }
 }
 
 // In-memory persistent user profile state
@@ -225,7 +225,16 @@ let storedProfile: UserProfile = { ...INITIAL_USER_PROFILE };
 let cachedAvatarUri: string | null = null;
 let onboardingProfileDraft: Partial<UserProfile> = {};
 let hasProfileSessionWrites = false;
+let isProfileHydrated = false;
 const userProfileListeners = new Set<(profile: UserProfile) => void>();
+
+export function hasProfileHydrated(): boolean {
+  return isProfileHydrated;
+}
+
+export function setProfileHydrated(value: boolean): void {
+  isProfileHydrated = value;
+}
 
 // Eagerly restore persistent avatar and profile from AsyncStorage
 try {
@@ -239,7 +248,7 @@ try {
         }
       }
     })
-    .catch(() => {});
+    .catch(() => { });
 
   AsyncStorage.getItem(ASYNC_STORAGE_PROFILE_KEY)
     .then((raw) => {
@@ -257,13 +266,16 @@ try {
             if (effectiveAvatar) {
               cachedAvatarUri = effectiveAvatar;
             }
+            if (parsed.name || parsed.avatarUri) {
+              isProfileHydrated = true;
+            }
             userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
           }
-        } catch {}
+        } catch { }
       }
     })
-    .catch(() => {});
-} catch {}
+    .catch(() => { });
+} catch { }
 
 loadPersistedJson<Partial<UserProfile>>(
   PROFILE_STORAGE_KEY,
@@ -277,6 +289,9 @@ loadPersistedJson<Partial<UserProfile>>(
     };
     if (effectiveAvatar) {
       cachedAvatarUri = effectiveAvatar;
+    }
+    if (parsed && (parsed.name || parsed.avatarUri)) {
+      isProfileHydrated = true;
     }
   },
   (parsed) => {
@@ -297,6 +312,9 @@ loadPersistedJson<Partial<UserProfile>>(
     };
     if (effectiveAvatar) {
       cachedAvatarUri = effectiveAvatar;
+    }
+    if (parsed && (parsed.name || parsed.avatarUri)) {
+      isProfileHydrated = true;
     }
     userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
   },
@@ -335,14 +353,14 @@ export function updateStoredUserProfile(
     AsyncStorage.setItem(
       ASYNC_STORAGE_AVATAR_KEY,
       cleanPartial.avatarUri.trim(),
-    ).catch(() => {});
+    ).catch(() => { });
   }
   userProfileListeners.forEach((listener) => listener({ ...storedProfile }));
   persistJson(PROFILE_STORAGE_KEY, storedProfile);
   AsyncStorage.setItem(
     ASYNC_STORAGE_PROFILE_KEY,
     JSON.stringify(storedProfile),
-  ).catch(() => {});
+  ).catch(() => { });
   return { ...storedProfile };
 }
 
@@ -460,6 +478,9 @@ export function resetOnboardingDrafts(): void {
   hasProfileSessionWrites = true;
   hasPartnerSessionWrites = true;
   const preservedAvatar = storedProfile.avatarUri || cachedAvatarUri;
+  isProfileHydrated = false;
+  storedProfile = { ...INITIAL_USER_PROFILE };
+  storedPartnerPreferences = { ...INITIAL_PARTNER_PREFERENCES };
   onboardingProfileDraft = {};
   onboardingPartnerDraft = {};
   removePersistedJson(ONBOARDING_PROFILE_DRAFT_KEY);

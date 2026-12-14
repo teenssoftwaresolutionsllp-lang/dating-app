@@ -19,6 +19,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
 import { CustomTabBar } from './CustomTabBar';
+import { MatchFilterModal } from './MatchFilterModal';
 import { useTranslation } from 'react-i18next';
 import { formatApiImageUrl } from '@/services/api';
 import { viewerService } from '@/services/viewerService';
@@ -285,6 +286,10 @@ export default function DatingProfileScreen() {
   const [cards, setCards] = useState<ProfileCard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const feedPageRef = useRef(1);
+  const hasMorePagesRef = useRef(false);
+  const sessionSeenIdsRef = useRef<Set<string>>(new Set());
   const [matchModalData, setMatchModalData] = useState<{
     name: string | null;
     photo: any;
@@ -292,8 +297,14 @@ export default function DatingProfileScreen() {
     userId: string;
   } | null>(null);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [safetyActionStatus, setSafetyActionStatus] = useState<string | null>(null);
   const [viewersCount, setViewersCount] = useState(0);
+  const cardsRef = useRef<ProfileCard[]>([]);
+
+  React.useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
 
   React.useEffect(() => {
     const unsubscribe = viewerService.subscribe((count) => {
@@ -334,21 +345,30 @@ export default function DatingProfileScreen() {
       }));
   }, []);
 
-  const loadProfiles = React.useCallback(() => {
+  const loadProfiles = React.useCallback((): Promise<ProfileCard[]> => {
     setIsLoading(true);
     setFeedError(null);
-    getDiscoveryFeed()
+    feedPageRef.current = 1;
+    sessionSeenIdsRef.current.clear();
+    return getDiscoveryFeed(1, 20)
       .then((feed) => {
+        hasMorePagesRef.current = feed.length >= 20;
         const mapped = mapFeedToCards(feed);
+        cardsRef.current = mapped;
         setCards(mapped);
         setCurrentProfileIndex(0);
         setCurrentImageIndex(0);
+        if (mapped.length > 0) {
+          setResetNotice(null);
+        }
+        return mapped;
       })
       .catch((error: unknown) => {
         console.warn('Failed to load discovery feed:', error);
         setFeedError(
           error instanceof Error ? error.message : 'Please try again later.',
         );
+        return [];
       })
       .finally(() => setIsLoading(false));
   }, [mapFeedToCards]);
@@ -356,9 +376,13 @@ export default function DatingProfileScreen() {
   useFocusEffect(
     React.useCallback(() => {
       void viewerService.loadViewers();
-      getDiscoveryFeed()
+      feedPageRef.current = 1;
+      sessionSeenIdsRef.current.clear();
+      getDiscoveryFeed(1, 20)
         .then((feed) => {
+          hasMorePagesRef.current = feed.length >= 20;
           const mapped = mapFeedToCards(feed);
+          cardsRef.current = mapped;
           setCards(mapped);
           setCurrentProfileIndex((prev) =>
             mapped.length > 0 && prev < mapped.length ? prev : 0,
@@ -371,13 +395,18 @@ export default function DatingProfileScreen() {
   );
 
   const handleResetSwipes = async () => {
+    setIsLoading(true);
+    setResetNotice(null);
     try {
-      setIsLoading(true);
       await resetDiscoveryFeed();
     } catch (e) {
       console.warn('Reset swipes warning:', e);
-    } finally {
-      loadProfiles();
+    }
+    const loaded = await loadProfiles();
+    if (loaded.length === 0) {
+      setResetNotice(
+        'No eligible profiles available right now — try widening your vibe filters.',
+      );
     }
   };
 
@@ -446,27 +475,55 @@ export default function DatingProfileScreen() {
     scrollToImage(nextIndex);
   };
 
-  // Reject (❌): slide complete screen LEFT and smoothly move to the next profile
-  const handleReject = () => {
-    if (isAnimating || !currentProfile) return;
-    setIsAnimating(true);
-
-    const targetId = currentProfile.userId || currentProfile.id;
-    if (targetId && !currentProfile.alreadyLiked) {
-      swipeUser(targetId, 'dislike').catch((e) => {
-        console.warn('Backend sync warning on swipe dislike:', e);
-      });
+  const advanceAfterCardRemoval = (removedUserId: string) => {
+    if (removedUserId) {
+      sessionSeenIdsRef.current.add(removedUserId);
     }
+    const remainingCards = cardsRef.current.filter(
+      (card) => card.userId !== removedUserId,
+    );
+    cardsRef.current = remainingCards;
+    setCards(remainingCards);
+    setCurrentImageIndex(0);
+    setCurrentProfileIndex(0);
+    scrollViewRef.current?.scrollTo({ x: 0, animated: false });
+
+    if (remainingCards.length === 0 && hasMorePagesRef.current) {
+      const nextPage = feedPageRef.current + 1;
+      feedPageRef.current = nextPage;
+      setIsLoading(true);
+      getDiscoveryFeed(nextPage, 20)
+        .then((feed) => {
+          hasMorePagesRef.current = feed.length >= 20;
+          const mapped = mapFeedToCards(feed).filter(
+            (card) => !sessionSeenIdsRef.current.has(card.userId),
+          );
+          cardsRef.current = mapped;
+          setCards(mapped);
+        })
+        .catch(() => {
+          hasMorePagesRef.current = false;
+        })
+        .finally(() => setIsLoading(false));
+    }
+  };
+
+  const animateOutAndAdvance = (
+    direction: 'left' | 'right',
+    removedUserId: string,
+    onBeforeSlide?: () => void,
+  ) => {
+    const exitX = direction === 'left' ? -cardWidth * 1.25 : cardWidth * 1.25;
+    const enterX = -exitX;
 
     Animated.timing(cardSlideAnim, {
-      toValue: -cardWidth * 1.25,
+      toValue: exitX,
       duration: 220,
       useNativeDriver: true,
     }).start(() => {
-      cardSlideAnim.setValue(cardWidth * 1.25);
-      setCurrentImageIndex(0);
-      scrollViewRef.current?.scrollTo({ x: 0, animated: false });
-      setCurrentProfileIndex((prevIndex) => (prevIndex + 1) % cards.length);
+      onBeforeSlide?.();
+      cardSlideAnim.setValue(enterX);
+      advanceAfterCardRemoval(removedUserId);
 
       Animated.spring(cardSlideAnim, {
         toValue: 0,
@@ -479,7 +536,22 @@ export default function DatingProfileScreen() {
     });
   };
 
-  // Like (❤️): show "Liked" toast notification, slide complete screen RIGHT and smoothly move to the next profile
+  // Reject (❌): slide card LEFT; skip without erasing Likes on already-liked/matched cards
+  const handleReject = () => {
+    if (isAnimating || !currentProfile) return;
+    setIsAnimating(true);
+
+    const targetId = currentProfile.userId || currentProfile.id;
+    if (targetId && !currentProfile.alreadyLiked && !currentProfile.isMatched) {
+      swipeUser(targetId, 'dislike').catch((e) => {
+        console.warn('Backend sync warning on swipe dislike:', e);
+      });
+    }
+
+    animateOutAndAdvance('left', targetId);
+  };
+
+  // Like (❤️): show "Liked" toast notification, slide card RIGHT and remove from active deck
   const handleToggleLike = () => {
     if (isAnimating || !currentProfile || currentProfile.alreadyLiked) return;
     setIsAnimating(true);
@@ -488,22 +560,8 @@ export default function DatingProfileScreen() {
 
     const targetId = currentProfile.userId || currentProfile.id;
     if (targetId) {
-      setCards((currentCards) =>
-        currentCards.map((card) =>
-          card.userId === targetId
-            ? { ...card, alreadyLiked: true }
-            : card,
-        ),
-      );
       swipeUser(targetId, 'like')
         .then((res) => {
-          setCards((currentCards) =>
-            currentCards.map((card) =>
-              card.userId === targetId
-                ? { ...card, isMatched: res.isMatch }
-                : card,
-            ),
-          );
           if (res && res.isMatch) {
             setMatchModalData({
               name: currentProfile.name,
@@ -514,13 +572,6 @@ export default function DatingProfileScreen() {
           }
         })
         .catch((e) => {
-          setCards((currentCards) =>
-            currentCards.map((card) =>
-              card.userId === targetId
-                ? { ...card, alreadyLiked: false, isMatched: false }
-                : card,
-            ),
-          );
           console.warn('Backend sync warning on swipe like:', e);
         });
     }
@@ -538,26 +589,9 @@ export default function DatingProfileScreen() {
       }),
     ]).start();
 
-    Animated.timing(cardSlideAnim, {
-      toValue: cardWidth * 1.25,
-      duration: 220,
-      useNativeDriver: true,
-    }).start(() => {
+    animateOutAndAdvance('right', targetId, () => {
       setShowLikedToast(false);
       setIsLiked(false);
-      cardSlideAnim.setValue(-cardWidth * 1.25);
-      setCurrentImageIndex(0);
-      scrollViewRef.current?.scrollTo({ x: 0, animated: false });
-      setCurrentProfileIndex((prevIndex) => (prevIndex + 1) % cards.length);
-
-      Animated.spring(cardSlideAnim, {
-        toValue: 0,
-        friction: 8,
-        tension: 45,
-        useNativeDriver: true,
-      }).start(() => {
-        setIsAnimating(false);
-      });
     });
   };
 
@@ -572,7 +606,7 @@ export default function DatingProfileScreen() {
         setTimeout(() => {
           setShowSafetyModal(false);
           setSafetyActionStatus(null);
-          handleReject();
+          advanceAfterCardRemoval(targetId);
         }, 1200);
       } catch (err) {
         console.warn('Error blocking user:', err);
@@ -591,7 +625,7 @@ export default function DatingProfileScreen() {
         setTimeout(() => {
           setShowSafetyModal(false);
           setSafetyActionStatus(null);
-          handleReject();
+          advanceAfterCardRemoval(targetId);
         }, 1200);
       } catch (err) {
         console.warn('Error reporting user:', err);
@@ -678,9 +712,17 @@ export default function DatingProfileScreen() {
                 </View>
               )}
 
-              {/* Top Header Bar with Profile Viewers Eye Icon (Matching Reference Image 1) */}
+              {/* Top Header Bar with Quick Filters & Profile Viewers Icons */}
               <View style={[styles.topHeaderNav, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228', borderBottomColor: '#1F2228' }]}>
-                <View style={styles.topHeaderSpacer} />
+                <TouchableOpacity
+                  style={[styles.viewersIconButton, isDark && { backgroundColor: '#1E2024' }]}
+                  onPress={() => setShowFilterModal(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open match preferences"
+                >
+                  <Ionicons name="options-outline" size={20} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.viewersIconButton, isDark && { backgroundColor: '#1E2024' }]}
                   onPress={() => router.push('/profile-viewers' as any)}
@@ -990,25 +1032,21 @@ export default function DatingProfileScreen() {
                 <View style={{ height: 130 }} />
               </ScrollView>
 
-              {/* Floating Action Buttons Overlay (Positioned close to footer with Chat slightly higher matching reference image) */}
-              {(currentProfile.isMatched ||
-                currentProfile.theyLikedYou ||
-                currentProfile.alreadyLiked) && (
-                  <View style={styles.alreadyLikedBadge}>
-                    <Ionicons
-                      name={currentProfile.isMatched ? 'heart' : 'checkmark-circle'}
-                      size={16}
-                      color="#168A62"
-                    />
-                    <Text style={styles.alreadyLikedLabel}>
-                      {currentProfile.isMatched
-                        ? t('matches.itIsAMatch')
-                        : currentProfile.theyLikedYou
-                          ? t('matches.theyLikedYou')
-                          : t('matches.alreadyLiked')}
-                    </Text>
-                  </View>
-                )}
+              {/* Floating Action Buttons Overlay (Never reveal "They liked you" on Matches) */}
+              {(currentProfile.isMatched || currentProfile.alreadyLiked) && (
+                <View style={styles.alreadyLikedBadge}>
+                  <Ionicons
+                    name={currentProfile.isMatched ? 'heart' : 'checkmark-circle'}
+                    size={16}
+                    color="#168A62"
+                  />
+                  <Text style={styles.alreadyLikedLabel}>
+                    {currentProfile.isMatched
+                      ? t('matches.itIsAMatch')
+                      : t('matches.alreadyLiked')}
+                  </Text>
+                </View>
+              )}
               <View style={styles.floatingActionRow}>
                 {/* Dislike / Red X Button (#FFC5C5 outer ring, #EB1B1B inner circle, white X) */}
                 <View style={styles.actionBtnRedOuter}>
@@ -1149,29 +1187,49 @@ export default function DatingProfileScreen() {
                   ? 'Loading profiles…'
                   : feedError
                     ? 'Unable to load profiles'
-                    : 'No more new profiles'}
+                    : 'Good things take a moment ☕💘'}
               </Text>
               {!isLoading && !feedError && (
                 <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>
-                  You've swiped through all available candidates. Tap below to reload and explore profiles again!
+                  We’re lining up more matches for your vibe! Meanwhile, love loves a second glance—ready to see if someone catches your eye now?
                 </Text>
               )}
               {!isLoading && feedError && (
                 <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>{feedError}</Text>
               )}
+              {!isLoading && !feedError && resetNotice && (
+                <Text style={styles.resetNoticeText}>{resetNotice}</Text>
+              )}
               {!isLoading && (
-                <TouchableOpacity
-                  style={styles.refreshProfilesBtn}
-                  onPress={handleResetSwipes}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="refresh-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.refreshProfilesBtnText}>{t('modals.refreshExplore')}</Text>
-                </TouchableOpacity>
+                <>
+                  <TouchableOpacity
+                    style={styles.refreshProfilesBtn}
+                    onPress={handleResetSwipes}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="refresh-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.refreshProfilesBtnText}>See Who’s Waiting</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.adjustFiltersBtn}
+                    onPress={() => setShowFilterModal(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="options-outline" size={16} color="#0D7A74" style={{ marginRight: 6 }} />
+                    <Text style={styles.adjustFiltersBtnText}>Fine-Tune Your Vibe ✨</Text>
+                  </TouchableOpacity>
+                </>
               )}
             </View>
           )}
         </View>
+
+        <MatchFilterModal
+          visible={showFilterModal}
+          onClose={() => setShowFilterModal(false)}
+          onApplied={loadProfiles}
+        />
 
         {/* Bottom Navigation Bar */}
         <CustomTabBar />
@@ -2182,6 +2240,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 22,
     borderRadius: 24,
+    marginTop: 18,
     shadowColor: '#FF6584',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
@@ -2192,5 +2251,26 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  adjustFiltersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  adjustFiltersBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0D7A74',
+  },
+  resetNoticeText: {
+    color: '#0D7A74',
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 12,
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });

@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Defs, Ellipse, Mask, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { compressImageForUpload } from '@/utils/imageCompression';
 
 interface LiveSelfieScannerModalProps {
   visible: boolean;
@@ -54,12 +55,16 @@ export function LiveSelfieScannerModal({
     setCaptureError(null);
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.85,
+        quality: 0.72,
         skipProcessing: false,
       });
 
       if (photo?.uri) {
-        onCapture(photo.uri);
+        const compressedUri = await compressImageForUpload(photo.uri, {
+          maxWidth: 960,
+          compress: 0.72,
+        });
+        onCapture(compressedUri);
         onClose();
       } else {
         setCaptureError('Could not capture photo. Please try again.');
