@@ -1,4 +1,6 @@
-const VALID_ONBOARDING_ROUTES = new Set([
+import { router } from 'expo-router';
+
+export const ONBOARDING_ROUTE_ORDER = [
   'set-profile',
   'birthday',
   'location',
@@ -20,7 +22,11 @@ const VALID_ONBOARDING_ROUTES = new Set([
   'ideal-match',
   'subscription',
   'ready',
-]);
+] as const;
+
+export type OnboardingStepRoute = (typeof ONBOARDING_ROUTE_ORDER)[number];
+
+const VALID_ONBOARDING_ROUTES = new Set<string>(ONBOARDING_ROUTE_ORDER);
 
 const LEGACY_STEP_TO_ROUTE: Record<string, string> = {
   BASIC_DETAILS: 'set-profile',
@@ -36,6 +42,40 @@ const LEGACY_STEP_TO_ROUTE: Record<string, string> = {
   LOOKING_FOR: 'looking-for',
   PREFERENCES: 'looking-for',
 };
+
+export function extractOnboardingStepFromPathname(
+  pathname?: string | null,
+): OnboardingStepRoute | null {
+  if (!pathname) return null;
+  const trimmed = pathname.trim().replace(/\/+$/, '');
+  const segment = trimmed.split('/').filter(Boolean).pop() ?? '';
+  if (VALID_ONBOARDING_ROUTES.has(segment)) {
+    return segment as OnboardingStepRoute;
+  }
+  return null;
+}
+
+export function getPreviousOnboardingStep(
+  currentStep: OnboardingStepRoute,
+): OnboardingStepRoute | null {
+  const index = ONBOARDING_ROUTE_ORDER.indexOf(currentStep);
+  if (index <= 0) return null;
+  return ONBOARDING_ROUTE_ORDER[index - 1];
+}
+
+export function navigateToPreviousOnboardingStep(
+  currentStep: OnboardingStepRoute,
+): void {
+  if (currentStep === 'set-profile') {
+    return;
+  }
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  const previous = getPreviousOnboardingStep(currentStep) ?? 'set-profile';
+  router.replace(`/(onboarding)/${previous}` as any);
+}
 
 /**
  * Resolve a backend onboarding step identifier to a valid Expo Router path.

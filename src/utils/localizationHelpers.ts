@@ -511,13 +511,17 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
 
   // 1. Direct Error Codes (from AI validator / backend)
   if (code === "NO_FACE_DETECTED") return activeT("errors.noFaceDetected");
-  if (code === "FACE_MISMATCH") return activeT("errors.faceMismatch");
+  if (code === "FACE_MISMATCH" || code === "MAIN_PROFILE_MISMATCH") return activeT("errors.faceMismatch");
+  if (code === "GROUP_PHOTO_NOT_ALLOWED") return activeT("errors.groupPhotoNotAllowed");
+  if (code === "INVALID_PRIMARY_PHOTO") return activeT("errors.soloPhotoRequired");
+  if (code === "AI_GENERATED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiGeneratedNotSupported");
   if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") return activeT("errors.invalidGovId");
   if (code === "INVALID_SELFIE") return activeT("errors.invalidSelfie");
-  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") return activeT("errors.lowQualityPhoto");
+  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY" || code === "INVALID_PROFILE_PHOTO" || code === "INVALID_PHOTO") return activeT("errors.lowQualityPhoto");
   if (code === "INVALID_KYC_RESOLUTION") return activeT("errors.lowResolutionGovId");
   if (code === "FILE_TOO_LARGE") return activeT("errors.fileTooLarge");
-  if (code === "INVALID_IMAGE_FORMAT") return activeT("errors.invalidFormat");
+  if (code === "INVALID_IMAGE_FORMAT" || code === "UNSUPPORTED_FILE_TYPE" || code === "UNSUPPORTED_FORMAT") return activeT("errors.invalidFormat");
+  if (code === "GALLERY_LIMIT_EXCEEDED") return activeT("profile.gallery.limitReachedMessage");
   if (code === "DIMENSIONS_TOO_SMALL") return activeT("errors.lowResolutionGovId");
   if (code === "INVALID_DOC_TYPE") return activeT("errors.docTypeMismatch");
   if (code === "DOCUMENT_PHOTO_REQUIRED") return activeT("errors.govIdRequired");
@@ -547,6 +551,27 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   }
 
   // AI Image Validation & Selfie Verification
+  if (code === "KYC_DOB_MISMATCH" || lower.includes("date of birth mismatch")) {
+    const fullMatch = trimmed.match(
+      /profile date of birth\s*\(([^)]+)\)\s*does not match the date of birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (fullMatch) {
+      return activeT("onboarding.steps.verification.dobMismatchFull", {
+        profileDob: fullMatch[1].trim(),
+        docDob: fullMatch[2].trim(),
+      });
+    }
+    const yearMatch = trimmed.match(
+      /profile birth year\s*\(([^)]+)\)\s*does not match the Year of Birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (yearMatch) {
+      return activeT("onboarding.steps.verification.dobMismatchYear", {
+        profileDob: yearMatch[1].trim(),
+        docDob: yearMatch[2].trim(),
+      });
+    }
+    return activeT("onboarding.steps.verification.dobMismatchFallback");
+  }
   if (lower.includes("gender mismatch")) {
     const gmMatch = trimmed.match(
       /You selected\s+([A-Za-z]+)\s+in your profile,\s*but uploaded a\s+([A-Za-z]+)\s+(?:live\s+)?(selfie|Government ID)/i,
@@ -570,6 +595,19 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
       return activeT(key, { expected, detected });
     }
     return activeT("onboarding.steps.verification.genderMismatchFallback");
+  }
+  if (
+    lower.includes("ai-generated") ||
+    lower.includes("ai generated") ||
+    lower.includes("synthetic image")
+  ) {
+    return activeT("errors.aiGeneratedNotSupported");
+  }
+  if (lower.includes("group photo")) {
+    return activeT("errors.groupPhotoNotAllowed");
+  }
+  if (lower.includes("clear solo photo")) {
+    return activeT("errors.soloPhotoRequired");
   }
   if (
     lower.includes("face mismatch") ||
@@ -650,6 +688,8 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   if (
     lower.includes("invalid file format") ||
     lower.includes("invalid image format") ||
+    lower.includes("only image files") ||
+    lower.includes("unsupported") ||
     lower.includes("jpeg, png") ||
     lower.includes("jpeg or png") ||
     lower.includes("webp")

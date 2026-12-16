@@ -78,6 +78,20 @@ export async function confirmAccountDeletion(
   });
 }
 
+export async function abandonIncompleteOnboarding(): Promise<{
+  deleted: boolean;
+  mediaCleanupPending?: boolean;
+  pendingMediaCount?: number;
+}> {
+  return requestAccountData<{
+    deleted: boolean;
+    mediaCleanupPending?: boolean;
+    pendingMediaCount?: number;
+  }>("/api/v1/account/abandon-onboarding", {
+    method: "POST",
+  });
+}
+
 export async function submitProblemReport(
   payload: ProblemReportPayload,
 ): Promise<ProblemReportItem> {

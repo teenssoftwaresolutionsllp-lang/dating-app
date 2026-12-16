@@ -4,6 +4,7 @@ import { socketService } from '@/services/socketService';
 import { badgeService } from '@/services/badgeService';
 import { viewerService } from '@/services/viewerService';
 import { dismissAllAppNotifications } from '@/services/notificationService';
+import { setCachedGalleryPhotos } from '@/services/profileSync';
 
 const PROTECTED_PREFIXES = [
   '/(tab)',
@@ -65,6 +66,7 @@ export async function completeSignOutAndResetToLogin(): Promise<void> {
   }
   badgeService.reset();
   viewerService.reset();
+  setCachedGalleryPhotos([]);
   await dismissAllAppNotifications();
   await authStorage.clearAuth();
   resetNavigationToLogin();

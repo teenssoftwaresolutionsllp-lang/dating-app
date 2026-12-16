@@ -174,6 +174,13 @@ export const en = {
       "slide3Black": " people",
       "next": "Next"
     },
+    "exitModal": {
+      "exitButtonLabel": "Exit onboarding",
+      "title": "Breaking up before the first date? 🥺",
+      "message": "We haven't even introduced you to anyone yet! Walking out now wipes your profile completely. Give love one more minute?",
+      "stay": "Stay",
+      "leave": "Leave"
+    },
     "languageSelection": {
       "title": "Set Your Display Language",
       "subtitle": "Select your preferred language to continue using the app",
@@ -216,6 +223,7 @@ export const en = {
         "subtitle": "Write your birth year to complete your profile",
         "dobPlaceholder": "DD/MM/YY",
         "dobError": "Please Enter DOB",
+        "underageError": "This app is restricted for you. You must be 18 years or older to use Crushzo.",
         "heightTitle": "How tall are you?",
         "feetError": "Feet should be between 4-7.",
         "inchesError": "Inches should be between 0-11."
@@ -440,6 +448,10 @@ export const en = {
         "screenSpoofDetected": "Screen or spoofed selfie detected. Please take a live selfie of your real face.",
         "documentMismatch": "Document Mismatch: You selected {{expected}}, but uploaded a {{detected}} photo. Please upload your selected Government ID ({{expected}}).",
         "unsupportedDocument": "Unsupported Document: {{detected}} is not supported. Please upload your selected Government ID ({{expected}}). Only Aadhaar Card, PAN Card, Passport, or Driving License are accepted.",
+        "dobMismatchFull": "Date of birth mismatch: Your profile date of birth ({{profileDob}}) does not match the date of birth on your Government ID ({{docDob}}). Please enter the exact date of birth shown on your Government ID or upload the correct Government ID.",
+        "dobMismatchYear": "Date of birth mismatch: Your profile birth year ({{profileDob}}) does not match the Year of Birth on your Government ID ({{docDob}}). Please enter the exact date of birth shown on your Government ID or upload the correct Government ID.",
+        "dobMismatchFallback": "Date of birth mismatch: Your profile date of birth does not match the date of birth on your Government ID. Please enter the exact date of birth shown on your Government ID or upload the correct Government ID.",
+        "fixDobButton": "Fix Date of Birth in Profile",
         "docTypes": {
           "aadhaarCard": "Aadhaar Card",
           "panCard": "PAN Card",
@@ -1026,6 +1038,11 @@ export const en = {
     "noFaceDetected": "No human face detected in main profile photo. Please upload a clear photo showing your face.",
     "invalidSelfie": "No face detected or unrelated photo. Please take a clear live selfie of your face directly in the camera.",
     "faceMismatch": "Face mismatch: Your main profile photo does not appear to match your verified selfie. Please upload a clear photo of yourself.",
+    "mainProfileMismatchFallback": "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
+    "photoVerificationFailedTitle": "Photo Verification Failed",
+    "aiGeneratedNotSupported": "AI-generated or synthetic images are not supported. Please upload a real, genuine photo.",
+    "groupPhotoNotAllowed": "Group photo detected: Your main profile photo must show only you (a clear solo photo), without other people.",
+    "soloPhotoRequired": "Your main profile photo must be a clear solo photo of yourself.",
     "lowQualityPhoto": "Photo is too small or low quality. Please select a valid photo.",
     "lowResolutionGovId": "ID photo resolution too low. Please upload a clear, high-resolution photo of your Government ID.",
     "lowQualitySelfie": "Selfie quality too low. Please take a clear, well-lit photo of your face using the front camera.",

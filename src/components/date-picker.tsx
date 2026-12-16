@@ -53,8 +53,7 @@ const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Years range for birthdate (e.g., 100 years back from 18 years ago)
 const currentYear = new Date().getFullYear();
-const YEAR_OPTIONS = Array.from({ length: 90 }, (_, i) => currentYear - 14 - i);
-
+const YEAR_OPTIONS = Array.from({ length: 90 }, (_, i) => currentYear - i);
 export function DatePicker({
   value,
   onChange,

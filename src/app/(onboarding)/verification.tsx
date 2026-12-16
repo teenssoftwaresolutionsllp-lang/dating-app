@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Animated,
   ActivityIndicator,
@@ -12,9 +12,10 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import {
   setLastActiveRoute,
   setPendingVerificationAction,
@@ -33,6 +34,7 @@ import {
 } from "@/components/illustrations/verification-icons";
 import { LiveSelfieScannerModal } from "@/components/LiveSelfieScannerModal";
 import {
+  getKycStatus,
   submitKyc,
   verifyKycDocumentApi,
   verifySelfieApi,
@@ -41,15 +43,24 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from "@/constants/userProfile";
+import { compressImageForUpload } from "@/utils/imageCompression";
 
 type ResolvedVerificationError =
   | { type: "i18n"; key: string }
+  | { type: "underageRestricted" }
   | {
-      type: "genderMismatch";
-      variant: "selfie" | "doc" | "generic";
-      expectedGender: string;
-      detectedGender?: string;
-    }
+    type: "dobMismatch";
+    variant: "full" | "year" | "generic";
+    profileDob?: string;
+    docDob?: string;
+    rawMessage: string;
+  }
+  | {
+    type: "genderMismatch";
+    variant: "selfie" | "doc" | "generic";
+    expectedGender: string;
+    detectedGender?: string;
+  }
   | { type: "genderMismatchFallback"; rawMessage: string }
   | { type: "documentMismatch"; expectedDoc: string; detectedDoc: string }
   | { type: "unsupportedDocument"; expectedDoc: string; detectedDoc: string }
@@ -107,14 +118,48 @@ function resolveVerificationError(
     typeof err === "string"
       ? err
       : err?.rawMessage ||
-        err?.message ||
-        err?.data?.message ||
-        err?.data?.error ||
-        ""
+      err?.message ||
+      err?.data?.message ||
+      err?.data?.error ||
+      ""
   )
     .toString()
     .trim();
   const msg = rawMsg.toLowerCase();
+
+  // Age restriction & DOB mismatch
+  if (code === "UNDERAGE_RESTRICTED" || msg.includes("restricted for you")) {
+    return { type: "underageRestricted" };
+  }
+  if (code === "KYC_DOB_MISMATCH" || msg.includes("date of birth mismatch")) {
+    const fullMatch = rawMsg.match(
+      /profile date of birth\s*\(([^)]+)\)\s*does not match the date of birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (fullMatch) {
+      return {
+        type: "dobMismatch",
+        variant: "full",
+        profileDob: fullMatch[1].trim(),
+        docDob: fullMatch[2].trim(),
+        rawMessage: rawMsg,
+      };
+    }
+
+    const yearMatch = rawMsg.match(
+      /profile birth year\s*\(([^)]+)\)\s*does not match the Year of Birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (yearMatch) {
+      return {
+        type: "dobMismatch",
+        variant: "year",
+        profileDob: yearMatch[1].trim(),
+        docDob: yearMatch[2].trim(),
+        rawMessage: rawMsg,
+      };
+    }
+
+    return { type: "dobMismatch", variant: "generic", rawMessage: rawMsg };
+  }
 
   // 0. Gender mismatch (exact backend error & dynamic localization)
   if (code === "GENDER_MISMATCH" || msg.includes("gender mismatch")) {
@@ -415,6 +460,24 @@ function formatResolvedVerificationError(
   if (resolved.type === "i18n") {
     return t(resolved.key);
   }
+  if (resolved.type === "underageRestricted") {
+    return "This app is restricted for you. You must be 18 years or older to use Crushzo.";
+  }
+  if (resolved.type === "dobMismatch") {
+    if (resolved.variant === "full" && resolved.profileDob && resolved.docDob) {
+      return t("onboarding.steps.verification.dobMismatchFull", {
+        profileDob: resolved.profileDob,
+        docDob: resolved.docDob,
+      });
+    }
+    if (resolved.variant === "year" && resolved.profileDob && resolved.docDob) {
+      return t("onboarding.steps.verification.dobMismatchYear", {
+        profileDob: resolved.profileDob,
+        docDob: resolved.docDob,
+      });
+    }
+    return t("onboarding.steps.verification.dobMismatchFallback");
+  }
   if (resolved.type === "genderMismatch") {
     const expected = translateGenderParam(resolved.expectedGender, t);
     const detected = resolved.detectedGender
@@ -488,6 +551,9 @@ export default function VerificationScreen() {
   const [selfieVerified, setSelfieVerified] = useState(
     Boolean(initialDraft.selfieVerified),
   );
+  const [isKycCompleted, setIsKycCompleted] = useState(
+    Boolean(initialDraft.kycCompleted),
+  );
   const [showGovIdModal, setShowGovIdModal] = useState(false);
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [showLiveSelfieScanner, setShowLiveSelfieScanner] = useState(false);
@@ -500,8 +566,20 @@ export default function VerificationScreen() {
   const errorMessage = resolvedError
     ? formatResolvedVerificationError(resolvedError, t, i18n.language || "en")
     : null;
+  const isUnderageError = resolvedError?.type === "underageRestricted";
+  const isDobMismatchError = resolvedError?.type === "dobMismatch";
 
-  const isVerificationComplete = Boolean(govIdUploaded && selfieVerified);
+  const isVerificationComplete = Boolean(
+    isKycCompleted || (govIdUploaded && selfieVerified),
+  );
+  const isUploadingRef = useRef(false);
+  const isKycCompletedRef = useRef(isKycCompleted);
+  useEffect(() => {
+    isUploadingRef.current = isVerifyingGovId || isVerifyingSelfie;
+  }, [isVerifyingGovId, isVerifyingSelfie]);
+  useEffect(() => {
+    isKycCompletedRef.current = isKycCompleted;
+  }, [isKycCompleted]);
   const [shakeAnim] = React.useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
@@ -553,19 +631,24 @@ export default function VerificationScreen() {
     uri: string,
     method: "upload" | "camera",
   ) => {
+    if (isKycCompletedRef.current) return;
     setIsVerifyingGovId(true);
     setResolvedError(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 1280,
+        compress: 0.78,
+      });
       const formData = new FormData();
       formData.append("documentType", selectedDocType);
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("documentPhoto", blob, "gov_id.jpg");
       } else {
         formData.append("documentPhoto", {
-          uri,
+          uri: uploadUri,
           name: "gov_id.jpg",
           type: "image/jpeg",
         } as any);
@@ -573,20 +656,24 @@ export default function VerificationScreen() {
 
       await verifyKycDocumentApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (store already-compressed URI so Next upload is instant)
       setGovIdMethod(method);
       setGovIdUploaded(true);
-      setGovIdUri(uri);
+      setGovIdUri(uploadUri);
       setResolvedError(null);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded: true,
-        govIdUri: uri,
+        govIdUri: uploadUri,
         govIdMethod: method,
       });
     } catch (err: any) {
       setGovIdUploaded(false);
       setGovIdUri(null);
+      updateOnboardingProfileDraft({
+        govIdUploaded: false,
+        govIdUri: null,
+      });
       setResolvedError(
         resolveVerificationError(
           err,
@@ -604,18 +691,23 @@ export default function VerificationScreen() {
    * Rejects non-face or unrelated photos within seconds.
    */
   const processSelfieImage = async (uri: string) => {
+    if (isKycCompletedRef.current) return;
     setIsVerifyingSelfie(true);
     setResolvedError(null);
     try {
+      const uploadUri = await compressImageForUpload(uri, {
+        maxWidth: 960,
+        compress: 0.72,
+      });
       const formData = new FormData();
 
       if (Platform.OS === "web") {
-        const res = await fetch(uri);
+        const res = await fetch(uploadUri);
         const blob = await res.blob();
         formData.append("selfiePhoto", blob, "selfie.jpg");
       } else {
         formData.append("selfiePhoto", {
-          uri,
+          uri: uploadUri,
           name: "selfie.jpg",
           type: "image/jpeg",
         } as any);
@@ -623,17 +715,21 @@ export default function VerificationScreen() {
 
       await verifySelfieApi(formData);
 
-      // Validation succeeded
+      // Validation succeeded (keep compressed URI so final KYC submit skips slow re-encoding)
       setSelfieVerified(true);
-      setSelfieUri(uri);
+      setSelfieUri(uploadUri);
       setResolvedError(null);
       updateOnboardingProfileDraft({
         selfieVerified: true,
-        selfieUri: uri,
+        selfieUri: uploadUri,
       });
     } catch (err: any) {
       setSelfieVerified(false);
       setSelfieUri(null);
+      updateOnboardingProfileDraft({
+        selfieVerified: false,
+        selfieUri: null,
+      });
       setResolvedError(
         resolveVerificationError(
           err,
@@ -646,6 +742,99 @@ export default function VerificationScreen() {
     }
   };
 
+  const isLocalUriReadable = useCallback(async (uri: string | null): Promise<boolean> => {
+    if (!uri) return false;
+    if (Platform.OS === "web") {
+      if (uri.startsWith("blob:")) {
+        try {
+          const res = await fetch(uri);
+          return res.ok;
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (uri.startsWith("file://") || uri.startsWith("/")) {
+      try {
+        const info = await FileSystem.getInfoAsync(uri);
+        return Boolean(info.exists);
+      } catch {
+        return true;
+      }
+    }
+    return true;
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLastActiveRoute("/(onboarding)/verification");
+
+      let cancelled = false;
+      const syncVerificationState = async () => {
+        if (isUploadingRef.current) return;
+        const latestDraft = getOnboardingProfileDraft();
+
+        if (latestDraft.kycCompleted || isKycCompletedRef.current) {
+          if (!cancelled) {
+            isKycCompletedRef.current = true;
+            setIsKycCompleted(true);
+            setGovIdUploaded(true);
+            setSelfieVerified(true);
+            setShowGovIdModal(false);
+            setShowSelfieModal(false);
+            setShowLiveSelfieScanner(false);
+          }
+          return;
+        }
+
+        const remoteKyc = await getKycStatus();
+        if (!cancelled && remoteKyc?.status?.toLowerCase() === "verified") {
+          isKycCompletedRef.current = true;
+          setIsKycCompleted(true);
+          setGovIdUploaded(true);
+          setSelfieVerified(true);
+          setShowGovIdModal(false);
+          setShowSelfieModal(false);
+          setShowLiveSelfieScanner(false);
+          updateOnboardingProfileDraft({
+            kycCompleted: true,
+            govIdUploaded: true,
+            selfieVerified: true,
+          });
+          return;
+        }
+
+        const draftGovUri = latestDraft.govIdUri ?? null;
+        const draftSelfieUri = latestDraft.selfieUri ?? null;
+
+        if (latestDraft.govIdUploaded) {
+          const readable = await isLocalUriReadable(draftGovUri);
+          if (!cancelled && !readable) {
+            setGovIdUploaded(false);
+            setGovIdUri(null);
+            updateOnboardingProfileDraft({ govIdUploaded: false, govIdUri: null });
+          }
+        }
+
+        if (latestDraft.selfieVerified) {
+          const readable = await isLocalUriReadable(draftSelfieUri);
+          if (!cancelled && !readable) {
+            setSelfieVerified(false);
+            setSelfieUri(null);
+            updateOnboardingProfileDraft({ selfieVerified: false, selfieUri: null });
+          }
+        }
+      };
+
+      void syncVerificationState();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [isLocalUriReadable]),
+  );
+
   useEffect(() => {
     setLastActiveRoute("/(onboarding)/verification");
 
@@ -656,6 +845,7 @@ export default function VerificationScreen() {
           const pendingAction = await getPendingVerificationAction();
 
           if (
+            !isKycCompletedRef.current &&
             pending &&
             !("code" in pending) &&
             !pending.canceled &&
@@ -820,6 +1010,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdPhotos = async () => {
+    if (isKycCompletedRef.current) return;
     setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_upload");
@@ -832,6 +1023,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectGovIdCamera = async () => {
+    if (isKycCompletedRef.current) return;
     setResolvedError(null);
     setShowGovIdModal(false);
     await setPendingVerificationAction("govId_camera");
@@ -844,6 +1036,7 @@ export default function VerificationScreen() {
   };
 
   const handleSelectSelfieCamera = async () => {
+    if (isKycCompletedRef.current) return;
     setResolvedError(null);
     setShowSelfieModal(false);
 
@@ -856,11 +1049,21 @@ export default function VerificationScreen() {
       return;
     }
 
-    // Native: launch in-app front-camera-locked Live Oval Scanner (expo-camera)
-    setShowLiveSelfieScanner(true);
+    // Native: launch in-app front-camera-locked Live Oval Scanner after closing the bottom sheet modal
+    setTimeout(() => {
+      setShowLiveSelfieScanner(true);
+    }, 120);
   };
 
   const handleNext = async () => {
+    if (isKycCompletedRef.current) {
+      if (isSubmitting || !navLock.tryAcquire()) return;
+      setLastActiveRoute("/(onboarding)/photos");
+      router.push("/(onboarding)/photos" as any);
+      navLock.releaseAfterTransition();
+      return;
+    }
+
     const isGovIdMissing = !govIdUploaded || !govIdUri;
     const isSelfieMissing = !selfieVerified || !selfieUri;
 
@@ -922,6 +1125,8 @@ export default function VerificationScreen() {
       }
 
       await submitKyc(formData);
+      isKycCompletedRef.current = true;
+      setIsKycCompleted(true);
       updateOnboardingProfileDraft({
         verificationDocType: selectedDocType,
         govIdUploaded,
@@ -929,6 +1134,7 @@ export default function VerificationScreen() {
         govIdMethod,
         selfieVerified,
         selfieUri,
+        kycCompleted: true,
       });
       setLastActiveRoute("/(onboarding)/photos");
       router.push("/(onboarding)/photos" as any);
@@ -937,12 +1143,19 @@ export default function VerificationScreen() {
       if (__DEV__ && (!err?.status || err.status >= 500)) {
         console.warn("KYC submit error:", err);
       }
-      setResolvedError(
-        resolveVerificationError(
-          err,
-          "onboarding.steps.verification.submitFailed",
-        ),
+      const resolved = resolveVerificationError(
+        err,
+        "onboarding.steps.verification.submitFailed",
       );
+      if (
+        resolved.type === "dobMismatch" ||
+        resolved.type === "underageRestricted"
+      ) {
+        setGovIdUploaded(false);
+        setGovIdUri(null);
+        updateOnboardingProfileDraft({ govIdUploaded: false, govIdUri: null });
+      }
+      setResolvedError(resolved);
       triggerShake();
     } finally {
       setIsSubmitting(false);
@@ -984,9 +1197,13 @@ export default function VerificationScreen() {
             {/* Government ID Item */}
             <TouchableOpacity
               style={styles.cardRow}
-              onPress={() => setShowGovIdModal(true)}
+              onPress={() => {
+                if (!isKycCompleted) {
+                  setShowGovIdModal(true);
+                }
+              }}
               activeOpacity={0.7}
-              disabled={isVerifyingGovId}
+              disabled={isVerifyingGovId || isKycCompleted}
             >
               <View style={styles.iconContainer}>
                 <GovernmentIdIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
@@ -1028,9 +1245,13 @@ export default function VerificationScreen() {
             {/* Selfie Verification Item */}
             <TouchableOpacity
               style={styles.cardRow}
-              onPress={() => setShowSelfieModal(true)}
+              onPress={() => {
+                if (!isKycCompleted) {
+                  setShowSelfieModal(true);
+                }
+              }}
               activeOpacity={0.7}
-              disabled={isVerifyingSelfie}
+              disabled={isVerifyingSelfie || isKycCompleted}
             >
               <View style={styles.iconContainer}>
                 <SelfieScanIcon size={46} color={isDark ? "#2DD4BF" : "#6B7280"} />
@@ -1076,20 +1297,34 @@ export default function VerificationScreen() {
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
-              <Ionicons
-                name="alert-circle"
-                size={18}
-                color={isDark ? "#F87171" : "#EF4444"}
-                style={styles.errorBannerIcon}
-              />
-              <Text
-                style={[
-                  styles.errorBannerText,
-                  isDark && styles.errorBannerTextDark,
-                ]}
-              >
-                {errorMessage}
-              </Text>
+              <View style={styles.errorRowTop}>
+                <Ionicons
+                  name={isUnderageError ? "ban" : "alert-circle"}
+                  size={18}
+                  color={isDark ? "#F87171" : "#EF4444"}
+                  style={styles.errorBannerIcon}
+                />
+                <Text
+                  style={[
+                    styles.errorBannerText,
+                    isDark && styles.errorBannerTextDark,
+                  ]}
+                >
+                  {errorMessage}
+                </Text>
+              </View>
+              {isDobMismatchError && (
+                <TouchableOpacity
+                  style={styles.fixDobButton}
+                  onPress={() => router.push("/(onboarding)/birthday" as any)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="calendar-outline" size={15} color="#0F766E" />
+                  <Text style={styles.fixDobButtonText}>
+                    {t("onboarding.steps.verification.fixDobButton")}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </Animated.View>
           )}
 
@@ -1553,8 +1788,6 @@ const styles = StyleSheet.create({
   },
 
   errorContainer: {
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FECACA",
@@ -1562,6 +1795,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 16,
+    width: "100%",
+  },
+
+  errorRowTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     width: "100%",
   },
 
@@ -1585,6 +1824,27 @@ const styles = StyleSheet.create({
 
   errorBannerTextDark: {
     color: "#FCA5A5",
+  },
+
+  fixDobButton: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#0F766E",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+
+  fixDobButtonText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0F766E",
+    fontFamily: "DM_Sans_700Bold",
   },
 
   docTypeRow: {

@@ -8,10 +8,12 @@
     "scheme": "datingapp",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.munagasravani.datingapp",
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
-        "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls."
+        "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -66,6 +68,7 @@
           "cameraPermission": "Allow Dating App to access your camera for live KYC selfie verification and video calls."
         }
       ],
+      "./plugins/withScreenProtection",
       [
         "expo-build-properties",
         {
@@ -90,7 +93,7 @@
     },
     "extra": {
       "router": {},
-      "apiUrl":"https://dating-be-p9nx.onrender.com",
+      "apiUrl": "https://dating-be-p9nx.onrender.com",
       "eas": {
         "projectId": "22452a08-6583-47a2-bfe8-af70dfbd84bd"
       }
