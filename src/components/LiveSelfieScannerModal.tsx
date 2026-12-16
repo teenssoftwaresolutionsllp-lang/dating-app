@@ -25,6 +25,24 @@ export function LiveSelfieScannerModal({
   onClose,
   onCapture,
 }: LiveSelfieScannerModalProps) {
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      {visible ? (
+        <LiveSelfieScannerContent onClose={onClose} onCapture={onCapture} />
+      ) : null}
+    </Modal>
+  );
+}
+
+function LiveSelfieScannerContent({
+  onClose,
+  onCapture,
+}: Omit<LiveSelfieScannerModalProps, 'visible'>) {
   const cameraRef = useRef<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [isCapturing, setIsCapturing] = useState(false);
@@ -33,16 +51,10 @@ export function LiveSelfieScannerModal({
   const { width, height } = useWindowDimensions();
 
   useEffect(() => {
-    if (visible) {
-      setCaptureError(null);
-      setIsCapturing(false);
-      if (permission && !permission.granted && permission.canAskAgain) {
-        void requestPermission();
-      }
-    } else {
-      setCameraReady(false);
+    if (permission && !permission.granted && permission.canAskAgain) {
+      void requestPermission();
     }
-  }, [visible, permission, requestPermission]);
+  }, [permission, requestPermission]);
 
   const ovalRx = Math.min(width * 0.36, 145);
   const ovalRy = Math.min(height * 0.23, 195);
@@ -80,13 +92,7 @@ export function LiveSelfieScannerModal({
   const hasPermission = Boolean(permission?.granted);
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View style={styles.root}>
+    <View style={styles.root}>
         {hasPermission ? (
           <View style={styles.cameraContainer}>
             {/* Strictly locked to front camera: no camera-switch option */}
@@ -240,8 +246,7 @@ export function LiveSelfieScannerModal({
             </View>
           </SafeAreaView>
         )}
-      </View>
-    </Modal>
+    </View>
   );
 }
 

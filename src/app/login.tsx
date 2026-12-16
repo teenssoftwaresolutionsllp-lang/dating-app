@@ -18,7 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/context/LanguageContext';
-import { LegalFooter, PrimaryButton, RelationshipArtwork } from '@/components/onboarding';
+import { PrimaryButton, RelationshipArtwork } from '@/components/onboarding';
 import { useTheme } from '@/hooks/use-theme';
 import { sendOtp } from '@/utils/api';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
@@ -261,7 +261,7 @@ export default function LoginScreen() {
                     {t('auth.login.loginButton')}
                   </PrimaryButton>
 
-                  <LegalFooter />
+                  {/* <LegalFooter /> */}
                 </View>
               </View>
             </SafeAreaView>

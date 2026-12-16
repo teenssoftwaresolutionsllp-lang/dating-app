@@ -228,9 +228,7 @@ export default function BirthdayScreen() {
     const dobString = `${y}-${m}-${d}`;
 
     if (!isAtLeastAge(dobString, 18)) {
-      setDobError(
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
-      );
+      setDobError(t('onboarding.steps.birthday.underageError'));
       triggerDobShake();
       return;
     }
@@ -257,9 +255,13 @@ export default function BirthdayScreen() {
       router.push('/location');
       didNavigate = true;
     } catch (err: any) {
+      const rawMsg = String(err?.rawMessage || err?.message || '').toLowerCase();
+      const isUnderageErr =
+        err?.code === 'UNDERAGE_RESTRICTED' || rawMsg.includes('restricted for you');
       setDobError(
-        err?.message ||
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
+        isUnderageErr
+          ? t('onboarding.steps.birthday.underageError')
+          : err?.message || t('onboarding.steps.birthday.underageError'),
       );
       triggerDobShake();
     } finally {
@@ -294,9 +296,7 @@ export default function BirthdayScreen() {
       dateOfBirth: dobString,
     });
     if (!isAtLeastAge(dobString, 18)) {
-      setDobError(
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
-      );
+      setDobError(t('onboarding.steps.birthday.underageError'));
       triggerDobShake();
       return;
     }

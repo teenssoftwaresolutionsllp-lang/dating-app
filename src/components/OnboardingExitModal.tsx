@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 interface OnboardingExitModalProps {
   visible: boolean;
@@ -29,6 +30,8 @@ export function OnboardingExitModal({
   onLeave,
 }: OnboardingExitModalProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
@@ -64,7 +67,13 @@ export function OnboardingExitModal({
         if (!isLeaving) onStay();
       }}
     >
-      <Animated.View style={[styles.backdrop, { opacity: opacityAnim }]}>
+      <Animated.View
+        style={[
+          styles.backdrop,
+          isDark && { backgroundColor: 'rgba(0, 0, 0, 0.72)' },
+          { opacity: opacityAnim },
+        ]}
+      >
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
@@ -74,6 +83,11 @@ export function OnboardingExitModal({
         <Animated.View
           style={[
             styles.card,
+            isDark && {
+              backgroundColor: theme.modalBackground,
+              borderWidth: 1,
+              borderColor: theme.cardBorder,
+            },
             {
               opacity: opacityAnim,
               transform: [{ scale: scaleAnim }],
@@ -81,21 +95,43 @@ export function OnboardingExitModal({
           ]}
         >
           <View style={styles.badgeWrapper}>
-            <View style={styles.heartBadge}>
+            <View
+              style={[
+                styles.heartBadge,
+                isDark && {
+                  backgroundColor: '#2B141D',
+                  borderColor: 'rgba(255, 59, 107, 0.35)',
+                },
+              ]}
+            >
               <Ionicons name="heart" size={30} color="#FF3B6B" />
             </View>
-            <View style={styles.sparkleBadge}>
-              <Ionicons name="sparkles" size={14} color="#00B8BE" />
+            <View
+              style={[
+                styles.sparkleBadge,
+                isDark && {
+                  backgroundColor: '#0F292B',
+                  borderColor: theme.modalBackground,
+                },
+              ]}
+            >
+              <Ionicons
+                name="sparkles"
+                size={14}
+                color={isDark ? '#2DD4BF' : '#00B8BE'}
+              />
             </View>
           </View>
 
-          <Text style={styles.title}>
+          <Text style={[styles.title, isDark && { color: theme.text }]}>
             {t('onboarding.exitModal.title', {
               defaultValue: 'Breaking up before the first date? 🥺',
             })}
           </Text>
 
-          <Text style={styles.message}>
+          <Text
+            style={[styles.message, isDark && { color: theme.textSecondary }]}
+          >
             {t('onboarding.exitModal.message', {
               defaultValue:
                 "We haven't even introduced you to anyone yet! Walking out now wipes your profile completely. Give love one more minute?",
@@ -103,15 +139,39 @@ export function OnboardingExitModal({
           </Text>
 
           {errorMessage ? (
-            <View style={styles.errorBanner}>
-              <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
-              <Text style={styles.errorText}>{errorMessage}</Text>
+            <View
+              style={[
+                styles.errorBanner,
+                isDark && {
+                  backgroundColor: '#2D1515',
+                  borderWidth: 1,
+                  borderColor: '#7F1D1D',
+                },
+              ]}
+            >
+              <Ionicons
+                name="alert-circle-outline"
+                size={16}
+                color={isDark ? '#F87171' : '#DC2626'}
+              />
+              <Text
+                style={[styles.errorText, isDark && { color: '#FCA5A5' }]}
+              >
+                {errorMessage}
+              </Text>
             </View>
           ) : null}
 
           <View style={styles.buttonRow}>
             <TouchableOpacity
-              style={[styles.leaveButton, isLeaving && styles.buttonDisabled]}
+              style={[
+                styles.leaveButton,
+                isDark && {
+                  backgroundColor: theme.cardSecondary,
+                  borderColor: theme.cardBorder,
+                },
+                isLeaving && styles.buttonDisabled,
+              ]}
               onPress={onLeave}
               disabled={isLeaving}
               activeOpacity={0.8}
@@ -121,9 +181,17 @@ export function OnboardingExitModal({
               })}
             >
               {isLeaving ? (
-                <ActivityIndicator size="small" color="#6B7280" />
+                <ActivityIndicator
+                  size="small"
+                  color={isDark ? theme.textSecondary : '#6B7280'}
+                />
               ) : (
-                <Text style={styles.leaveButtonText}>
+                <Text
+                  style={[
+                    styles.leaveButtonText,
+                    isDark && { color: theme.text },
+                  ]}
+                >
                   {t('onboarding.exitModal.leave', {
                     defaultValue: 'Leave',
                   })}
@@ -132,7 +200,11 @@ export function OnboardingExitModal({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.stayButton, isLeaving && styles.buttonDisabled]}
+              style={[
+                styles.stayButton,
+                isDark && { backgroundColor: theme.primaryButton },
+                isLeaving && styles.buttonDisabled,
+              ]}
               onPress={onStay}
               disabled={isLeaving}
               activeOpacity={0.85}

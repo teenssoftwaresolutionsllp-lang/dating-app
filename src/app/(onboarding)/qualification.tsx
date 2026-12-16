@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   },
   topBar: {
     paddingHorizontal: 24,
-    paddingTop: 5,
+    paddingTop: 0,
     paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',

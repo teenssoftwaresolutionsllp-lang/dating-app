@@ -66,6 +66,7 @@ import {
   getEducationLabel,
   getProfessionLabel,
   getRelationshipLabel,
+  getLocalizedErrorMessage,
 } from "@/utils/localizationHelpers";
 
 interface MeScreenProps {
@@ -182,6 +183,10 @@ export default function MeScreen({
     useState<ProfilePhotoItem | null>(null);
   const [showGalleryMenuModal, setShowGalleryMenuModal] = useState(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
+  const [photoAlert, setPhotoAlert] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [hasSyncedProfile, setHasSyncedProfile] = useState(() =>
@@ -355,6 +360,22 @@ export default function MeScreen({
     }
   };
 
+  const resolvePhotoErrorMessage = (err: any, fallbackKey: string): string => {
+    if (err?.code) {
+      return getLocalizedErrorMessage(err, t);
+    }
+    if (err?.rawMessage) {
+      const fromRaw = getLocalizedErrorMessage({ message: err.rawMessage }, t);
+      if (fromRaw && fromRaw !== t("errors.generalError")) {
+        return fromRaw;
+      }
+    }
+    if (err?.message && err.message !== t("errors.generalError")) {
+      return err.message;
+    }
+    return t(fallbackKey);
+  };
+
   const handlePhotoSelected = async (uri: string) => {
     if (photoSheetMode === "add_gallery") {
       setGalleryBusyId("adding");
@@ -369,10 +390,13 @@ export default function MeScreen({
         syncPhotosFromServer(latestPhotos);
         triggerToast("profile.gallery.addedSuccess");
       } catch (e: any) {
-        Alert.alert(
-          t("profile.gallery.uploadFailedTitle"),
-          e?.message || t("profile.gallery.uploadFailedMessage"),
-        );
+        setPhotoAlert({
+          title: t("profile.gallery.uploadFailedTitle"),
+          message: resolvePhotoErrorMessage(
+            e,
+            "profile.gallery.uploadFailedMessage",
+          ),
+        });
       } finally {
         setGalleryBusyId(null);
       }
@@ -391,10 +415,13 @@ export default function MeScreen({
         }
         triggerToast("profile.gallery.updatedSuccess");
       } catch (e: any) {
-        Alert.alert(
-          t("profile.gallery.updateFailedTitle"),
-          e?.message || t("profile.gallery.updateFailedMessage"),
-        );
+        setPhotoAlert({
+          title: t("profile.gallery.updateFailedTitle"),
+          message: resolvePhotoErrorMessage(
+            e,
+            "profile.gallery.updateFailedMessage",
+          ),
+        });
       } finally {
         setGalleryBusyId(null);
         setSelectedGalleryPhoto(null);
@@ -424,11 +451,13 @@ export default function MeScreen({
       updateStoredUserProfile({ avatarUri: previousAvatar });
       setProfile((prev) => ({ ...prev, avatarUri: previousAvatar }));
       setEditForm((prev) => ({ ...prev, avatarUri: previousAvatar }));
-      Alert.alert(
-        "Photo Verification Failed",
-        e?.message ||
-        "Main profile photo must match your verified KYC selfie. Please upload a clear photo of yourself.",
-      );
+      setPhotoAlert({
+        title: t("errors.photoVerificationFailedTitle"),
+        message: resolvePhotoErrorMessage(
+          e,
+          "errors.mainProfileMismatchFallback",
+        ),
+      });
     }
   };
 
@@ -1888,6 +1917,81 @@ export default function MeScreen({
           </View>
         </Modal>
 
+        {/* Themed Photo Upload / Validation Alert Modal */}
+        <Modal
+          visible={Boolean(photoAlert)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPhotoAlert(null)}
+        >
+          <TouchableWithoutFeedback onPress={() => setPhotoAlert(null)}>
+            <View style={styles.confirmBackdrop}>
+              <TouchableWithoutFeedback>
+                <View
+                  style={[
+                    styles.confirmCard,
+                    isDark && {
+                      backgroundColor: '#000000',
+                      borderWidth: 1,
+                      borderColor: '#262A32',
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.confirmIconCircle,
+                      isDark && {
+                        backgroundColor: '#000000',
+                        borderWidth: 1,
+                        borderColor: '#262A32',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={24}
+                      color="#DC2626"
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.confirmTitle,
+                      { textAlign: 'center' },
+                      isDark && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {photoAlert?.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.confirmMessage,
+                      isDark && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {photoAlert?.message}
+                  </Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.photoAlertOkBtn,
+                      isDark && {
+                        backgroundColor: '#000000',
+                        borderWidth: 1,
+                        borderColor: '#262A32',
+                      },
+                    ]}
+                    onPress={() => setPhotoAlert(null)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.photoAlertOkText}>
+                      {t('common.ok')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+
         {showTabBar && <CustomTabBar />}
       </View>
     </SafeAreaView>
@@ -2735,6 +2839,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   confirmDeleteText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    fontFamily: "DM_Sans_700Bold",
+  },
+  photoAlertOkBtn: {
+    width: "100%",
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: "#0D9488",
+    alignItems: "center",
+  },
+  photoAlertOkText: {
     fontSize: 14,
     fontWeight: "700",
     color: "#FFFFFF",
