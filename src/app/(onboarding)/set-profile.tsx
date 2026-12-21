@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,37 +9,168 @@ import {
   Platform,
   Animated,
   Dimensions,
+  KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 // import { Image } from 'expo-image';
 
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import { Image } from 'expo-image';
-import { updateStoredUserProfile } from '@/constants/userProfile';
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
+import { useTranslation } from 'react-i18next';
+import { useOnboardingExit } from '@/context/OnboardingExitContext';
 
 export default function SetProfileScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const navLock = useNavigationSubmitLock();
   const theme = useTheme();
-  const [userName, setUserName] = useState('');
-  const [gender, setGender] = useState<'Female' | 'Male' | null>(null);
+  const isDark = Boolean(theme.isDark);
+  const { t } = useTranslation();
+  const { openExitModal, allowExitRef } = useOnboardingExit();
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
+      if (allowExitRef.current) return;
+      const actionType = e?.data?.action?.type;
+      if (
+        actionType !== 'GO_BACK' &&
+        actionType !== 'POP' &&
+        actionType !== 'POP_TO_TOP'
+      ) {
+        return;
+      }
+      e.preventDefault();
+      openExitModal();
+    });
+    return unsubscribe;
+  }, [allowExitRef, navigation, openExitModal]);
+  const initialDraft = getOnboardingProfileDraft();
+  const initialGender =
+    initialDraft.gender?.toLowerCase() === 'female'
+      ? 'Female'
+      : initialDraft.gender?.toLowerCase() === 'male'
+        ? 'Male'
+        : null;
+  const [userName, setUserName] = useState(initialDraft.name ?? '');
+  const [gender, setGender] = useState<'Female' | 'Male' | null>(initialGender);
   const [isFocused, setIsFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [userNameError, setUserNameError] = useState(false);
   const [genderError, setGenderError] = useState(false);
+  const [bioError, setBioError] = useState(false);
 
-  const [bio, setBio] = useState('');
+  const [bio, setBio] = useState(initialDraft.about ?? '');
   const [isBioFocused, setIsBioFocused] = useState(false);
+  const isBioFocusedRef = useRef(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const keyboardHeightRef = useRef(0);
 
-  const isComplete = Boolean(userName.trim() && gender);
+  const isComplete = Boolean(userName.trim() && gender && bio.trim());
 
-  const [userNameShakeAnim] = useState(() => new Animated.Value(0));
-  const [genderShakeAnim] = useState(() => new Animated.Value(0));
-  const [initialHeight] = useState(() => Dimensions.get('window').height);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const bioSectionYRef = useRef<number | null>(null);
+  const savedScrollYRef = useRef(0);
+  const currentScrollYRef = useRef(0);
+  const userNameShakeAnim = useRef(new Animated.Value(0)).current;
+  const genderShakeAnim = useRef(new Animated.Value(0)).current;
+  const bioShakeAnim = useRef(new Animated.Value(0)).current;
+
+  const scrollToBio = () => {
+    const doScroll = () => {
+      if (bioSectionYRef.current !== null && scrollViewRef.current) {
+        scrollViewRef.current.scrollTo({
+          y: Math.max(0, bioSectionYRef.current - 16),
+          animated: true,
+        });
+      } else {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }
+    };
+
+    doScroll();
+    requestAnimationFrame(doScroll);
+    setTimeout(doScroll, 100);
+    setTimeout(doScroll, 250);
+  };
+
+  const restoreOriginalPosition = () => {
+    const doRestore = () => {
+      if (scrollViewRef.current) {
+        scrollViewRef.current.scrollTo({
+          y: Math.max(0, savedScrollYRef.current),
+          animated: true,
+        });
+      }
+    };
+
+    doRestore();
+    requestAnimationFrame(doRestore);
+    setTimeout(doRestore, 100);
+  };
+
+  const handleBioFocus = () => {
+    if (!isBioFocusedRef.current && keyboardHeightRef.current === 0) {
+      savedScrollYRef.current = currentScrollYRef.current;
+    }
+    setIsBioFocused(true);
+    isBioFocusedRef.current = true;
+    scrollToBio();
+  };
+
+  const handleBioBlur = () => {
+    setIsBioFocused(false);
+    isBioFocusedRef.current = false;
+    if (keyboardHeightRef.current === 0) {
+      restoreOriginalPosition();
+    }
+  };
+
+  useEffect(() => {
+    const onKeyboardShow = (e: any) => {
+      const height = e?.endCoordinates?.height || 0;
+      keyboardHeightRef.current = height;
+      setKeyboardHeight(height);
+      if (isBioFocusedRef.current) {
+        scrollToBio();
+      }
+    };
+
+    const onKeyboardHide = () => {
+      keyboardHeightRef.current = 0;
+      setKeyboardHeight(0);
+      restoreOriginalPosition();
+    };
+
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      onKeyboardShow
+    );
+    const didShowSub =
+      Platform.OS === 'ios'
+        ? Keyboard.addListener('keyboardDidShow', onKeyboardShow)
+        : null;
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      onKeyboardHide
+    );
+
+    return () => {
+      showSub.remove();
+      didShowSub?.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const triggerUserNameShake = () => {
     userNameShakeAnim.setValue(0);
@@ -123,26 +254,83 @@ export default function SetProfileScreen() {
     ]).start();
   };
 
+  const triggerBioShake = () => {
+    bioShakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(bioShakeAnim, {
+        toValue: -8,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: 8,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: -6,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: 6,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: -3,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: 3,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bioShakeAnim, {
+        toValue: 0,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
   const handleNext = async () => {
     if (!userName.trim()) {
       setUserNameError(true);
       setGenderError(false);
+      setBioError(false);
       triggerUserNameShake();
       return;
     }
+
     if (!gender) {
       setGenderError(true);
+      setUserNameError(false);
+      setBioError(false);
       triggerGenderShake();
       return;
     }
-    if (isSubmitting) return;
+
+    if (!bio.trim()) {
+      setBioError(true);
+      setUserNameError(false);
+      setGenderError(false);
+      triggerBioShake();
+      return;
+    }
+
+    if (isSubmitting || !navLock.tryAcquire()) {
+      return;
+    }
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       const selectedGender = gender.toLowerCase();
-      updateStoredUserProfile({
+      updateOnboardingProfileDraft({
         name: userName.trim(),
         gender: selectedGender,
-        about: bio.trim() || undefined,
+        about: bio.trim(),
       });
       await updateCurrentProfile({
         name: userName.trim(),
@@ -155,31 +343,54 @@ export default function SetProfileScreen() {
         pathname: '/(onboarding)/birthday',
         params: { name: userName.trim(), gender: selectedGender },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { height: initialHeight, minHeight: initialHeight }]}>
-      <View style={[styles.centerContainer, { height: initialHeight, minHeight: initialHeight }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.05} />
 
-        <View style={styles.keyboardView}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardView}
+        >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            ref={scrollViewRef}
+            onScroll={(e) => {
+              currentScrollYRef.current = e.nativeEvent.contentOffset.y;
+              if (!isBioFocusedRef.current && keyboardHeightRef.current === 0) {
+                savedScrollYRef.current = e.nativeEvent.contentOffset.y;
+              }
+            }}
+            scrollEventThrottle={16}
+            contentContainerStyle={[
+              styles.scrollContent,
+              (isBioFocused || keyboardHeight > 0) && {
+                paddingBottom: Math.max(keyboardHeight + 60, 320),
+              },
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title */}
-            <Text style={styles.title}>Set Profile</Text>
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.setProfile.title')}</Text>
 
             {/* User Name Section */}
             <View style={styles.inputSection}>
-              <Text style={styles.label}>User Name</Text>
+              <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.setProfile.nameLabel')}</Text>
               <View
                 style={[
                   styles.inputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isFocused && styles.inputContainerFocused,
                   userNameError && styles.inputContainerError,
                 ]}
@@ -187,20 +398,22 @@ export default function SetProfileScreen() {
                 <TextInput
                   style={[
                     styles.textInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     userNameError && styles.textInputError,
                   ]}
                   value={userName}
                   onChangeText={(text) => {
                     const cleaned = text.replace(/\s/g, '');
                     setUserName(cleaned);
+                    updateOnboardingProfileDraft({ name: cleaned });
                     if (userNameError && cleaned.length > 0) {
                       setUserNameError(false);
                     }
                   }}
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
-                  placeholder="Enter user name"
-                  placeholderTextColor={userNameError ? '#9CA3AF' : '#9CA3AF'}
+                  placeholder={t('onboarding.steps.setProfile.namePlaceholder')}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -209,7 +422,7 @@ export default function SetProfileScreen() {
                 />
               </View>
               <Text style={styles.helperText}>
-               Letters, numbers & special characters only. No spaces
+                {t('onboarding.steps.setProfile.nameHelper')}
               </Text>
               {userNameError && (
                 <Animated.Text
@@ -220,24 +433,27 @@ export default function SetProfileScreen() {
                     },
                   ]}
                 >
-                  Enter User Name
+                  {t('onboarding.steps.setProfile.nameError')}
                 </Animated.Text>
               )}
             </View>
 
             {/* You Are Section */}
             <View style={styles.genderSection}>
-              <Text style={styles.sectionTitle}>You Are</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('onboarding.steps.setProfile.genderLabel')}</Text>
 
               <View style={styles.genderCardsRow}>
                 {/* Female Card */}
                 <TouchableOpacity
                   style={[
                     styles.genderCard,
-                    gender === 'Female' && styles.genderCardSelected,
+                    { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                    gender === 'Female' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
+                    Keyboard.dismiss();
                     setGender('Female');
+                    updateOnboardingProfileDraft({ gender: 'female' });
                     if (genderError) {
                       setGenderError(false);
                     }
@@ -249,17 +465,20 @@ export default function SetProfileScreen() {
                     style={styles.genderImage}
                     contentFit="contain"
                   />
-                  <Text style={styles.genderLabel}>Female</Text>
+                  <Text style={[styles.genderLabel, { color: theme.text }]}>{t('onboarding.steps.setProfile.female')}</Text>
                 </TouchableOpacity>
 
                 {/* Male Card */}
                 <TouchableOpacity
                   style={[
                     styles.genderCard,
-                    gender === 'Male' && styles.genderCardSelected,
+                    { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                    gender === 'Male' && [styles.genderCardSelected, isDark && { backgroundColor: '#112926' }],
                   ]}
                   onPress={() => {
+                    Keyboard.dismiss();
                     setGender('Male');
+                    updateOnboardingProfileDraft({ gender: 'male' });
                     if (genderError) {
                       setGenderError(false);
                     }
@@ -271,7 +490,7 @@ export default function SetProfileScreen() {
                     style={styles.genderImage}
                     contentFit="contain"
                   />
-                  <Text style={styles.genderLabel}>Male</Text>
+                  <Text style={[styles.genderLabel, { color: theme.text }]}>{t('onboarding.steps.setProfile.male')}</Text>
                 </TouchableOpacity>
               </View>
               {genderError && (
@@ -283,32 +502,44 @@ export default function SetProfileScreen() {
                     },
                   ]}
                 >
-                  Select your gender
+                  {t('onboarding.steps.setProfile.genderError')}
                 </Animated.Text>
               )}
-            
+
             </View>
 
-            {/* About Me / Bio Section (Optional) */}
-            <View style={[styles.inputSection, { marginTop: 24 }]}>
+            {/* About Me / Bio Section */}
+            <View
+              style={[styles.inputSection, { marginTop: 24 }]}
+              onLayout={(e) => {
+                bioSectionYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
               <View style={styles.bioTitleRow}>
-                <Text style={styles.label}>About Me (Bio)</Text>
-                <Text style={styles.optionalBadge}>Optional</Text>
+                <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.setProfile.bioLabel')}</Text>
               </View>
               <View
                 style={[
                   styles.bioInputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isBioFocused && styles.inputContainerFocused,
+                  bioError && styles.inputContainerError,
                 ]}
               >
                 <TextInput
-                  style={styles.bioTextInput}
+                  style={[styles.bioTextInput, { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}
                   value={bio}
-                  onChangeText={setBio}
-                  onFocus={() => setIsBioFocused(true)}
-                  onBlur={() => setIsBioFocused(false)}
-                  placeholder="Share a few words about yourself, hobbies, or what you're looking for..."
-                  placeholderTextColor="#9CA3AF"
+                  onChangeText={(text) => {
+                    setBio(text);
+                    updateOnboardingProfileDraft({ about: text });
+                    if (bioError && text.trim().length > 0) {
+                      setBioError(false);
+                    }
+                  }}
+                  onFocus={handleBioFocus}
+                  onBlur={handleBioBlur}
+                  placeholder={t('onboarding.steps.setProfile.bioPlaceholder')}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   multiline
                   numberOfLines={3}
@@ -316,20 +547,39 @@ export default function SetProfileScreen() {
                   textAlignVertical="top"
                 />
               </View>
-              <Text style={styles.bioCharCount}>{bio.length} / 300</Text>
+              <View style={styles.bioBottomRow}>
+                {bioError ? (
+                  <Animated.Text
+                    style={[
+                      styles.bioErrorMessage,
+                      {
+                        transform: [{ translateX: bioShakeAnim }],
+                      },
+                    ]}
+                  >
+                    {t('onboarding.steps.setProfile.bioError')}
+                  </Animated.Text>
+                ) : <View />}
+                <Text style={[styles.bioCharCount, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{bio.length} / 300</Text>
+              </View>
             </View>
 
             {/* Warning Banner */}
             <View style={styles.warningRow}>
               <Ionicons name="information-circle-outline" size={18} color="#9CA3AF" />
-              <Text style={styles.warningText}>{"Gender can't be changed later"}</Text>
+              <Text style={styles.warningText}>
+                {t('onboarding.steps.setProfile.genderWarning')}
+              </Text>
             </View>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
 
         {/* Action Button */}
         <OnboardingFooter
+          showBack
+          onBack={openExitModal}
           onNext={handleNext}
+          disabled={isSubmitting}
           nextButtonStyle={{
             backgroundColor: isComplete
               ? theme.primaryButton
@@ -463,6 +713,8 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 'auto',
     marginBottom: 8,
+    transform: [{ translateY: -30 }],
+
   },
   warningText: {
     fontSize: 13,
@@ -516,7 +768,17 @@ const styles = StyleSheet.create({
   bioCharCount: {
     fontSize: 11,
     color: '#9CA3AF',
-    textAlign: 'right',
+  },
+  bioBottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginTop: 4,
+    minHeight: 18,
+  },
+  bioErrorMessage: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#FF3B30',
   },
 });

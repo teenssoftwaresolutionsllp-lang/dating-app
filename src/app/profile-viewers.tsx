@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,35 +11,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-
-interface ViewerItem {
-  id: string;
-  name: string;
-  subtitle: string;
-  time: string;
-  avatar: any;
-}
-
-const VIEWERS_DATA: ViewerItem[] = [
-  {
-    id: '1',
-    name: 'Ananya',
-    subtitle: 'Looking for serious relationship',
-    time: '08:30 AM',
-    avatar: require('../../assets/images/image 2.png'),
-  },
-  {
-    id: '2',
-    name: 'Swathi',
-    subtitle: 'Looking for casual talk',
-    time: 'Yesterday',
-    avatar: require('../../assets/images/login2.png'),
-  },
-];
+import { useFocusEffect, useRouter } from 'expo-router';
+import {
+  viewerService,
+  formatViewerRelativeTime,
+  type ProfileViewerItem,
+} from '@/services/viewerService';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function ProfileViewersScreen() {
   const router = useRouter();
+  const [viewers, setViewers] = useState<ProfileViewerItem[]>(() =>
+    viewerService.getViewers(),
+  );
+  const [isLoading, setIsLoading] = useState(true);
+   const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -48,6 +36,35 @@ export default function ProfileViewersScreen() {
       router.replace('/(tab)/matches' as any);
     }
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setIsLoading(true);
+      void viewerService.markAsSeen();
+      void viewerService
+        .loadViewers()
+        .then((data) => {
+          if (active && Array.isArray(data)) {
+            setViewers(data);
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+
+      const refreshTimer = setInterval(() => {
+        if (active) {
+          setViewers(viewerService.getViewers());
+        }
+      }, 30000);
+
+      return () => {
+        active = false;
+        clearInterval(refreshTimer);
+      };
+    }, []),
+  );
 
   useEffect(() => {
     const onBackPress = () => {
@@ -59,12 +76,12 @@ export default function ProfileViewersScreen() {
   }, []);
 
   return (
-    <View style={styles.outerContainer}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.outerContainer, { backgroundColor: theme.background }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
 
         {/* Header Bar */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
@@ -73,32 +90,46 @@ export default function ProfileViewersScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="arrow-back" size={24} color="#111827" />
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Profile Viewers</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.profileViewers.title')}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
         {/* Scrollable Viewers List */}
         <ScrollView
-          style={styles.scrollView}
+          style={[styles.scrollView, { backgroundColor: theme.background }]}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>Recent viewers</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('editScreens.profileViewers.recent')}</Text>
 
-          <View style={styles.viewersList}>
-            {VIEWERS_DATA.map((item) => (
-              <View key={item.id} style={styles.viewerCard}>
-                <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
-                <View style={styles.infoContainer}>
-                  <Text style={styles.nameText}>{item.name}</Text>
-                  <Text style={styles.subtitleText}>{item.subtitle}</Text>
+          {isLoading && viewers.length === 0 ? (
+            <Text style={styles.emptyText}>Loading recent viewers...</Text>
+          ) : viewers.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="eye-off-outline" size={40} color="#CBD5E1" />
+              <Text style={styles.emptyTitle}>No profile views yet</Text>
+              <Text style={styles.emptyText}>
+                When someone views your profile, they will appear here with the exact time.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.viewersList}>
+              {viewers.map((item) => (
+                <View key={item.id} style={styles.viewerCard}>
+                  <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
+                  <View style={styles.infoContainer}>
+                    <Text style={styles.nameText}>{item.name}</Text>
+                    <Text style={styles.subtitleText}>{item.subtitle}</Text>
+                  </View>
+                  <Text style={styles.timeText}>
+                    {formatViewerRelativeTime(item.viewedAt, item.time)}
+                  </Text>
                 </View>
-                <Text style={styles.timeText}>{item.time}</Text>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -156,6 +187,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#111827',
     marginBottom: 20,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 48,
+    paddingHorizontal: 24,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontFamily: 'DM_Sans_700Bold',
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#374151',
+    marginTop: 6,
+  },
+  emptyText: {
+    fontFamily: 'DM_Sans_400Regular',
+    fontSize: 13.5,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 20,
   },
   viewersList: {
     gap: 20,

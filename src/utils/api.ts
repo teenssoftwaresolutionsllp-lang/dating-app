@@ -2,47 +2,49 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { router } from "expo-router";
 import { authStorage } from "@/services/authStorage";
+import { getLastRegisteredPushToken } from "@/services/notificationService";
+import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
+import { resetOnboardingDrafts } from "@/constants/userProfile";
+import { syncAndStoreUserProfile } from "@/services/profileApi";
 import {
   getAccessToken,
   getRefreshToken,
   setUserLoggedIn,
   updateAuthTokens,
 } from "./authPersistence";
+import { classifyError } from "./errorHandler";
 
 export const getBaseUrl = (): string => {
-  // 1. On Web, localhost is direct and guaranteed to connect
+  // 1. Explicit environment variable (highest priority)
+  if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
+    return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, "");
+  }
+
+  // 2. Explicit app.json extra config
+  const extraUrl = Constants.expoConfig?.extra?.apiUrl;
+  if (extraUrl && typeof extraUrl === "string" && extraUrl.trim().length > 0) {
+    return extraUrl.trim().replace(/\/+$/, "");
+  }
+
+  // 3. On Web, standard localhost
   if (Platform.OS === "web") {
     return "http://localhost:5000";
   }
 
-  // 2. Dynamic Expo host IP detection for physical devices (iOS / Android via Expo Go)
+  // 4. Dynamic Expo host IP detection (Expo Go development only)
   const hostUri =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
     (Constants as any).manifest?.debuggerHost;
-  if (hostUri) {
+  if (hostUri && !hostUri.includes("expo.dev") && !hostUri.includes("exp.host")) {
     const ip = hostUri.split(":")[0];
     if (ip && ip !== "localhost" && ip !== "127.0.0.1") {
       return `http://${ip}:5000`;
     }
   }
 
-  // 3. Check explicit EXPO_PUBLIC_API_URL or extra config
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, "");
-  }
-  const extraUrl = Constants.expoConfig?.extra?.apiUrl;
-  if (extraUrl && typeof extraUrl === "string") {
-    return extraUrl.replace(/\/+$/, "");
-  }
-
-  // 4. Android Emulator fallback
-  if (Platform.OS === "android") {
-    return "http://10.0.2.2:5000";
-  }
-
-  // 5. Default fallback
-  return "http://192.168.1.30:5000";
+  // 5. Default physical device fallback
+  return "http://192.168.1.24:5000";
 };
 
 function extractErrorMessage(errData: any, fallbackMessage: string): string {
@@ -72,6 +74,20 @@ function extractErrorMessage(errData: any, fallbackMessage: string): string {
     errData.message.trim().length > 0
   ) {
     return errData.message;
+  }
+
+  if (
+    typeof errData.error === "string" &&
+    errData.error.trim().length > 0
+  ) {
+    return errData.error;
+  }
+
+  if (
+    typeof errData.data?.message === "string" &&
+    errData.data.message.trim().length > 0
+  ) {
+    return errData.data.message;
   }
 
   return fallbackMessage;
@@ -105,10 +121,12 @@ export async function apiRequest<T>(
       ...options,
       headers,
     });
-  } catch {
-    throw new Error(
-      "Unable to connect to the server. Please check your network connection.",
-    );
+  } catch (fetchErr: any) {
+    if (__DEV__) {
+      console.error(`[API Error] Failed to connect to ${url}:`, fetchErr);
+    }
+    const classified = classifyError(fetchErr);
+    throw new Error(classified.userMessage);
   }
 
   let json: any;
@@ -122,11 +140,18 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || json.success === false) {
-    const errorMessage = extractErrorMessage(
+    const rawMessage = extractErrorMessage(
       json,
       `Request failed with status ${response.status}`,
     );
-    const error: any = new Error(errorMessage);
+    const classified = classifyError({ message: rawMessage, status: response.status });
+    const error: any = new Error(classified.userMessage);
+    const backendCode =
+      json?.code || json?.error?.code || json?.data?.code;
+    if (backendCode) {
+      error.code = backendCode;
+    }
+    error.rawMessage = rawMessage;
     error.status = response.status;
     error.data = json;
     throw error;
@@ -205,11 +230,12 @@ export interface LogoutResponse {
 export async function sendOtp(
   phone: string,
   countryCode: string = "+91",
+  preferredLanguage?: string,
 ): Promise<SendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
   return apiRequest<SendOtpResponse>("/api/v1/auth/send-otp", {
     method: "POST",
-    body: JSON.stringify({ phone: cleanedPhone, countryCode }),
+    body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
 }
 
@@ -219,11 +245,12 @@ export async function sendOtp(
 export async function resendOtp(
   phone: string,
   countryCode: string = "+91",
+  preferredLanguage?: string,
 ): Promise<ResendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
   return apiRequest<ResendOtpResponse>("/api/v1/auth/resend-otp", {
     method: "POST",
-    body: JSON.stringify({ phone: cleanedPhone, countryCode }),
+    body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
 }
 
@@ -234,6 +261,7 @@ export async function verifyOtp(
   phone: string,
   otp: string,
   countryCode: string = "+91",
+  preferredLanguage?: string,
 ): Promise<VerifyOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
   const cleanedOtp = otp.trim();
@@ -250,12 +278,16 @@ export async function verifyOtp(
         phone: cleanedPhone,
         countryCode,
         otp: cleanedOtp,
+        preferredLanguage,
       }),
     },
   );
 
   const tokens = response.data?.tokens;
   if (tokens?.accessToken) {
+    if (response.data?.isNewUser) {
+      resetOnboardingDrafts();
+    }
     await setUserLoggedIn(true, {
       phoneNumber: cleanedPhone,
       accessToken: tokens.accessToken,
@@ -263,9 +295,27 @@ export async function verifyOtp(
       user: response.data?.user,
       isOnboardingCompleted: !response.data?.isNewUser,
     });
+
+    if (!response.data?.isNewUser) {
+      try {
+        await syncAndStoreUserProfile();
+      } catch (e) {
+        console.warn("Profile pre-sync on login warning:", e);
+      }
+    }
   }
 
   return response;
+}
+
+/**
+ * POST /api/v1/auth/language
+ */
+export async function updateUserLanguage(language: string): Promise<any> {
+  return apiRequest("/api/v1/auth/language", {
+    method: "POST",
+    body: JSON.stringify({ language }),
+  });
 }
 
 /**
@@ -274,8 +324,7 @@ export async function verifyOtp(
 export async function refreshToken(): Promise<string> {
   const storedRefreshToken = await getRefreshToken();
   if (!storedRefreshToken) {
-    await authStorage.clearAuth();
-    router.replace("/login" as any);
+    await completeSignOutAndResetToLogin();
     throw new Error("No refresh token available");
   }
 
@@ -300,8 +349,7 @@ export async function refreshToken(): Promise<string> {
 
     return tokens.accessToken;
   } catch (error: any) {
-    await authStorage.clearAuth();
-    router.replace("/login" as any);
+    await completeSignOutAndResetToLogin();
     throw error;
   }
 }
@@ -312,6 +360,7 @@ export async function refreshToken(): Promise<string> {
 export async function logout(): Promise<void> {
   const storedRefreshToken = await getRefreshToken();
   const storedAccessToken = await getAccessToken();
+  const pushToken = getLastRegisteredPushToken();
 
   try {
     await apiRequest<LogoutResponse>(
@@ -320,6 +369,7 @@ export async function logout(): Promise<void> {
         method: "POST",
         body: JSON.stringify({
           refreshToken: storedRefreshToken || "",
+          ...(pushToken ? { pushToken } : {}),
         }),
       },
       storedAccessToken,

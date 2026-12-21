@@ -1,8 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { router, useFocusEffect, usePathname } from 'expo-router';
-import { getLikesReceived } from '@/services/matchApi';
+import { badgeService } from '@/services/badgeService';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 
 function MatchesTabIcon({ color, size = 22 }: { color: string; size?: number }) {
   return (
@@ -102,10 +104,8 @@ function isTabActive(tabId: string, pathname: string | null | undefined): boolea
   if (tabId === 'matches') {
     return (
       path === '/(tab)/matches' ||
-      path === '/(tab)/home' ||
       path === '/(tab)' ||
       path === '/matches' ||
-      path === '/home' ||
       path === '/' ||
       path === ''
     );
@@ -121,40 +121,67 @@ function isTabActive(tabId: string, pathname: string | null | undefined): boolea
 
 export const CustomTabBar: React.FC = () => {
   const pathname = usePathname();
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
   const [likesCount, setLikesCount] = useState(0);
+  const [chatsCount, setChatsCount] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = badgeService.subscribe((counts) => {
+      setLikesCount(counts.likesCount);
+      setChatsCount(counts.chatsCount);
+    });
+    return unsubscribe;
+  }, []);
+
+  const getTabLabel = (id: string): string => {
+    switch (id) {
+      case 'matches': return t('tabs.matches');
+      case 'likes': return t('tabs.likes');
+      case 'people': return t('tabs.people');
+      case 'chats': return t('tabs.chats');
+      case 'me': return t('tabs.me');
+      default: return id;
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
-      let isFocused = true;
-
-      getLikesReceived().then((likes) => {
-        if (isFocused) {
-          setLikesCount(likes.length);
-        }
-      });
-
-      return () => {
-        isFocused = false;
-      };
-    }, [])
+      void badgeService.refresh();
+    }, [pathname])
   );
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: isDark ? '#0F1115' : '#FFFFFF',
+          borderTopColor: isDark ? '#1F2228' : '#F1F5F9',
+        },
+      ]}
+    >
       {TABS.map((tab) => {
         const isActive = isTabActive(tab.id, pathname);
-        const color = isActive ? '#0D7A74' : '#78B0A8';
+        const color = isActive
+          ? (isDark ? '#2DD4BF' : '#0D7A74')
+          : (isDark ? '#64748B' : '#78B0A8');
+        const label = getTabLabel(tab.id);
+
+        let accessibilityLabel = tab.label;
+        if (tab.id === 'likes' && likesCount > 0) {
+          accessibilityLabel = `Likes, ${likesCount} ${likesCount === 1 ? 'person' : 'people'} liked your profile`;
+        } else if (tab.id === 'chats' && chatsCount > 0) {
+          accessibilityLabel = `Chats, ${chatsCount} unread message${chatsCount === 1 ? '' : 's'}`;
+        }
 
         return (
           <TouchableOpacity
             key={tab.id}
             style={styles.tabButton}
             activeOpacity={0.7}
-            accessibilityLabel={
-              tab.id === 'likes' && likesCount > 0
-                ? `Likes, ${likesCount} ${likesCount === 1 ? 'person' : 'people'} liked your profile`
-                : tab.label
-            }
+            accessibilityLabel={accessibilityLabel || label}
             onPress={() => {
               if (!isActive) {
                 router.replace(tab.route as any);
@@ -169,9 +196,16 @@ export const CustomTabBar: React.FC = () => {
                   </Text>
                 </View>
               )}
+              {tab.id === 'chats' && chatsCount > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {chatsCount > 99 ? '99+' : chatsCount}
+                  </Text>
+                </View>
+              )}
             </View>
             <Text style={[styles.tabLabel, { color, fontWeight: isActive ? '700' : '500' }]}>
-              {tab.label}
+              {label}
             </Text>
           </TouchableOpacity>
         );

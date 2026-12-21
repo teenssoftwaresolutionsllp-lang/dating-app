@@ -15,13 +15,34 @@ import {
   LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
 import { CustomTabBar } from './CustomTabBar';
+import { MatchFilterModal } from './MatchFilterModal';
+import { useTranslation } from 'react-i18next';
 import { formatApiImageUrl } from '@/services/api';
+import { viewerService } from '@/services/viewerService';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  getInterestLabel,
+  getInterestEnglishLabel,
+  getFoodPreferenceLabel,
+  getDrinkingLabel,
+  getSmokingLabel,
+  getReligionLabel,
+  getEducationLabel,
+  getProfessionLabel,
+  getRelationshipLabel,
+  getLookingForLabel,
+  getNatureLabel,
+  getNatureTeluguAndEnglish,
+  getLocalizedErrorMessage,
+  getLocalizedErrorTitle,
+} from '@/utils/localizationHelpers';
 import {
   getDiscoveryFeed,
+  resetDiscoveryFeed,
   swipeUser,
   blockUser,
   reportUser,
@@ -29,85 +50,94 @@ import {
   type DiscoveryCard,
 } from '@/services/matchApi';
 
-// Rosette Ribbon Badge Component (Bottom Right of Photo Card as shown in Figma Image 1)
-export function RosetteBadge({ percentage = 100 }: { percentage?: number }) {
-  let ribbonColor = '#10B981';
-  let strokeColor = '#059669';
-  let textColor = '#047857';
-  let innerBg = '#D1FAE5';
+// Circular Trust Score Badge Component (Bottom Right of Photo Card matching reference images)
+export function CircularTrustBadge({ percentage = 100 }: { percentage?: number }) {
+  const size = 44;
+  const strokeWidth = 3;
+  const radius = (size - strokeWidth) / 2;
+  const center = size / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  let bgFill = '#DBFDDE';
+  let strokeColor = '#00FF19';
+  let textColor = '#064E1D';
 
   if (percentage >= 100) {
-    ribbonColor = '#10B981';
-    strokeColor = '#059669';
-    textColor = '#047857';
-    innerBg = '#D1FAE5';
+    bgFill = '#DBFDDE';
+    strokeColor = '#00FF19';
+    textColor = '#064E1D';
   } else if (percentage >= 75) {
-    ribbonColor = '#00BCD4';
-    strokeColor = '#00838F';
-    textColor = '#0077B6';
-    innerBg = '#E0F7FA';
+    bgFill = '#E1F5FC';
+    strokeColor = '#21C4FF';
+    textColor = '#024158';
   } else if (percentage >= 50) {
-    ribbonColor = '#F59E0B';
-    strokeColor = '#D97706';
-    textColor = '#B45309';
-    innerBg = '#FEF3C7';
+    bgFill = '#FFF8DA';
+    strokeColor = '#FFD621';
+    textColor = '#514303';
   } else {
-    ribbonColor = '#EF4444';
-    strokeColor = '#DC2626';
-    textColor = '#B91C1C';
-    innerBg = '#FEE2E2';
+    bgFill = '#FED8D8';
+    strokeColor = '#FF1414';
+    textColor = '#3A0203';
   }
 
+  const validPct = Math.max(0, Math.min(100, percentage));
+  const strokeLength = (validPct / 100) * circumference;
+  const strokeOffset = validPct >= 100 ? 0 : strokeLength - circumference;
+
   return (
-    <View style={badgeStyles.rosetteContainer}>
-      <Svg width={46} height={56} viewBox="0 0 44 54" fill="none">
-        {/* Left Ribbon Tail */}
-        <Path
-          d="M13 34L9 50L16 45L21 50L19 34"
-          fill={ribbonColor}
+    <View style={badgeStyles.badgeContainer}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {/* Background Filled Circle */}
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill={bgFill}
+        />
+        {/* Progress Arc Stroke */}
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
           stroke={strokeColor}
-          strokeWidth={1.2}
-          strokeLinejoin="round"
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={`${strokeLength} ${circumference}`}
+          strokeDashoffset={strokeOffset}
         />
-        {/* Right Ribbon Tail */}
-        <Path
-          d="M25 34L23 50L28 45L35 50L31 34"
-          fill={ribbonColor}
-          stroke={strokeColor}
-          strokeWidth={1.2}
-          strokeLinejoin="round"
-        />
-        {/* Rosette Scalloped Outer Seal */}
-        <Path
-          d="M22 3C23.3 3 24.3 1.8 25.6 2.2C26.9 2.6 27.3 3.9 28.6 4.6C29.9 5.2 31.2 4.8 32.3 5.8C33.4 6.8 33 8.1 33.6 9.4C34.3 10.7 35.6 11.1 36 12.4C36.4 13.7 35.1 14.6 35.1 15.9C35.1 17.2 36.4 18.1 36 19.4C35.6 20.7 34.3 21.1 33.6 22.4C33 23.7 33.4 25 32.3 26C31.2 27 29.9 26.6 28.6 27.2C27.3 27.9 26.9 29.2 25.6 29.6C24.3 30 23.3 28.8 22 28.8C20.7 28.8 19.7 30 18.4 29.6C17.1 29.2 16.7 27.9 15.4 27.2C14.1 26.6 12.8 27 11.7 26C10.6 25 11 23.7 10.4 22.4C9.7 21.1 8.4 20.7 8 19.4C7.6 18.1 8.9 17.2 8.9 15.9C8.9 14.6 7.6 13.7 8 12.4C8.4 11.1 9.7 10.7 10.4 9.4C11 8.1 10.6 6.8 11.7 5.8C12.8 4.8 14.1 5.2 15.4 4.6C16.7 3.9 17.1 2.6 18.4 2.2C19.7 1.8 20.7 3 22 3Z"
-          fill="rgba(255, 255, 255, 0.95)"
-          stroke={ribbonColor}
-          strokeWidth={1.8}
-        />
-        {/* Inner Circle Accent */}
-        <Circle cx="22" cy="16" r="10" stroke={strokeColor} strokeWidth={1.2} fill={innerBg} />
-        {/* Score Text */}
+        {/* Centered Percentage Text */}
         <SvgText
-          x="22"
-          y="19"
-          fontSize="9"
-          fontWeight="bold"
-          fill={textColor}
+          x={center}
+          y={center + 4}
           textAnchor="middle"
+          fill={textColor}
+          fontSize={validPct >= 100 ? 11 : 12}
+          fontWeight="800"
+          fontFamily="DM_Sans_700Bold"
         >
-          {`${percentage}%`}
+          {`${Math.round(validPct)}%`}
         </SvgText>
       </Svg>
     </View>
   );
 }
 
+// Preserve RosetteBadge export for compatibility
+export const RosetteBadge = CircularTrustBadge;
+
 const badgeStyles = StyleSheet.create({
-  rosetteContainer: {
-    width: 46,
-    height: 56,
+  badgeContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    elevation: 4,
   },
 });
 
@@ -220,6 +250,9 @@ function getMatchVibeIcon(vibe: string): keyof typeof Ionicons.glyphMap {
 type ProfileCard = {
   id: string;
   userId: string;
+  alreadyLiked: boolean;
+  theyLikedYou: boolean;
+  isMatched: boolean;
   name: string | null;
   age: number | null;
   height: string | null;
@@ -242,6 +275,10 @@ type ProfileCard = {
 
 export default function DatingProfileScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const { t, i18n } = useTranslation();
+  const isTelugu = i18n.language === 'te' || i18n.language?.startsWith('te');
   const [currentProfileIndex, setCurrentProfileIndex] = useState(0);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
@@ -249,6 +286,10 @@ export default function DatingProfileScreen() {
   const [cards, setCards] = useState<ProfileCard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const feedPageRef = useRef(1);
+  const hasMorePagesRef = useRef(false);
+  const sessionSeenIdsRef = useRef<Set<string>>(new Set());
   const [matchModalData, setMatchModalData] = useState<{
     name: string | null;
     photo: any;
@@ -256,51 +297,133 @@ export default function DatingProfileScreen() {
     userId: string;
   } | null>(null);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [safetyActionStatus, setSafetyActionStatus] = useState<string | null>(null);
+  const [viewersCount, setViewersCount] = useState(0);
+  const cardsRef = useRef<ProfileCard[]>([]);
 
   React.useEffect(() => {
-    getDiscoveryFeed()
+    cardsRef.current = cards;
+  }, [cards]);
+
+  React.useEffect(() => {
+    const unsubscribe = viewerService.subscribe((count) => {
+      setViewersCount(count);
+    });
+    return unsubscribe;
+  }, []);
+
+  const mapFeedToCards = React.useCallback((feed: DiscoveryCard[]): ProfileCard[] => {
+    return feed
+      .filter((card) => card.photos.some((photo) => photo.url))
+      .map((card) => ({
+        id: card.userId,
+        userId: card.userId,
+        alreadyLiked: card.alreadyLiked,
+        theyLikedYou: card.theyLikedYou,
+        isMatched: card.isMatched,
+        name: card.name,
+        age: card.age,
+        height: card.formattedHeight || card.heightFt,
+        isOnline: card.isOnline,
+        location: card.city ? `Lives in ${card.city}` : card.location,
+        about: card.bio,
+        interests: card.interests || [],
+        education: card.education?.qualification || card.education?.educationLevel || null,
+        profession: card.education?.profession || null,
+        trustScore: card.trustScore,
+        foodPreference: card.foodPreference || null,
+        drinking: card.drinking || null,
+        smoking: card.smoking || null,
+        lookingFor: card.lookingFor?.[0] || null,
+        religion: card.religion || null,
+        relationshipStatus: card.relationshipStatus,
+        nature: card.nature || [],
+        images: card.photos
+          .filter((photo) => Boolean(photo.url))
+          .map((photo) => ({ uri: formatApiImageUrl(photo.url) })),
+      }));
+  }, []);
+
+  const loadProfiles = React.useCallback((): Promise<ProfileCard[]> => {
+    setIsLoading(true);
+    setFeedError(null);
+    feedPageRef.current = 1;
+    sessionSeenIdsRef.current.clear();
+    return getDiscoveryFeed(1, 20)
       .then((feed) => {
-        const mapped = feed
-          .filter((card) => card.photos.some((photo) => photo.url))
-          .map((card) => ({
-          id: card.userId,
-          userId: card.userId,
-          name: card.name,
-          age: card.age,
-          height: card.formattedHeight || card.heightFt,
-          isOnline: card.isOnline,
-          location: card.city ? `Lives in ${card.city}` : card.location,
-          about: card.bio,
-          interests: card.interests || [],
-          education: card.education?.qualification || card.education?.educationLevel || null,
-          profession: card.education?.profession || null,
-          trustScore: card.trustScore,
-          foodPreference: card.foodPreference || null,
-          drinking: card.drinking || null,
-          smoking: card.smoking || null,
-          lookingFor: card.lookingFor?.[0] || null,
-          religion: card.religion || null,
-          relationshipStatus: card.relationshipStatus,
-          nature: card.nature || [],
-          images: card.photos
-            .filter((photo) => Boolean(photo.url))
-            .map((photo) => ({ uri: formatApiImageUrl(photo.url) })),
-        }));
+        hasMorePagesRef.current = feed.length >= 20;
+        const mapped = mapFeedToCards(feed);
+        cardsRef.current = mapped;
         setCards(mapped);
+        setCurrentProfileIndex(0);
+        setCurrentImageIndex(0);
+        if (mapped.length > 0) {
+          setResetNotice(null);
+        }
+        return mapped;
       })
       .catch((error: unknown) => {
         console.warn('Failed to load discovery feed:', error);
         setFeedError(
           error instanceof Error ? error.message : 'Please try again later.',
         );
+        return [];
       })
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [mapFeedToCards]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      void viewerService.loadViewers();
+      feedPageRef.current = 1;
+      sessionSeenIdsRef.current.clear();
+      getDiscoveryFeed(1, 20)
+        .then((feed) => {
+          hasMorePagesRef.current = feed.length >= 20;
+          const mapped = mapFeedToCards(feed);
+          cardsRef.current = mapped;
+          setCards(mapped);
+          setCurrentProfileIndex((prev) =>
+            mapped.length > 0 && prev < mapped.length ? prev : 0,
+          );
+        })
+        .catch(() => {
+          // Keep existing cards on background focus sync error
+        });
+    }, [mapFeedToCards]),
+  );
+
+  const handleResetSwipes = async () => {
+    setIsLoading(true);
+    setResetNotice(null);
+    try {
+      await resetDiscoveryFeed();
+    } catch (e) {
+      console.warn('Reset swipes warning:', e);
+    }
+    const loaded = await loadProfiles();
+    if (loaded.length === 0) {
+      setResetNotice(
+        'No eligible profiles available right now — try widening your vibe filters.',
+      );
+    }
+  };
+
+  React.useEffect(() => {
+    loadProfiles();
+  }, [loadProfiles]);
 
   const currentProfile = cards.length > 0
     ? cards[currentProfileIndex % cards.length]
     : undefined;
+
+  // Record profile view when viewing a candidate profile (triggers real-time badge on their device)
+  React.useEffect(() => {
+    if (currentProfile?.userId) {
+      void viewerService.recordProfileView(currentProfile.userId);
+    }
+  }, [currentProfile?.userId]);
 
   // Responsive container width calculation
   const [cardWidth, setCardWidth] = useState<number>(
@@ -352,27 +475,55 @@ export default function DatingProfileScreen() {
     scrollToImage(nextIndex);
   };
 
-  // Reject (❌): slide complete screen LEFT and smoothly move to the next profile
-  const handleReject = () => {
-    if (isAnimating || !currentProfile) return;
-    setIsAnimating(true);
-
-    const targetId = currentProfile.userId || currentProfile.id;
-    if (targetId) {
-      swipeUser(targetId, 'dislike').catch((e) => {
-        console.warn('Backend sync warning on swipe dislike:', e);
-      });
+  const advanceAfterCardRemoval = (removedUserId: string) => {
+    if (removedUserId) {
+      sessionSeenIdsRef.current.add(removedUserId);
     }
+    const remainingCards = cardsRef.current.filter(
+      (card) => card.userId !== removedUserId,
+    );
+    cardsRef.current = remainingCards;
+    setCards(remainingCards);
+    setCurrentImageIndex(0);
+    setCurrentProfileIndex(0);
+    scrollViewRef.current?.scrollTo({ x: 0, animated: false });
+
+    if (remainingCards.length === 0 && hasMorePagesRef.current) {
+      const nextPage = feedPageRef.current + 1;
+      feedPageRef.current = nextPage;
+      setIsLoading(true);
+      getDiscoveryFeed(nextPage, 20)
+        .then((feed) => {
+          hasMorePagesRef.current = feed.length >= 20;
+          const mapped = mapFeedToCards(feed).filter(
+            (card) => !sessionSeenIdsRef.current.has(card.userId),
+          );
+          cardsRef.current = mapped;
+          setCards(mapped);
+        })
+        .catch(() => {
+          hasMorePagesRef.current = false;
+        })
+        .finally(() => setIsLoading(false));
+    }
+  };
+
+  const animateOutAndAdvance = (
+    direction: 'left' | 'right',
+    removedUserId: string,
+    onBeforeSlide?: () => void,
+  ) => {
+    const exitX = direction === 'left' ? -cardWidth * 1.25 : cardWidth * 1.25;
+    const enterX = -exitX;
 
     Animated.timing(cardSlideAnim, {
-      toValue: -cardWidth * 1.25,
+      toValue: exitX,
       duration: 220,
       useNativeDriver: true,
     }).start(() => {
-      cardSlideAnim.setValue(cardWidth * 1.25);
-      setCurrentImageIndex(0);
-      scrollViewRef.current?.scrollTo({ x: 0, animated: false });
-      setCurrentProfileIndex((prevIndex) => (prevIndex + 1) % cards.length);
+      onBeforeSlide?.();
+      cardSlideAnim.setValue(enterX);
+      advanceAfterCardRemoval(removedUserId);
 
       Animated.spring(cardSlideAnim, {
         toValue: 0,
@@ -385,9 +536,24 @@ export default function DatingProfileScreen() {
     });
   };
 
-  // Like (❤️): show "Liked" toast notification, slide complete screen RIGHT and smoothly move to the next profile
-  const handleToggleLike = () => {
+  // Reject (❌): slide card LEFT; skip without erasing Likes on already-liked/matched cards
+  const handleReject = () => {
     if (isAnimating || !currentProfile) return;
+    setIsAnimating(true);
+
+    const targetId = currentProfile.userId || currentProfile.id;
+    if (targetId && !currentProfile.alreadyLiked && !currentProfile.isMatched) {
+      swipeUser(targetId, 'dislike').catch((e) => {
+        console.warn('Backend sync warning on swipe dislike:', e);
+      });
+    }
+
+    animateOutAndAdvance('left', targetId);
+  };
+
+  // Like (❤️): show "Liked" toast notification, slide card RIGHT and remove from active deck
+  const handleToggleLike = () => {
+    if (isAnimating || !currentProfile || currentProfile.alreadyLiked) return;
     setIsAnimating(true);
     setIsLiked(true);
     setShowLikedToast(true);
@@ -423,26 +589,9 @@ export default function DatingProfileScreen() {
       }),
     ]).start();
 
-    Animated.timing(cardSlideAnim, {
-      toValue: cardWidth * 1.25,
-      duration: 220,
-      useNativeDriver: true,
-    }).start(() => {
+    animateOutAndAdvance('right', targetId, () => {
       setShowLikedToast(false);
       setIsLiked(false);
-      cardSlideAnim.setValue(-cardWidth * 1.25);
-      setCurrentImageIndex(0);
-      scrollViewRef.current?.scrollTo({ x: 0, animated: false });
-      setCurrentProfileIndex((prevIndex) => (prevIndex + 1) % cards.length);
-
-      Animated.spring(cardSlideAnim, {
-        toValue: 0,
-        friction: 8,
-        tension: 45,
-        useNativeDriver: true,
-      }).start(() => {
-        setIsAnimating(false);
-      });
     });
   };
 
@@ -453,11 +602,11 @@ export default function DatingProfileScreen() {
     if (targetId) {
       try {
         await blockUser(targetId);
-        setSafetyActionStatus('User blocked successfully.');
+        setSafetyActionStatus(t('matches.userBlocked'));
         setTimeout(() => {
           setShowSafetyModal(false);
           setSafetyActionStatus(null);
-          handleReject();
+          advanceAfterCardRemoval(targetId);
         }, 1200);
       } catch (err) {
         console.warn('Error blocking user:', err);
@@ -472,11 +621,11 @@ export default function DatingProfileScreen() {
     if (targetId) {
       try {
         await reportUser(targetId, reason, 'Reported from profile detail screen');
-        setSafetyActionStatus('Report submitted to safety team.');
+        setSafetyActionStatus(t('matches.reportSubmitted'));
         setTimeout(() => {
           setShowSafetyModal(false);
           setSafetyActionStatus(null);
-          handleReject();
+          advanceAfterCardRemoval(targetId);
         }, 1200);
       } catch (err) {
         console.warn('Error reporting user:', err);
@@ -491,9 +640,9 @@ export default function DatingProfileScreen() {
     const photoSource = currentProfile.images[0];
     const partnerPhoto =
       typeof photoSource === 'object' &&
-      photoSource !== null &&
-      'uri' in photoSource &&
-      typeof photoSource.uri === 'string'
+        photoSource !== null &&
+        'uri' in photoSource &&
+        typeof photoSource.uri === 'string'
         ? photoSource.uri
         : '';
     router.push({
@@ -514,9 +663,9 @@ export default function DatingProfileScreen() {
       const partnerId = matchModalData.userId;
       const partnerPhoto =
         typeof matchModalData.photo === 'object' &&
-        matchModalData.photo !== null &&
-        'uri' in matchModalData.photo &&
-        typeof matchModalData.photo.uri === 'string'
+          matchModalData.photo !== null &&
+          'uri' in matchModalData.photo &&
+          typeof matchModalData.photo.uri === 'string'
           ? matchModalData.photo.uri
           : '';
       setMatchModalData(null);
@@ -531,8 +680,8 @@ export default function DatingProfileScreen() {
     } catch (error) {
       console.warn('Failed to start chat with match:', error);
       Alert.alert(
-        'Unable to start chat',
-        error instanceof Error ? error.message : 'Please try again.',
+        getLocalizedErrorTitle('Unable to start chat', t),
+        getLocalizedErrorMessage(error, t),
       );
     }
   };
@@ -545,430 +694,542 @@ export default function DatingProfileScreen() {
   };
 
   return (
-    <View style={styles.outerContainer}>
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={[styles.outerContainer, { backgroundColor: theme.background }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
 
         {/* MATCHES SCREEN (Main Dating Profile Screen with multi-image carousel) */}
         <View style={{ flex: 1 }}>
           {currentProfile ? (
-          <>
-          {/* Liked Toast Notification */}
-          {showLikedToast && (
-            <View style={styles.likedToast}>
-              <Ionicons name="heart" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text style={styles.likedToastText}>
-                {currentProfile.name ? `Liked ${currentProfile.name}'s profile!` : 'Liked profile!'}
-              </Text>
-            </View>
-          )}
-
-          {/* Top Header Bar with Profile Viewers Eye Icon (Matching Reference Image 1) */}
-          <View style={styles.topHeaderNav}>
-            <View style={styles.topHeaderSpacer} />
-            <TouchableOpacity
-              style={styles.viewersIconButton}
-              onPress={() => router.push('/profile-viewers' as any)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="View Profile Viewers"
-            >
-              <Ionicons name="eye-outline" size={20} color="#0D7A74" />
-            </TouchableOpacity>
-          </View>
-
-            {/* Main Scrollable Content with Animated Slide */}
-            <ScrollView
-              style={styles.mainScrollView}
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-            >
-              <Animated.View
-                style={{
-                  transform: [
-                    { translateX: cardSlideAnim },
-                    { rotate: cardRotateInterpolation },
-                  ],
-                }}
-              >
-                {/* Photo Container Card with Side-by-Side Horizontal Image Carousel */}
-                <View style={styles.photoCardContainer} onLayout={onCardLayout}>
-                  <ScrollView
-                    ref={scrollViewRef}
-                    horizontal
-                    pagingEnabled
-                    showsHorizontalScrollIndicator={false}
-                    onScroll={Animated.event(
-                      [{ nativeEvent: { contentOffset: { x: scrollXAnim } } }],
-                      { useNativeDriver: false, listener: handleScroll }
-                    )}
-                    scrollEventThrottle={16}
-                    style={styles.horizontalImageScrollView}
-                  >
-                    {currentProfile.images.map((imgSrc: any, idx: number) => (
-                      <View key={idx} style={[styles.imageSlide, { width: cardWidth }]}>
-                        <Image source={imgSrc} style={[styles.profileImage, { width: cardWidth }]} resizeMode="cover" />
-                        <View style={styles.imageOverlayBadge}>
-                          <Text style={styles.imageOverlayBadgeText}>
-                            {idx + 1}/{currentProfile.images.length}
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                  </ScrollView>
-
-                  {/* Left Chevron Arrow Button */}
-                  <TouchableOpacity
-                    style={[styles.carouselNavBtn, styles.carouselNavBtnLeft]}
-                    onPress={handlePrevImage}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
-                  </TouchableOpacity>
-
-                  {/* Right Chevron Arrow Button */}
-                  <TouchableOpacity
-                    style={[styles.carouselNavBtn, styles.carouselNavBtnRight]}
-                    onPress={handleNextImage}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
-                  </TouchableOpacity>
-
-                  {/* Smooth Dots Pagination Indicator */}
-                  <View style={styles.paginationContainer}>
-                    {currentProfile.images.map((_: any, idx: number) => (
-                      <TouchableOpacity
-                        key={idx}
-                        onPress={() => scrollToImage(idx)}
-                        activeOpacity={0.8}
-                      >
-                        <View
-                          style={[
-                            styles.paginationDot,
-                            currentImageIndex === idx && styles.paginationDotActive,
-                          ]}
-                        />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  {/* Rosette Ribbon Trust Score Badge (Bottom Right of Photo Card) */}
-                  {currentProfile.trustScore?.score != null && (
-                    <View style={styles.hundredPercentBadgeOverlay}>
-                      <RosetteBadge percentage={currentProfile.trustScore.score} />
-                    </View>
-                  )}
+            <>
+              {/* Liked Toast Notification */}
+              {showLikedToast && (
+                <View style={styles.likedToast}>
+                  <Ionicons name="heart" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.likedToastText}>
+                    {currentProfile.name ? t('matches.likedToast', { name: currentProfile.name }) : t('matches.likedToastDefault')}
+                  </Text>
                 </View>
+              )}
 
-                {/* Profile Basic Details */}
-                <View style={styles.profileDetailsHeader}>
-                  <View style={styles.nameRow}>
-                    {(currentProfile.name || currentProfile.age != null || currentProfile.height) && (
-                      <Text style={styles.profileName}>
-                        {currentProfile.name}
-                        {currentProfile.age != null ? `, ${currentProfile.age}` : ''}
-                        {currentProfile.height ? ` · ${currentProfile.height}` : ''}
+              {/* Top Header Bar with Quick Filters & Profile Viewers Icons */}
+              <View style={[styles.topHeaderNav, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228', borderBottomColor: '#1F2228' }]}>
+                <TouchableOpacity
+                  style={[styles.viewersIconButton, isDark && { backgroundColor: '#1E2024' }]}
+                  onPress={() => setShowFilterModal(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open match preferences"
+                >
+                  <Ionicons name="options-outline" size={20} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.viewersIconButton, isDark && { backgroundColor: '#1E2024' }]}
+                  onPress={() => router.push('/profile-viewers' as any)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View Profile Viewers${viewersCount > 0 ? `, ${viewersCount} new` : ''}`}
+                >
+                  <Ionicons name="eye-outline" size={20} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                  {viewersCount > 0 && (
+                    <View style={styles.viewersBadge}>
+                      <Text style={styles.viewersBadgeText}>
+                        {viewersCount > 99 ? '99+' : viewersCount}
                       </Text>
-                    )}
-
-                    {/* Online Status Badge */}
-                    {currentProfile.isOnline && (
-                      <View style={styles.onlineBadge}>
-                        <View style={styles.onlineDot} />
-                        <Text style={styles.onlineText}>Online</Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Location Line */}
-                  {currentProfile.location && (
-                    <View style={styles.locationRow}>
-                      <Ionicons name="location-sharp" size={16} color="#111827" />
-                      <Text style={styles.locationText}>{currentProfile.location}</Text>
                     </View>
                   )}
-                </View>
+                </TouchableOpacity>
+              </View>
 
-                {/* About Me Section */}
-                {(currentProfile.about || currentProfile.interests.length > 0) && (
-                  <View style={styles.aboutMeCard}>
-                    {currentProfile.about && (
-                      <>
-                        <Text style={styles.aboutMeTitle}>About Me</Text>
-                        <Text style={styles.aboutMeText}>{currentProfile.about}</Text>
-                      </>
-                    )}
-
-                    {currentProfile.interests.length > 0 && (
-                      <View style={styles.interestChipsContainer}>
-                        {currentProfile.interests.map((interest, idx) => (
-                          <View key={idx} style={styles.interestChip}>
-                            <Text style={styles.interestChipText}>{interest}</Text>
+              {/* Main Scrollable Content with Animated Slide */}
+              <ScrollView
+                style={[styles.mainScrollView, { backgroundColor: theme.background }]}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <Animated.View
+                  style={{
+                    width: '100%',
+                    maxWidth: cardWidth,
+                    transform: [
+                      { translateX: cardSlideAnim },
+                      { rotate: cardRotateInterpolation },
+                    ],
+                  }}
+                >
+                  {/* Photo Container Card with Side-by-Side Horizontal Image Carousel */}
+                  <View style={styles.photoCardContainer} onLayout={onCardLayout}>
+                    <ScrollView
+                      ref={scrollViewRef}
+                      horizontal
+                      pagingEnabled
+                      showsHorizontalScrollIndicator={false}
+                      onScroll={Animated.event(
+                        [{ nativeEvent: { contentOffset: { x: scrollXAnim } } }],
+                        { useNativeDriver: false, listener: handleScroll }
+                      )}
+                      scrollEventThrottle={16}
+                      style={styles.horizontalImageScrollView}
+                    >
+                      {currentProfile.images.map((imgSrc: any, idx: number) => (
+                        <View key={idx} style={[styles.imageSlide, { width: cardWidth }]}>
+                          <Image source={imgSrc} style={[styles.profileImage, { width: cardWidth }]} resizeMode="cover" />
+                          <View style={styles.imageOverlayBadge}>
+                            <Text style={styles.imageOverlayBadgeText}>
+                              {idx + 1}/{currentProfile.images.length}
+                            </Text>
                           </View>
-                        ))}
-                      </View>
-                    )}
-                  </View>
-                )}
-
-                {/* Profession & Education */}
-                {(currentProfile.education || currentProfile.profession) && (
-                  <View style={styles.professionContainer}>
-                    {currentProfile.education && (
-                      <View style={styles.professionPill}>
-                        <Ionicons name="school-outline" size={18} color="#0D9488" />
-                        <Text style={styles.professionPillText}>{currentProfile.education}</Text>
-                      </View>
-                    )}
-                    {currentProfile.profession && (
-                      <View style={styles.professionPill}>
-                        <Ionicons name="briefcase-outline" size={18} color="#0D9488" />
-                        <Text style={styles.professionPillText}>{currentProfile.profession}</Text>
-                      </View>
-                    )}
-                  </View>
-                )}
-
-                {/* Attributes Grid (Real Data: Food, Drink, Smoke, Looking For, Religion, Relationship Status) */}
-                {(currentProfile.foodPreference || currentProfile.drinking || currentProfile.smoking ||
-                  currentProfile.lookingFor || currentProfile.religion || currentProfile.relationshipStatus) && (
-                  <View style={styles.attributesGrid}>
-                  {currentProfile.foodPreference && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="restaurant-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Food Preferences</Text>
-                    </View>
-                    <Text style={styles.attributeValue}>{currentProfile.foodPreference}</Text>
-                  </View>
-                  )}
-
-                  {currentProfile.drinking && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="wine-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Drink</Text>
-                    </View>
-                    <Text style={styles.attributeValue}>{currentProfile.drinking}</Text>
-                  </View>
-                  )}
-
-                  {currentProfile.smoking && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="cloud-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Smoke</Text>
-                    </View>
-                    <Text style={styles.attributeValue}>{currentProfile.smoking}</Text>
-                  </View>
-                  )}
-
-                  {currentProfile.lookingFor && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="heart-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Looking for</Text>
-                    </View>
-                    <Text style={styles.attributeValue} numberOfLines={1}>
-                      {currentProfile.lookingFor}
-                    </Text>
-                  </View>
-                  )}
-
-                  {currentProfile.religion && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="flower-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Religion</Text>
-                    </View>
-                    <Text style={styles.attributeValue}>{currentProfile.religion}</Text>
-                  </View>
-                  )}
-
-                  {currentProfile.relationshipStatus && (
-                  <View style={styles.attributeBox}>
-                    <View style={styles.attributeHeaderRow}>
-                      <Ionicons name="person-outline" size={15} color="#0D7A74" />
-                      <Text style={styles.attributeTitle}>Relationship Status</Text>
-                    </View>
-                    <Text style={styles.attributeValue}>{currentProfile.relationshipStatus}</Text>
-                  </View>
-                  )}
-                </View>
-                )}
-
-                {/* Nature Section (Dynamically rendered from candidate's real nature traits) */}
-                {currentProfile.nature.length > 0 && (
-                <View style={styles.myVibesSection}>
-                  <Text style={styles.myVibesTitle}>Nature</Text>
-                  <View style={styles.myVibesRow}>
-                    {currentProfile.nature.slice(0, 5)
-                      .map((trait: string, idx: number) => (
-                        <View key={idx} style={styles.vibeItem}>
-                          <View style={styles.vibeIconCircle}>
-                            <Ionicons name={getMatchVibeIcon(trait)} size={18} color="#0D7A74" />
-                          </View>
-                          <Text style={styles.vibeLabel} numberOfLines={1}>
-                            {trait}
-                          </Text>
                         </View>
                       ))}
+                    </ScrollView>
+
+                    {/* Left Chevron Arrow Button */}
+                    <TouchableOpacity
+                      style={[styles.carouselNavBtn, styles.carouselNavBtnLeft]}
+                      onPress={handlePrevImage}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+                    </TouchableOpacity>
+
+                    {/* Right Chevron Arrow Button */}
+                    <TouchableOpacity
+                      style={[styles.carouselNavBtn, styles.carouselNavBtnRight]}
+                      onPress={handleNextImage}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+                    </TouchableOpacity>
+
+                    {/* Smooth Dots Pagination Indicator */}
+                    <View style={styles.paginationContainer}>
+                      {currentProfile.images.map((_: any, idx: number) => (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => scrollToImage(idx)}
+                          activeOpacity={0.8}
+                        >
+                          <View
+                            style={[
+                              styles.paginationDot,
+                              currentImageIndex === idx && styles.paginationDotActive,
+                            ]}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    {/* Circular Trust Score Badge (Bottom Right of Photo Card) */}
+                    <View style={styles.hundredPercentBadgeOverlay}>
+                      <CircularTrustBadge percentage={currentProfile.trustScore?.score ?? 100} />
+                    </View>
+                  </View>
+
+                  {/* Profile Basic Details */}
+                  <View style={styles.profileDetailsHeader}>
+                    <View style={styles.nameRow}>
+                      {(currentProfile.name || currentProfile.age != null || currentProfile.height) && (
+                        <Text style={[styles.profileName, { color: theme.text }]}>
+                          {currentProfile.name}
+                          {currentProfile.age != null ? `, ${currentProfile.age}` : ''}
+                          {currentProfile.height ? ` · ${currentProfile.height}` : ''}
+                        </Text>
+                      )}
+
+                      {/* Online Status Badge */}
+                      {currentProfile.isOnline && (
+                        <View style={styles.onlineBadge}>
+                          <View style={styles.onlineDot} />
+                          <Text style={styles.onlineText}>{t('chats.online')}</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Location Line */}
+                    {currentProfile.location && (
+                      <View style={styles.locationRow}>
+                        <Ionicons name="location-sharp" size={16} color={isDark ? '#9CA3AF' : '#111827'} />
+                        <Text style={[styles.locationText, { color: theme.subtext }]}>{currentProfile.location}</Text>
+                      </View>
+                    )}
+                  </View>
+                   
+
+                  {/* About Me Section */}
+                  {(currentProfile.about || currentProfile.interests.length > 0) && (
+                    <View style={[styles.aboutMeCard, isDark && { backgroundColor: '#211A2C' }]}>
+                      {currentProfile.about && (
+                        <>
+                          <Text style={[styles.aboutMeTitle, isDark && { color: '#F3F4F6' }]}>{t('matches.aboutMe')}</Text>
+                          <Text style={[styles.aboutMeText, isDark && { color: '#E2E8F0' }]}>{currentProfile.about}</Text>
+                        </>
+                      )}
+
+                      {currentProfile.interests.length > 0 && (
+                        <View style={styles.interestChipsContainer}>
+                          {currentProfile.interests.map((interest, idx) => {
+                            if (isTelugu) {
+                              const teluguText = getInterestLabel(interest, t) || interest;
+                              const englishText = getInterestEnglishLabel(interest) || interest;
+                              return (
+                                <View key={idx} style={[styles.interestChipTelugu, isDark && { backgroundColor: '#1E2024' }]}>
+                                  <Text style={[styles.interestChipTeluguText, isDark && { color: '#F3F4F6' }]}>{teluguText}</Text>
+                                  {Boolean(englishText && englishText !== teluguText) && (
+                                    <Text style={[styles.interestChipEnglishSubText, isDark && { color: '#9CA3AF' }]}>{englishText}</Text>
+                                  )}
+                                </View>
+                              );
+                            }
+
+                            return (
+                              <View key={idx} style={[styles.interestChip, isDark && { backgroundColor: '#1E2024' }]}>
+                                <Text style={[styles.interestChipText, isDark && { color: '#F3F4F6' }]}>{getInterestLabel(interest, t) || interest}</Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Profession & Education */}
+                  {(currentProfile.education || currentProfile.profession) && (
+                    <View style={styles.professionContainer}>
+                      {currentProfile.education && (
+                        <View style={[styles.professionPill, isDark && { backgroundColor: '#133935' }]}>
+                          <Ionicons name="school-outline" size={18} color={isDark ? '#2DD4BF' : '#0D9488'} />
+                          <Text style={[styles.professionPillText, isDark && { color: '#2DD4BF' }]}>{getEducationLabel(currentProfile.education, t) || currentProfile.education}</Text>
+                        </View>
+                      )}
+                      {currentProfile.profession && (
+                        <View style={[styles.professionPill, isDark && { backgroundColor: '#133935' }]}>
+                          <Ionicons name="briefcase-outline" size={18} color={isDark ? '#2DD4BF' : '#0D9488'} />
+                          <Text style={[styles.professionPillText, isDark && { color: '#2DD4BF' }]}>{getProfessionLabel(currentProfile.profession, t) || currentProfile.profession}</Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Attributes Grid (Real Data: Food, Drink, Smoke, Looking For, Religion, Relationship Status) */}
+                  {(currentProfile.foodPreference || currentProfile.drinking || currentProfile.smoking ||
+                    currentProfile.lookingFor || currentProfile.religion || currentProfile.relationshipStatus) && (
+                      <View style={styles.attributesGrid}>
+                        {currentProfile.foodPreference && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="restaurant-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.foodPreferences')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getFoodPreferenceLabel(currentProfile.foodPreference, t) || currentProfile.foodPreference}</Text>
+                          </View>
+                        )}
+
+                        {currentProfile.drinking && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="wine-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.drink')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getDrinkingLabel(currentProfile.drinking, t) || currentProfile.drinking}</Text>
+                          </View>
+                        )}
+
+                        {currentProfile.smoking && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="cloud-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.smoke')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getSmokingLabel(currentProfile.smoking, t) || currentProfile.smoking}</Text>
+                          </View>
+                        )}
+
+                        {currentProfile.lookingFor && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="heart-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.lookingFor')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]} numberOfLines={1}>
+                              {getLookingForLabel(currentProfile.lookingFor, t) || currentProfile.lookingFor}
+                            </Text>
+                          </View>
+                        )}
+
+                        {currentProfile.religion && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="flower-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.religion')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getReligionLabel(currentProfile.religion, t) || currentProfile.religion}</Text>
+                          </View>
+                        )}
+
+                        {currentProfile.relationshipStatus && (
+                          <View style={[styles.attributeBox, isDark && { backgroundColor: '#133935' }]}>
+                            <View style={styles.attributeHeaderRow}>
+                              <Ionicons name="person-outline" size={15} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              <Text style={[styles.attributeTitle, isDark && { color: '#E2E8F0' }]}>{t('matches.relationshipStatus')}</Text>
+                            </View>
+                            <Text style={[styles.attributeValue, isDark && { color: '#2DD4BF' }]}>{getRelationshipLabel(currentProfile.relationshipStatus, t) || currentProfile.relationshipStatus}</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                  {/* Nature Section (Dynamically rendered from candidate's real nature traits) */}
+                  {currentProfile.nature.length > 0 && (
+                    <View style={styles.myVibesSection}>
+                      <Text style={[styles.myVibesTitle, { color: theme.text }]}>{t('matches.nature')}</Text>
+                      <View style={[styles.myVibesRow, { width: cardWidth }]}>
+                        {currentProfile.nature.map((trait: string, idx: number) => {
+                          const vibeItemWidth = Math.floor((cardWidth - 24) / 3);
+                          if (isTelugu) {
+                            const { telugu, english } = getNatureTeluguAndEnglish(trait, t);
+                            return (
+                              <View key={idx} style={[styles.vibeItem, { width: vibeItemWidth }]}>
+                                <View style={[styles.vibeIconCircle, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}>
+                                  <Ionicons name={getMatchVibeIcon(trait)} size={18} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                                </View>
+                                <View style={styles.vibeLabelTeluguWrap}>
+                                  <Text style={[styles.vibeLabelTeluguText, isDark && { color: '#E2E8F0' }]} numberOfLines={2}>{telugu}</Text>
+                                  {Boolean(english && english !== telugu) && (
+                                    <Text style={[styles.vibeLabelEnglishSubText, isDark && { color: '#9CA3AF' }]} numberOfLines={1}>{english}</Text>
+                                  )}
+                                </View>
+                              </View>
+                            );
+                          }
+
+                          return (
+                            <View key={idx} style={[styles.vibeItem, { width: vibeItemWidth }]}>
+                              <View style={[styles.vibeIconCircle, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}>
+                                <Ionicons name={getMatchVibeIcon(trait)} size={18} color={isDark ? '#2DD4BF' : '#0D7A74'} />
+                              </View>
+                              <Text style={[styles.vibeLabel, isDark && { color: '#E2E8F0' }]} numberOfLines={1}>
+                                {getNatureLabel(trait, t) || trait}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Report & Block Profile Link */}
+                  <TouchableOpacity
+                    style={styles.reportButton}
+                    activeOpacity={0.7}
+                    onPress={() => setShowSafetyModal(true)}
+                  >
+                    <Ionicons name="alert-circle-outline" size={16} color="#FF4D4D" />
+                    <Text style={styles.reportButtonText}>{t('matches.reportBlock')}</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+
+                {/* Spacing for floating action buttons */}
+                <View style={{ height: 130 }} />
+              </ScrollView>
+
+              {/* Floating Action Buttons Overlay (Never reveal "They liked you" on Matches) */}
+              {(currentProfile.isMatched || currentProfile.alreadyLiked) && (
+                <View style={styles.alreadyLikedBadge}>
+                  <Ionicons
+                    name={currentProfile.isMatched ? 'heart' : 'checkmark-circle'}
+                    size={16}
+                    color="#168A62"
+                  />
+                  <Text style={styles.alreadyLikedLabel}>
+                    {currentProfile.isMatched
+                      ? t('matches.itIsAMatch')
+                      : t('matches.alreadyLiked')}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.floatingActionRow}>
+                {/* Dislike / Red X Button (#FFC5C5 outer ring, #EB1B1B inner circle, white X) */}
+                <View style={styles.actionBtnRedOuter}>
+                  <TouchableOpacity
+                    style={styles.actionBtnRedInner}
+                    activeOpacity={0.85}
+                    onPress={handleReject}
+                  >
+                    <Ionicons name="close" size={24} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Chat Message / Blue Elevated Button (#C6EEFF outer ring, #14B9FF inner circle, white bubble with cyan lines) */}
+                <View style={styles.actionBtnBlueOuter}>
+                  <TouchableOpacity
+                    style={styles.actionBtnBlueInner}
+                    activeOpacity={0.85}
+                    onPress={handleOpenChat}
+                  >
+                    <ActionChatIcon size={19} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Like Heart / Pink Button (#F4E7F1 outer ring, #F9C4EC middle ring, #FF1FC7 heart) */}
+                <View style={styles.actionBtnPinkOutermost}>
+                  <View style={styles.actionBtnPinkMiddle}>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionBtnPinkInner,
+                        isLiked && styles.actionBtnPinkLiked,
+                        (currentProfile.alreadyLiked || currentProfile.isMatched) &&
+                        styles.actionBtnPinkDisabled,
+                      ]}
+                      activeOpacity={0.85}
+                      disabled={currentProfile.alreadyLiked || currentProfile.isMatched}
+                      accessibilityState={{
+                        disabled: currentProfile.alreadyLiked || currentProfile.isMatched,
+                      }}
+                      onPress={handleToggleLike}
+                    >
+                      <Animated.View style={{ transform: [{ scale: heartScaleAnim }] }}>
+                        <Ionicons
+                          name="heart"
+                          size={22}
+                          color={
+                            currentProfile.alreadyLiked || currentProfile.isMatched
+                              ? '#9CA3AF'
+                              : '#FF1FC7'
+                          }
+                        />
+                      </Animated.View>
+                    </TouchableOpacity>
                   </View>
                 </View>
-                )}
-
-                {/* Report & Block Profile Link */}
-                <TouchableOpacity
-                  style={styles.reportButton}
-                  activeOpacity={0.7}
-                  onPress={() => setShowSafetyModal(true)}
-                >
-                  <Ionicons name="alert-circle-outline" size={16} color="#FF4D4D" />
-                  <Text style={styles.reportButtonText}>Report & block profile</Text>
-                </TouchableOpacity>
-              </Animated.View>
-
-              {/* Spacing for floating action buttons */}
-              <View style={{ height: 130 }} />
-            </ScrollView>
-
-            {/* Floating Action Buttons Overlay (Positioned close to footer with Chat slightly higher matching reference image) */}
-            <View style={styles.floatingActionRow}>
-              {/* Dislike / Red X Button (#FFC5C5 outer ring, #EB1B1B inner circle, white X) */}
-              <View style={styles.actionBtnRedOuter}>
-                <TouchableOpacity
-                  style={styles.actionBtnRedInner}
-                  activeOpacity={0.85}
-                  onPress={handleReject}
-                >
-                  <Ionicons name="close" size={24} color="#FFFFFF" />
-                </TouchableOpacity>
               </View>
 
-              {/* Chat Message / Blue Elevated Button (#C6EEFF outer ring, #14B9FF inner circle, white bubble with cyan lines) */}
-              <View style={styles.actionBtnBlueOuter}>
-                <TouchableOpacity
-                  style={styles.actionBtnBlueInner}
-                  activeOpacity={0.85}
-                  onPress={handleOpenChat}
-                >
-                  <ActionChatIcon size={19} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
+              {/* Mutual Match Celebration Modal */}
+              {matchModalData && (
+                <View style={styles.matchModalOverlay}>
+                  <View style={[styles.matchModalCard, isDark && { backgroundColor: '#18191D' }]}>
+                    <Text style={[styles.matchModalTitle, { color: theme.text }]}>{t('matches.itsAMatch')}</Text>
+                    <Text style={[styles.matchModalSubtitle, { color: theme.subtext }]}>
+                      {matchModalData.name
+                        ? t('matches.matchModalSub', { name: matchModalData.name })
+                        : t('matches.matchModalSubDefault')}
+                    </Text>
+                    <Image source={matchModalData.photo} style={styles.matchModalAvatar} />
 
-              {/* Like Heart / Pink Button (#F4E7F1 outer ring, #F9C4EC middle ring, #FF1FC7 heart) */}
-              <View style={styles.actionBtnPinkOutermost}>
-                <View style={styles.actionBtnPinkMiddle}>
-                  <TouchableOpacity
-                    style={[styles.actionBtnPinkInner, isLiked && styles.actionBtnPinkLiked]}
-                    activeOpacity={0.85}
-                    onPress={handleToggleLike}
-                  >
-                    <Animated.View style={{ transform: [{ scale: heartScaleAnim }] }}>
-                      <Ionicons name="heart" size={22} color="#FF1FC7" />
-                    </Animated.View>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.matchModalPrimaryBtn}
+                      onPress={handleStartChatWithMatch}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.matchModalPrimaryBtnText}>{t('matches.sendMessage')}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.matchModalSecondaryBtn}
+                      onPress={() => setMatchModalData(null)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.matchModalSecondaryBtnText, { color: theme.subtext }]}>{t('matches.keepSwiping')}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            </View>
-
-        {/* Mutual Match Celebration Modal */}
-        {matchModalData && (
-          <View style={styles.matchModalOverlay}>
-            <View style={styles.matchModalCard}>
-              <Text style={styles.matchModalTitle}>🎉 It&apos;s a Match!</Text>
-              <Text style={styles.matchModalSubtitle}>
-                {matchModalData.name
-                  ? `You and ${matchModalData.name} liked each other.`
-                  : 'You both liked each other.'}
-              </Text>
-              <Image source={matchModalData.photo} style={styles.matchModalAvatar} />
-              
-              <TouchableOpacity
-                style={styles.matchModalPrimaryBtn}
-                onPress={handleStartChatWithMatch}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.matchModalPrimaryBtnText}>Send Message</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.matchModalSecondaryBtn}
-                onPress={() => setMatchModalData(null)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.matchModalSecondaryBtnText}>Keep Swiping</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Safety & Moderation Modal */}
-        {showSafetyModal && (
-          <View style={styles.matchModalOverlay}>
-            <View style={styles.safetyModalCard}>
-              <Text style={styles.safetyModalTitle}>Safety & Moderation</Text>
-              {safetyActionStatus ? (
-                <Text style={styles.safetyActionFeedback}>{safetyActionStatus}</Text>
-              ) : (
-                <>
-                          <Text style={styles.safetyModalSubtitle}>
-                            {currentProfile.name
-                              ? `Manage connection with ${currentProfile.name}:`
-                              : 'Manage this profile:'}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.safetyActionBtn}
-                    onPress={() => handleReportUser('fake_profile')}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="flag-outline" size={18} color="#EF4444" />
-                    <Text style={styles.safetyActionBtnText}>Report Inappropriate / Fake Profile</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.safetyActionBtn}
-                    onPress={handleBlockUser}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="ban-outline" size={18} color="#DC2626" />
-                    <Text style={styles.safetyActionBtnText}>Block Profile Immediately</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.safetyCancelBtn}
-                    onPress={() => setShowSafetyModal(false)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.safetyCancelBtnText}>Cancel</Text>
-                  </TouchableOpacity>
-                </>
               )}
-            </View>
-          </View>
-        )}
-          </>
+
+              {/* Safety & Moderation Modal */}
+              {showSafetyModal && (
+                <View style={styles.matchModalOverlay}>
+                  <View style={[styles.safetyModalCard, isDark && { backgroundColor: '#18191D' }]}>
+                    <Text style={[styles.safetyModalTitle, { color: theme.text }]}>{t('matches.safetyTitle')}</Text>
+                    {safetyActionStatus ? (
+                      <Text style={styles.safetyActionFeedback}>{safetyActionStatus}</Text>
+                    ) : (
+                      <>
+                        <Text style={[styles.safetyModalSubtitle, { color: theme.subtext }]}>
+                          {currentProfile.name
+                            ? t('matches.manageConnection', { name: currentProfile.name })
+                            : t('matches.manageProfile')}
+                        </Text>
+                        <TouchableOpacity
+                          style={[styles.safetyActionBtn, isDark && { backgroundColor: '#381616' }]}
+                          onPress={() => handleReportUser('fake_profile')}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="flag-outline" size={18} color="#EF4444" />
+                          <Text style={styles.safetyActionBtnText}>{t('matches.reportFake')}</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[styles.safetyActionBtn, isDark && { backgroundColor: '#381616' }]}
+                          onPress={handleBlockUser}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="ban-outline" size={18} color="#DC2626" />
+                          <Text style={styles.safetyActionBtnText}>{t('matches.blockProfile')}</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.safetyCancelBtn}
+                          onPress={() => setShowSafetyModal(false)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={[styles.safetyCancelBtnText, { color: theme.subtext }]}>{t('common.cancel')}</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+                </View>
+              )}
+            </>
           ) : (
             <View style={styles.emptyFeedContainer}>
-              <Text style={styles.emptyFeedTitle}>
+              <Ionicons name="sparkles-outline" size={44} color="#FF6584" style={{ marginBottom: 12 }} />
+              <Text style={[styles.emptyFeedTitle, { color: theme.text }]}>
                 {isLoading
                   ? 'Loading profiles…'
                   : feedError
                     ? 'Unable to load profiles'
-                    : 'No profiles available'}
+                    : 'Good things take a moment ☕💘'}
               </Text>
               {!isLoading && !feedError && (
-                <Text style={styles.emptyFeedMessage}>
-                  Profiles with uploaded photos will appear here when available.
+                <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>
+                  We’re lining up more matches for your vibe! Meanwhile, love loves a second glance—ready to see if someone catches your eye now?
                 </Text>
               )}
               {!isLoading && feedError && (
-                <Text style={styles.emptyFeedMessage}>{feedError}</Text>
+                <Text style={[styles.emptyFeedMessage, { color: theme.subtext }]}>{feedError}</Text>
+              )}
+              {!isLoading && !feedError && resetNotice && (
+                <Text style={styles.resetNoticeText}>{resetNotice}</Text>
+              )}
+              {!isLoading && (
+                <>
+                  <TouchableOpacity
+                    style={styles.refreshProfilesBtn}
+                    onPress={handleResetSwipes}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="refresh-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.refreshProfilesBtnText}>See Who’s Waiting</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.adjustFiltersBtn}
+                    onPress={() => setShowFilterModal(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="options-outline" size={16} color="#0D7A74" style={{ marginRight: 6 }} />
+                    <Text style={styles.adjustFiltersBtnText}>Fine-Tune Your Vibe ✨</Text>
+                  </TouchableOpacity>
+                </>
               )}
             </View>
           )}
         </View>
+
+        <MatchFilterModal
+          visible={showFilterModal}
+          onClose={() => setShowFilterModal(false)}
+          onApplied={loadProfiles}
+        />
 
         {/* Bottom Navigation Bar */}
         <CustomTabBar />
@@ -1302,6 +1563,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
+  },
+  viewersBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  viewersBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '700',
   },
   backButton: {
     width: 36,
@@ -1340,10 +1621,12 @@ const styles = StyleSheet.create({
   },
   mainScrollView: {
     flex: 1,
+    width: '100%',
     backgroundColor: '#FFFFFF',
     // marginTop:5,
   },
   scrollContent: {
+    width: '100%',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 24,
@@ -1526,7 +1809,9 @@ const styles = StyleSheet.create({
   },
   interestChipsContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
+    rowGap: 8,
     marginTop: 12,
   },
   interestChip: {
@@ -1544,6 +1829,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#374151',
+  },
+  interestChipTelugu: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  interestChipTeluguText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+    textAlign: 'center',
+    lineHeight: 16,
+    includeFontPadding: false,
+  },
+  interestChipEnglishSubText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 14,
+    marginTop: 0,
+    includeFontPadding: false,
   },
   professionContainer: {
     gap: 10,
@@ -1595,6 +1910,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   myVibesSection: {
+    width: '100%',
     marginBottom: 16,
     paddingVertical: 4,
   },
@@ -1607,13 +1923,15 @@ const styles = StyleSheet.create({
   },
   myVibesRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
+    flexWrap: 'wrap',
+    justifyContent: 'flex-start',
+    gap: 12,
+    rowGap: 16,
   },
   vibeItem: {
     alignItems: 'center',
     gap: 6,
+    marginBottom: 8,
   },
   vibeIconCircle: {
     width: 44,
@@ -1630,6 +1948,34 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#374151',
     fontWeight: '500',
+    textAlign: 'center',
+    width: '100%',
+  },
+  vibeLabelTeluguWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  vibeLabelTeluguText: {
+    fontFamily: 'DM_Sans_500Medium',
+    fontSize: 11,
+    color: '#374151',
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 15,
+    includeFontPadding: false,
+    width: '100%',
+  },
+  vibeLabelEnglishSubText: {
+    fontFamily: 'DM_Sans_500Medium',
+    fontSize: 10,
+    color: '#6B7280',
+    fontWeight: '500',
+    textAlign: 'center',
+    lineHeight: 13,
+    marginTop: 0,
+    includeFontPadding: false,
+    width: '100%',
   },
   reportButton: {
     flexDirection: 'row',
@@ -1654,6 +2000,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     zIndex: 999,
+  },
+  alreadyLikedBadge: {
+    position: 'absolute',
+    bottom: 70,
+    zIndex: 999,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#E8F7F0',
+    borderWidth: 1,
+    borderColor: '#B8E5D0',
+  },
+  alreadyLikedLabel: {
+    color: '#137A57',
+    fontSize: 13,
+    fontWeight: '700',
   },
   actionBtnRedOuter: {
     width: 56,
@@ -1714,6 +2080,10 @@ const styles = StyleSheet.create({
   },
   actionBtnPinkLiked: {
     transform: [{ scale: 1.08 }],
+  },
+  actionBtnPinkDisabled: {
+    backgroundColor: '#E5E7EB',
+    opacity: 0.7,
   },
   bottomTabBar: {
     height: 64,
@@ -1860,5 +2230,47 @@ const styles = StyleSheet.create({
     color: '#059669',
     paddingVertical: 20,
     textAlign: 'center',
+  },
+
+  refreshProfilesBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FF6584',
+    paddingVertical: 13,
+    paddingHorizontal: 22,
+    borderRadius: 24,
+    marginTop: 18,
+    shadowColor: '#FF6584',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  refreshProfilesBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  adjustFiltersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  adjustFiltersBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0D7A74',
+  },
+  resetNoticeText: {
+    color: '#0D7A74',
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 12,
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });

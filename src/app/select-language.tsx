@@ -1,38 +1,83 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, View, Pressable } from 'react-native';
-import { SafeAreaView,useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { OptionButton } from '@/components/onboarding';
 import { useTheme } from '@/hooks/use-theme';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { useLanguage } from '@/context/LanguageContext';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
+
 export default function LanguageSelectionScreen() {
   const theme = useTheme();
-   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const { language, changeLanguage } = useLanguage();
+  const navLock = useNavigationSubmitLock();
+
+  const handleSelectLanguage = async (selected: 'en' | 'te' | 'hi') => {
+    if (!navLock.tryAcquire()) return;
+    let didNavigate = false;
+    try {
+      await changeLanguage(selected, false);
+      router.push('/login' as any);
+      didNavigate = true;
+    } finally {
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.container}>
         <Pressable 
-                onPress={() => {
-                //   if (router.canGoBack()) {
-                //     router.back();
-                //   } else {
-                    router.replace('/verified-profiles' as any);
-                  // }
-                }} 
-                style={[styles.backButton, { top: insets.top + 8, left: 16 }]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="chevron-back-outline" size={24} color="#ffffff" />
-              </Pressable>
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/verified-profiles' as any);
+            }
+          }} 
+          style={[styles.backButton, { top: 8, left: 16 }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.goBack')}
+        >
+          <Ionicons name="chevron-back-outline" size={24} color="#ffffff" />
+        </Pressable>
         <View style={styles.content}>
-          <Text style={[styles.title, { color: theme.text }]}>Set Your Display Language</Text>
+          <Text style={[styles.title, { color: theme.text }]}>
+            {t('onboarding.languageSelection.title')}
+          </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            తెలుగులో యాప్‌ను ఉపయోగించడానికి మీ భాషను ఎంచుకోండి
+            {language === 'te'
+              ? 'యాప్‌ను ఉపయోగించడానికి మీ ప్రాధాన్య భాషను ఎంచుకోండి'
+              : language === 'hi'
+              ? 'ऐप का उपयोग करने के लिए अपनी पसंदीदा भाषा चुनें'
+              : 'Select your preferred language to continue using the app'}
           </Text>
           <View style={styles.options}>
-            <OptionButton onPress={() => router.push('/login' as any)}>English</OptionButton>
-            <OptionButton onPress={() => router.push('/login' as any)}>తెలుగు</OptionButton>
+            <OptionButton 
+              onPress={() => handleSelectLanguage('en')}
+              style={language === 'en' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
+            >
+              English
+            </OptionButton>
+            <OptionButton 
+              onPress={() => handleSelectLanguage('te')}
+              style={language === 'te' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
+            >
+              తెలుగు
+            </OptionButton>
+            <OptionButton 
+              onPress={() => handleSelectLanguage('hi')}
+              style={language === 'hi' ? { borderWidth: 1.5, borderColor: '#00E4E8' } : undefined}
+            >
+              हिन्दी
+            </OptionButton>
           </View>
         </View>
       </View>

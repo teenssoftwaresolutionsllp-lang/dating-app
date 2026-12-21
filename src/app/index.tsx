@@ -4,19 +4,68 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { isUserLoggedIn } from '@/utils/authPersistence';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
+import { isUserLoggedIn, getAuthState } from '@/utils/authPersistence';
+import { getLastActiveRoute } from '@/utils/routePersistence';
+import { getOnboardingStatus } from '@/services/profileApi';
+import { resolveOnboardingRoute } from '@/utils/onboardingRoute';
+import { useLanguage } from '@/context/LanguageContext';
+import { syncAndStoreUserProfile } from '@/services/profileApi';
 
 export default function WelcomeScreen() {
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
+  const { isLoading: languageLoading } = useLanguage();
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const lastRoute = await getLastActiveRoute();
+        const authState = await getAuthState();
+
+        // If user was in the middle of an onboarding screen (e.g. returning from camera on Android or reopening mid-setup), resume there!
+        if (
+          authState?.isLoggedIn &&
+          authState?.accessToken &&
+          lastRoute &&
+          lastRoute.startsWith('/(onboarding)')
+        ) {
+          if (active) {
+            router.replace(lastRoute as any);
+            return;
+          }
+        }
+
         const loggedIn = await isUserLoggedIn();
         if (loggedIn && active) {
+          // Verify with backend whether onboarding is truly completed
+          try {
+            const status = await getOnboardingStatus();
+            if (status && !status.completed) {
+              router.replace(resolveOnboardingRoute(status.onboardingStep) as any);
+              return;
+            }
+          } catch {
+            // Fallback if offline
+          }
+
+          void syncAndStoreUserProfile().catch(() => {});
           router.replace('/(tab)/matches');
           return;
+        } else if (authState?.isLoggedIn && active) {
+          // User authenticated via OTP, check onboarding step
+          try {
+            const status = await getOnboardingStatus();
+            if (status && !status.completed) {
+              router.replace(resolveOnboardingRoute(status.onboardingStep) as any);
+              return;
+            }
+          } catch {
+            // Fallback
+          }
         }
       } catch {
         // Ignore errors
@@ -35,19 +84,19 @@ export default function WelcomeScreen() {
     router.push('/verified-profiles' as any);
   };
 
-  if (checkingAuth) {
+  if (checkingAuth || languageLoading) {
     return (
-      <View style={styles.root}>
-        <StatusBar style="dark" />
+<View style={[styles.root, { backgroundColor: '#ffffff' }]}>      
+  <StatusBar style={isDark ? "light" : "dark"} />
       </View>
     );
   }
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" />
-      <View style={styles.responsiveContainer}>
-        {/* Background Couple Artwork */}
+<View style={[styles.root, { backgroundColor: '#ffffff' }]}>      
+<StatusBar style={isDark ? "light" : "dark"} />
+<View style={[styles.responsiveContainer, { backgroundColor: '#ffffff' }]}>        
+  {/* Background Couple Artwork */}
         <Image
           source={require('@/assets/images/find_perfect_match.png')}
           style={styles.backgroundImage}
@@ -60,11 +109,10 @@ export default function WelcomeScreen() {
         <SafeAreaView style={styles.overlayContainer} edges={['top', 'bottom']}>
           {/* Header Text Section */}
           <View style={styles.headerSection}>
-            <Text style={styles.titleLine1}>Find your</Text>
+            <Text style={[styles.titleLine1, { color: '#000000' }]}>{t('onboarding.findMatch.titleLine1')}</Text>
             <Text style={styles.titleLine2}>
-              <Text style={styles.pinkText}>Perfect</Text>
-              <Text style={styles.blackText}> match</Text>
-            </Text>
+              <Text style={styles.pinkText}>{t('onboarding.findMatch.titleLine2Pink')}</Text>
+              <Text style={[styles.blackText, { color: '#000000' }]}>{t('onboarding.findMatch.titleLine2Black')}</Text>            </Text>
           </View>
 
           {/* Spacer to push button to bottom */}
@@ -80,9 +128,9 @@ export default function WelcomeScreen() {
                 Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
               ]}
               accessibilityRole="button"
-              accessibilityLabel="Get Start"
+              accessibilityLabel={t('onboarding.findMatch.getStart')}
             >
-              <Text style={styles.getStartButtonText}>Get Start</Text>
+              <Text style={styles.getStartButtonText}>{t('onboarding.findMatch.getStart')}</Text>
             </Pressable>
           </View>
         </SafeAreaView>
@@ -145,15 +193,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomSection: {
-    paddingBottom: 16,
     width: '100%',
     alignItems: 'center',
-    bottom:30,
+    paddingBottom: 54,
   },
   getStartButton: {
     backgroundColor: '#00F5FF',
-    height: 52,
-    borderRadius: 26,
+    height: 48,
+    borderRadius: 24,
     width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
@@ -162,7 +209,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
-   
+
   },
   buttonPressed: {
     opacity: 0.88,

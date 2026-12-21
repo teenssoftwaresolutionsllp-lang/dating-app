@@ -10,12 +10,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { WarningTriangleGraphic } from "@/components/SettingsIcons";
-import { authStorage } from "@/services/authStorage";
 import {
   confirmAccountDeletion,
   requestAccountDeletionOtp,
 } from "@/services/accountApi";
+import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 const isOtpCooldownError = (error: unknown) => {
   if (!(error instanceof Error)) return false;
@@ -30,6 +33,8 @@ const isOtpCooldownError = (error: unknown) => {
 
 export default function ConfirmDeleteScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [isRequesting, setIsRequesting] = useState(true);
@@ -53,14 +58,14 @@ export default function ConfirmDeleteScreen() {
       .catch((requestError: unknown) => {
         if (!isActive) return;
         if (isOtpCooldownError(requestError)) {
-          setError("A code was recently sent. Enter the latest code below.");
+          setError(t("confirmDelete.cooldownError"));
           setResendSeconds(30);
           return;
         }
         setError(
           requestError instanceof Error
             ? requestError.message
-            : "Could not send the confirmation code. Please try again.",
+            : t("confirmDelete.generalError"),
         );
       })
       .finally(() => {
@@ -70,7 +75,7 @@ export default function ConfirmDeleteScreen() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -91,7 +96,7 @@ export default function ConfirmDeleteScreen() {
   const handleConfirmDelete = async () => {
     if (isSubmitting) return;
     if (!/^\d{4}$/.test(otp)) {
-      setError("Enter the 4-digit code sent to your account phone number.");
+      setError(t("confirmDelete.codeRequiredError"));
       return;
     }
 
@@ -99,14 +104,9 @@ export default function ConfirmDeleteScreen() {
     setError("");
     try {
       await confirmAccountDeletion(otp);
-      await authStorage.clearAuth();
-      router.replace("/login");
+      await completeSignOutAndResetToLogin();
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not confirm account deletion. Please try again.",
-      );
+      setError(getLocalizedErrorMessage(requestError, t));
     } finally {
       setIsSubmitting(false);
     }
@@ -122,59 +122,57 @@ export default function ConfirmDeleteScreen() {
       setResendSeconds(result?.resendCooldown ?? 30);
     } catch (requestError) {
       if (isOtpCooldownError(requestError)) {
-        setError("A code was recently sent. Enter the latest code below.");
+        setError(t("confirmDelete.cooldownError"));
         setResendSeconds(30);
         return;
       }
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not resend the code. Please try again.",
-      );
+      setError(getLocalizedErrorMessage(requestError, t));
     } finally {
       setIsResending(false);
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+  const overlayBg = isDark ? '#121418' : '#C4C4C4';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#C4C4C4" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: overlayBg }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={overlayBg} />
+      <View style={[styles.container, { backgroundColor: overlayBg }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: overlayBg }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Confirm Delete</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("confirmDelete.title")}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
         {/* Dimmed Overlay Area */}
         <View style={styles.dimmedOverlay}>
           {/* Dialog Card */}
-          <View style={styles.dialogCard}>
+          <View style={[styles.dialogCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
             {/* Warning Triangle Icon */}
             <View style={styles.iconContainer}>
               <WarningTriangleGraphic size={68} color="#FF0000" />
             </View>
 
             {/* Title */}
-            <Text style={styles.dialogTitle}>Are you sure? ?</Text>
+            <Text style={[styles.dialogTitle, { color: theme.text }]}>{t("confirmDelete.areYouSure")}</Text>
 
             {/* Subtitle */}
-            <Text style={styles.dialogDesc}>
-              Enter the 4-digit code sent to your account phone number. This
-              permanently deletes your account and its data.
+            <Text style={[styles.dialogDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+              {t("confirmDelete.dialogDesc")}
             </Text>
 
             <TextInput
               accessibilityLabel="Account deletion code"
-              style={styles.otpInput}
+              style={[styles.otpInput, { backgroundColor: isDark ? '#22262F' : '#FFFFFF', borderColor: isDark ? '#2D333F' : '#D1D5DB', color: theme.text }]}
               value={otp}
               onChangeText={(value) => {
                 setOtp(value.replace(/\D/g, "").slice(0, 4));
@@ -183,7 +181,7 @@ export default function ConfirmDeleteScreen() {
               keyboardType="number-pad"
               inputMode="numeric"
               maxLength={4}
-              placeholder="4-digit code"
+              placeholder={t("confirmDelete.codePlaceholder")}
               placeholderTextColor="#9CA3AF"
               textAlign="center"
             />
@@ -202,10 +200,10 @@ export default function ConfirmDeleteScreen() {
                 ]}
               >
                 {isRequesting || isResending
-                  ? "Sending code..."
+                  ? t("confirmDelete.sendingCode")
                   : resendSeconds > 0
-                    ? `Resend code in ${resendSeconds}s`
-                    : "Resend code"}
+                    ? t("confirmDelete.resendIn", { seconds: resendSeconds })
+                    : t("confirmDelete.resendCode")}
               </Text>
             </TouchableOpacity>
 
@@ -219,19 +217,19 @@ export default function ConfirmDeleteScreen() {
               >
                 <Text style={styles.deleteBtnText}>
                   {isRequesting
-                    ? "Sending code..."
+                    ? t("confirmDelete.sendingCode")
                     : isSubmitting
-                      ? "Deleting..."
-                      : "Confirm Delete"}
+                      ? t("confirmDelete.deletingBtn")
+                      : t("confirmDelete.confirmDeleteBtn")}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={[styles.cancelBtn, { backgroundColor: isDark ? '#22262F' : '#FFFFFF', borderColor: isDark ? '#2D333F' : '#D1D5DB' }]}
                 activeOpacity={0.7}
                 onPress={handleBack}
               >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
+                <Text style={[styles.cancelBtnText, { color: theme.text }]}>{t("confirmDelete.cancelBtn")}</Text>
               </TouchableOpacity>
             </View>
           </View>

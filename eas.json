@@ -1,0 +1,53 @@
+{
+  "cli": {
+    "version": ">= 24.13.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "cache": {
+        "disabled": false
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "cache": {
+        "disabled": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL":"https://dating-be-p9nx.onrender.com"
+      }
+    },
+    "store-screenshots": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "cache": {
+        "disabled": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://dating-be-p9nx.onrender.com",
+        "EXPO_PUBLIC_ALLOW_SCREENSHOTS": "true"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "cache": {
+        "disabled": false
+      },
+      
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://dating-be-p9nx.onrender.com"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

@@ -4,6 +4,9 @@ export type SwipeDirection = "like" | "dislike" | "superlike";
 
 export interface DiscoveryCard {
   userId: string;
+  alreadyLiked: boolean;
+  theyLikedYou: boolean;
+  isMatched: boolean;
   name: string | null;
   age: number | null;
   dateOfBirth?: string | null;
@@ -101,8 +104,11 @@ export interface LikeReceivedItem {
   age?: number | null;
   photo?: string | null;
   likedAt?: string;
+  isSeen?: boolean;
   isSuperLike?: boolean;
   action?: string;
+  isMatched?: boolean;
+  matchId?: string | null;
   user?: {
     userId: string;
     name: string;
@@ -165,6 +171,13 @@ export async function getDiscoveryFeed(
       method: "GET",
     },
   );
+}
+
+// 1b. Reset Discovery Feed (Clear swipe history to start fresh)
+export async function resetDiscoveryFeed(): Promise<void> {
+  await apiRequest("/api/v1/matches/reset-feed", {
+    method: "POST",
+  });
 }
 
 // 2. People Categories
@@ -263,10 +276,44 @@ export async function blockUser(targetUserId: string): Promise<void> {
 export async function reportUser(
   targetUserId: string,
   reason: string,
-  details?: string,
+  description?: string,
 ): Promise<void> {
   await apiRequest("/api/v1/matches/report", {
     method: "POST",
-    body: JSON.stringify({ targetUserId, reason, details }),
+    body: JSON.stringify({ targetUserId, reason, description }),
+  });
+}
+
+export interface BlockedUserItem {
+  userId: string;
+  name: string;
+  age: number | null;
+  city: string | null;
+  primaryPhoto: string | null;
+  blockedAt: string;
+}
+
+export async function getBlockedUsers(): Promise<BlockedUserItem[]> {
+  const items = await apiRequest<BlockedUserItem[]>("/api/v1/matches/blocked", {
+    method: "GET",
+  });
+  return Array.isArray(items) ? items : [];
+}
+
+export async function unblockUser(targetUserId: string): Promise<void> {
+  await apiRequest(`/api/v1/matches/block/${targetUserId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function markLikesSeen(): Promise<void> {
+  await apiRequest("/api/v1/matches/likes/mark-seen", {
+    method: "POST",
+  });
+}
+
+export async function markProfileViewersSeen(): Promise<void> {
+  await apiRequest("/api/v1/matches/profile-viewers/mark-seen", {
+    method: "POST",
   });
 }

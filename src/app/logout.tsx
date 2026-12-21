@@ -10,12 +10,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { LogoutDoorGraphic, LogoutModalIcon } from '@/components/SettingsIcons';
-import { clearUserAuth } from '@/utils/authPersistence';
 import { logout } from '@/utils/api';
+import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 export default function LogoutScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const [showConfirm, setShowConfirm] = useState(false);
 
   const handleBack = () => {
@@ -35,29 +39,31 @@ export default function LogoutScreen() {
     try {
       await logout();
     } catch {
-      await clearUserAuth();
+      // Proceed to full local sign-out & stack reset
     }
-    router.replace('/login');
+    await completeSignOutAndResetToLogin();
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={[styles.safeArea, showConfirm && styles.safeAreaDimmed]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }, showConfirm && styles.safeAreaDimmed]}>
       <StatusBar
-        barStyle="dark-content"
-        backgroundColor={showConfirm ? '#C4C4C4' : '#FFFFFF'}
+        barStyle={isDark ? "light-content" : "dark-content"}
+        backgroundColor={showConfirm ? (isDark ? '#000000' : '#C4C4C4') : theme.background}
       />
-      <View style={[styles.container, showConfirm && styles.containerDimmed]}>
+      <View style={[styles.container, { backgroundColor: theme.background }, showConfirm && styles.containerDimmed]}>
         {/* Header */}
-        <View style={[styles.header, showConfirm && styles.headerDimmed]}>
+        <View style={[styles.header, { backgroundColor: theme.background }, showConfirm && styles.headerDimmed]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Logout</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('settings.logout')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -65,11 +71,11 @@ export default function LogoutScreen() {
         <View style={styles.content}>
           <View style={styles.centerSection}>
             <View style={styles.doorGraphicWrapper}>
-              <LogoutDoorGraphic size={72} color="#0D7A74" />
+              <LogoutDoorGraphic size={72} color={brandIconColor} />
             </View>
-            <Text style={styles.mainTitle}>Logout from your account</Text>
-            <Text style={styles.subTitle}>
-              You will need to login again to access your{'\n'}account
+            <Text style={[styles.mainTitle, { color: theme.text }]}>{t('settings.modals.logout.title')}</Text>
+            <Text style={[styles.subTitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+              {t('settings.modals.logout.desc')}
             </Text>
           </View>
         </View>
@@ -81,7 +87,7 @@ export default function LogoutScreen() {
             activeOpacity={0.8}
             onPress={() => setShowConfirm(true)}
           >
-            <Text style={styles.logoutBtnText}>Logout</Text>
+            <Text style={styles.logoutBtnText}>{t('settings.logout')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -94,18 +100,18 @@ export default function LogoutScreen() {
         >
           <View style={styles.modalOverlay}>
             {/* Modal Card */}
-            <View style={styles.dialogCard}>
+            <View style={[styles.dialogCard, { backgroundColor: isDark ? '#1A1D24' : '#FFFFFF' }]}>
               {/* Exit Icon in Circle */}
-              <View style={styles.iconCircle}>
-                <LogoutModalIcon size={44} color="#0D7A74" />
+              <View style={[styles.iconCircle, { backgroundColor: isDark ? '#112926' : '#CCFBF1' }]}>
+                <LogoutModalIcon size={44} color={brandIconColor} />
               </View>
 
               {/* Title */}
-              <Text style={styles.dialogTitle}>Logout ?</Text>
+              <Text style={[styles.dialogTitle, { color: theme.text }]}>{t('settings.modals.logout.title')}</Text>
 
               {/* Description */}
-              <Text style={styles.dialogDesc}>
-                Are you sure you want to logout from your account
+              <Text style={[styles.dialogDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                {t('settings.modals.logout.desc')}
               </Text>
 
               {/* Buttons Stack */}
@@ -115,15 +121,15 @@ export default function LogoutScreen() {
                   activeOpacity={0.8}
                   onPress={handleConfirmLogout}
                 >
-                  <Text style={styles.dialogLogoutBtnText}>Logout</Text>
+                  <Text style={styles.dialogLogoutBtnText}>{t('settings.modals.logout.logoutBtn')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.dialogCancelBtn}
+                  style={[styles.dialogCancelBtn, { backgroundColor: isDark ? '#22262F' : '#FFFFFF', borderColor: isDark ? '#2D333F' : '#D1D5DB' }]}
                   activeOpacity={0.7}
                   onPress={() => setShowConfirm(false)}
                 >
-                  <Text style={styles.dialogCancelBtnText}>Cancel</Text>
+                  <Text style={[styles.dialogCancelBtnText, { color: theme.text }]}>{t('settings.modals.logout.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </View>

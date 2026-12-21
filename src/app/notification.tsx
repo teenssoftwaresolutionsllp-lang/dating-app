@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { SubscriptionIcon } from '@/components/SettingsIcons';
+import {
+  getNotificationSettings,
+  saveNotificationSettings,
+  DEFAULT_NOTIFICATION_SETTINGS,
+} from '@/utils/notificationPersistence';
 
 interface NotificationSettingItem {
   id: string;
@@ -59,17 +66,19 @@ const NOTIFICATION_ITEMS: NotificationSettingItem[] = [
 
 export default function NotificationScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
-  // State for each toggle (all enabled by default matching Image 2)
-  const [toggleState, setToggleState] = useState<Record<string, boolean>>({
-    push: true,
-    matches: true,
-    messages: true,
-    likes: true,
-    profileViews: true,
-    reminders: true,
-    promotions: true,
-  });
+  // State for each toggle (defaults initialized, updated from persistent storage)
+  const [toggleState, setToggleState] = useState<Record<string, boolean>>(
+    DEFAULT_NOTIFICATION_SETTINGS
+  );
+
+  useEffect(() => {
+    getNotificationSettings().then((saved) => {
+      setToggleState(saved);
+    });
+  }, []);
 
   const handleToggle = (id: string, value: boolean) => {
     setToggleState((prev) => {
@@ -77,16 +86,20 @@ export default function NotificationScreen() {
         return prev;
       }
 
+      let next: Record<string, boolean>;
       if (id === 'push') {
-        return Object.fromEntries(
+        next = Object.fromEntries(
           Object.keys(prev).map((settingId) => [settingId, value]),
         );
+      } else {
+        next = {
+          ...prev,
+          [id]: value,
+        };
       }
 
-      return {
-        ...prev,
-        [id]: value,
-      };
+      void saveNotificationSettings(next as any);
+      return next;
     });
   };
 
@@ -98,21 +111,23 @@ export default function NotificationScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Notification</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('notifications.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -124,15 +139,18 @@ export default function NotificationScreen() {
           {NOTIFICATION_ITEMS.map((item) => {
             const isEnabled = !!toggleState[item.id];
             const isDisabled = item.id !== 'push' && !toggleState.push;
+            const itemTitleKey = item.id === 'matches' ? 'newMatches' : item.id;
+            const title = t(`notifications.${itemTitleKey}`, { defaultValue: item.title });
+            const subtitle = t(`notifications.${itemTitleKey}Subtitle`, { defaultValue: item.subtitle });
             return (
-              <View key={item.id} style={styles.cardItem}>
+              <View key={item.id} style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}>
                 <View style={styles.cardLeft}>
                   <View style={styles.iconContainer}>
-                    <SubscriptionIcon size={24} color="#0D7A74" />
+                    <SubscriptionIcon size={24} color={brandIconColor} />
                   </View>
                   <View style={styles.textContainer}>
-                    <Text style={styles.itemTitle}>{item.title}</Text>
-                    <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
+                    <Text style={[styles.itemTitle, { color: theme.text }]}>{title}</Text>
+                    <Text style={[styles.itemSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>{subtitle}</Text>
                   </View>
                 </View>
 
@@ -142,9 +160,9 @@ export default function NotificationScreen() {
                   disabled={isDisabled}
                   style={isDisabled ? styles.disabledSwitch : undefined}
                   onValueChange={(val) => handleToggle(item.id, val)}
-                  trackColor={{ false: '#E2E8F0', true: '#0D7A74' }}
+                  trackColor={{ false: isDark ? '#334155' : '#E2E8F0', true: brandIconColor }}
                   thumbColor="#FFFFFF"
-                  ios_backgroundColor="#E2E8F0"
+                  ios_backgroundColor={isDark ? '#334155' : '#E2E8F0'}
                 />
               </View>
             );

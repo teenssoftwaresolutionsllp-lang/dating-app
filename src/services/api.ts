@@ -1,38 +1,41 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
+import { classifyError } from '@/utils/errorHandler';
 
 export const getBaseUrl = (): string => {
-  // 1. On Web, standard localhost works directly in the browser
+  // 1. Explicit environment variable (highest priority)
+  if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
+    return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
+  }
+
+  // 2. Explicit app.json extra config
+  const extraUrl = Constants.expoConfig?.extra?.apiUrl;
+  if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim().length > 0) {
+    return extraUrl.trim().replace(/\/+$/, '');
+  }
+
+  // 3. On Web, standard localhost
   if (Platform.OS === 'web') {
     return 'http://localhost:5000';
   }
 
-  // 2. Dynamic IP detection for physical devices (iOS / Android) via Expo Go / Dev Client
+  // 4. Dynamic Expo host IP detection (Expo Go development only)
   const hostUri =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
     (Constants as any).manifest?.debuggerHost;
 
-  if (hostUri) {
+  if (hostUri && !hostUri.includes('expo.dev') && !hostUri.includes('exp.host')) {
     const ip = hostUri.split(':')[0];
     if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
       return `http://${ip}:5000`;
     }
   }
 
-  // 3. Explicit EXPO_PUBLIC_API_URL fallback
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
-  }
-
-  // 4. Android Emulator fallback
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:5000';
-  }
-
-  // 5. Default fallback
-  return 'http://localhost:5000';
+  // 5. Default physical device fallback
+  return 'http://192.168.1.24:5000';
 };
 
 export const API_BASE_URL = getBaseUrl();
@@ -104,6 +107,7 @@ export async function uploadFormData<T>(
   path: string,
   formData: FormData,
   isRetry = false,
+  method = 'POST',
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
@@ -111,12 +115,14 @@ export async function uploadFormData<T>(
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
+    xhr.open(method, url);
 
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
     xhr.setRequestHeader('x-client-platform', 'react-native');
+    xhr.setRequestHeader('ngrok-skip-browser-warning', 'true');
+    xhr.setRequestHeader('Bypass-Tunnel-Reminder', 'true');
 
     xhr.onload = async () => {
       let payload: any = {};
@@ -137,7 +143,12 @@ export async function uploadFormData<T>(
         const refreshedToken = await tryRefreshToken();
         if (refreshedToken) {
           try {
-            const retryResult = await uploadFormData<T>(path, formData, true);
+            const retryResult = await uploadFormData<T>(
+              path,
+              formData,
+              true,
+              method,
+            );
             resolve(retryResult);
             return;
           } catch (retryErr) {
@@ -150,9 +161,14 @@ export async function uploadFormData<T>(
       if (xhr.status >= 200 && xhr.status < 300 && payload.success !== false) {
         resolve((payload.data ?? payload) as T);
       } else {
-        const errorMsg =
+        const rawMsg =
           payload?.message || `Upload failed with status ${xhr.status}`;
-        reject(new Error(errorMsg));
+        const errorMsg = getLocalizedErrorMessage(payload?.message ? payload : rawMsg);
+        const err: any = new Error(errorMsg);
+        err.rawMessage = rawMsg;
+        if (payload?.code) err.code = payload.code;
+        err.status = xhr.status;
+        reject(err);
       }
     };
 
@@ -179,13 +195,20 @@ export async function apiRequest<T>(
     (Boolean(options.body) && typeof (options.body as any).append === 'function') ||
     (options.body as any)?.constructor?.name === 'FormData';
 
-  if (isFormData && options.body instanceof FormData) {
-    return uploadFormData<T>(path, options.body);
+  if (isFormData) {
+    return uploadFormData<T>(
+      path,
+      options.body as FormData,
+      isRetry,
+      (options.method || 'POST').toUpperCase(),
+    );
   }
 
   const requestHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-client-platform': 'react-native',
+    'ngrok-skip-browser-warning': 'true',
+    'Bypass-Tunnel-Reminder': 'true',
   };
 
   // Copy any custom options headers
@@ -208,10 +231,21 @@ export async function apiRequest<T>(
   }
 
   const baseUrl = getBaseUrl();
-  const response = await fetch(`${baseUrl}${path.startsWith('/') ? path : `/${path}`}`, {
-    ...options,
-    headers: requestHeaders,
-  });
+  const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: requestHeaders,
+    });
+  } catch (fetchErr: any) {
+    if (__DEV__) {
+      console.warn(`[API Network Error] ${path}:`, fetchErr);
+    }
+    const classified = classifyError(fetchErr);
+    throw new Error(classified.userMessage);
+  }
 
   let payload: any = {};
   try {
@@ -236,7 +270,12 @@ export async function apiRequest<T>(
 
   if (!response.ok || payload.success === false) {
     const errorMsg = payload?.message || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    const classified = classifyError({ message: errorMsg, status: response.status });
+    const err: any = new Error(classified.userMessage);
+    err.rawMessage = errorMsg;
+    if (payload?.code) err.code = payload.code;
+    err.status = response.status;
+    throw err;
   }
 
   return payload.data as T;

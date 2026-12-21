@@ -15,18 +15,25 @@ import { useRouter } from 'expo-router';
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
 import { useTheme } from '@/hooks/use-theme';
-import { updateStoredUserProfile } from '@/constants/userProfile';
+import { useTranslation } from 'react-i18next';
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from '@/constants/userProfile';
 import { updateEducation } from '@/services/profileApi';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function CompanyScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const [companyName, setCompanyName] = useState('');
+  const isDark = Boolean(theme.isDark);
+  const { t } = useTranslation();
+  const initialDraft = getOnboardingProfileDraft();
+  const [companyName, setCompanyName] = useState(initialDraft.company ?? '');
   const [isFocused, setIsFocused] = useState(false);
   const [error, setError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [initialHeight] = useState(() => Dimensions.get('window').height);
+  const navLock = useNavigationSubmitLock();
   const isCompanyValid = Boolean(companyName.trim().length > 0);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -78,19 +85,26 @@ export default function CompanyScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
       const cleanCompany = companyName.trim();
-      updateStoredUserProfile({ company: cleanCompany });
+      updateOnboardingProfileDraft({ company: cleanCompany });
       await updateEducation({
         companyName: cleanCompany,
       }).catch((e) => {
         console.warn('Backend sync warning on company update:', e);
       });
       router.push('/(onboarding)/income' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -103,8 +117,8 @@ export default function CompanyScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { height: initialHeight, minHeight: initialHeight }]}>
-      <View style={[styles.centerContainer, { height: initialHeight, minHeight: initialHeight }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.5} />
 
         <View style={styles.keyboardView}>
@@ -114,14 +128,14 @@ export default function CompanyScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle */}
-            <Text style={styles.title}>Education & Career</Text>
-            <Text style={styles.subtitle}>
-              Add your education and work details to complete your profile.
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.career.mainTitle')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+              {t('onboarding.steps.career.mainSubtitle')}
             </Text>
 
             {/* Section Label */}
             <View style={styles.labelContainer}>
-              <Text style={styles.label}>Company Name / Organization</Text>
+              <Text style={[styles.label, { color: theme.text }]}>{t('onboarding.steps.career.companyTitle')}</Text>
             </View>
 
             {/* Capsule Input Container */}
@@ -129,6 +143,7 @@ export default function CompanyScreen() {
               <View
                 style={[
                   styles.inputContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   isFocused && styles.inputContainerFocused,
                   error && styles.inputContainerError,
                 ]}
@@ -136,19 +151,21 @@ export default function CompanyScreen() {
                 <TextInput
                   style={[
                     styles.textInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     error && styles.textInputError,
                   ]}
                   value={companyName}
                   onChangeText={(text) => {
                     setCompanyName(text);
+                    updateOnboardingProfileDraft({ company: text });
                     if (error && text.trim().length > 0) {
                       setError(false);
                     }
                   }}
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
-                  placeholder="Enter company name"
-                  placeholderTextColor={error ? '#9CA3AF' : '#9CA3AF'}
+                  placeholder={t('onboarding.steps.career.companyPlaceholder')}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   selectionColor="#00E4E8"
                   autoCapitalize="words"
                   returnKeyType="done"
@@ -165,7 +182,7 @@ export default function CompanyScreen() {
                     },
                   ]}
                 >
-                  Please enter your company name/organization
+                  {t('onboarding.steps.career.companyError')}
                 </Animated.Text>
               )}
             </View>
