@@ -15,28 +15,7 @@ import {
 import { classifyError } from "./errorHandler";
 
 export const getBaseUrl = (): string => {
-  // Expo web development should use the locally running backend.
-  // Production web builds and native builds continue to use the configured URL.
-  if (__DEV__ && Platform.OS === "web") {
-    return "http://localhost:5000";
-  }
-
-  // 1. In Expo Go development, use the active Metro host instead of a stale LAN IP.
-  if (__DEV__ && (Platform.OS === "android" || Platform.OS === "ios")) {
-    const hostUri =
-      Constants.expoConfig?.hostUri ||
-      (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
-      (Constants as any).manifest?.debuggerHost;
-
-    if (hostUri && !hostUri.includes("expo.dev") && !hostUri.includes("exp.host")) {
-      const ip = hostUri.split(":")[0];
-      if (ip && ip !== "localhost" && ip !== "127.0.0.1") {
-        return `http://${ip}:5000`;
-      }
-    }
-  }
-
-  // 2. Explicit environment variable
+  // 1. Explicit environment variable (highest priority)
   if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
     return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, "");
   }
@@ -65,7 +44,7 @@ export const getBaseUrl = (): string => {
   }
 
   // 5. Default physical device fallback
-  return "http://192.168.29.150:5000";
+  return "http://192.168.1.24:5000";
 };
 
 function extractErrorMessage(errData: any, fallbackMessage: string): string {
