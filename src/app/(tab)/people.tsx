@@ -1,4 +1,5 @@
 import React from "react";
+import * as Location from "expo-location";
 import {
   View,
   Text,
@@ -29,6 +30,15 @@ import {
   formatTimeAgoLabel,
   formatDistanceBadgeLabel,
 } from "@/utils/localizationHelpers";
+import {
+  getCurrentLocationStatus,
+  getNearbyUsers,
+  setLocationSharing,
+  updateCurrentLocation,
+  type NearbyUser,
+  getMyProfile,
+  updateDatingPreferences,
+} from "@/services/profileApi";
 
 interface PeopleScreenProps {
   showTabBar?: boolean;
@@ -47,12 +57,17 @@ export default function PeopleScreen({
   const [isLoading, setIsLoading] = React.useState(true);
   const [selectedProfile, setSelectedProfile] =
     React.useState<PeopleProfilePreview | null>(null);
+  const [nearbyUsers, setNearbyUsers] = React.useState<NearbyUser[]>([]);
+  const [locationEnabled, setLocationEnabled] = React.useState(false);
+  const [isLocationLoading, setIsLocationLoading] = React.useState(false);
+  const [radiusKm, setRadiusKm] = React.useState(50);
+  const [isRadiusLoading, setIsRadiusLoading] = React.useState(false);
 
   const openProfile = (
     user: {
       id: string;
       name: string;
-      age: number;
+      age: number | null;
       image?: { uri: string };
     },
     subtitle?: string,
@@ -72,7 +87,70 @@ export default function PeopleScreen({
         setCategories(res);
       })
       .finally(() => setIsLoading(false));
+
+    Promise.all([
+      getCurrentLocationStatus(),
+      getMyProfile(),
+    ])
+      .then(([status, profile]) => {
+        const savedRadius = Number(profile?.datingPreferences?.maxDistanceKm);
+        const nextRadius = [1, 5, 10, 25, 50].includes(savedRadius)
+          ? savedRadius
+          : 50;
+        setRadiusKm(nextRadius);
+        setLocationEnabled(status.sharingEnabled && status.isFresh);
+        if (status.sharingEnabled && status.isFresh) {
+          getNearbyUsers(nextRadius).then(setNearbyUsers).catch(() => setNearbyUsers([]));
+        }
+      })
+      .catch(() => setLocationEnabled(false));
   }, []);
+
+  const enableLocation = async () => {
+    setIsLocationLoading(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        setLocationEnabled(false);
+        await setLocationSharing(false);
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      await updateCurrentLocation(
+        position.coords.latitude,
+        position.coords.longitude,
+        position.coords.accuracy ?? undefined,
+      );
+      setLocationEnabled(true);
+      const users = await getNearbyUsers(radiusKm);
+      setNearbyUsers(users);
+    } catch {
+      setLocationEnabled(false);
+      await setLocationSharing(false).catch(() => undefined);
+    } finally {
+      setIsLocationLoading(false);
+    }
+  };
+
+  const changeRadius = async (nextRadius: number) => {
+    if (isRadiusLoading || nextRadius === radiusKm) return;
+    setRadiusKm(nextRadius);
+    setIsRadiusLoading(true);
+    try {
+      await updateDatingPreferences({ maxDistanceKm: nextRadius });
+      if (locationEnabled) {
+        const users = await getNearbyUsers(nextRadius);
+        setNearbyUsers(users);
+      }
+    } catch {
+      // Keep the selected radius visible for the current screen even if saving fails.
+    } finally {
+      setIsRadiusLoading(false);
+    }
+  };
 
   const navigateToViewAll = (sectionId: string, title: string) => {
     router.push({
@@ -99,14 +177,17 @@ export default function PeopleScreen({
     isOnline: u.isOnline,
   }));
 
-  const nearYouUsers = (categories?.nearYou ?? []).map((u) => ({
-    id: u.id,
-    name: u.name,
-    age: u.age,
-    location: u.city || u.location,
-    distance: u.distance,
-    image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
-  }));
+  const nearYouUsers = locationEnabled
+    ? nearbyUsers.map((u) => ({
+        id: u.userId,
+        name: u.name,
+        age: u.age,
+        location: u.city || u.distanceLabel,
+        distance: u.distanceLabel,
+        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
+        isOnline: u.isOnline,
+      }))
+    : [];
 
   const youMayLikeUsers = (categories?.youMayLike ?? []).map((u) => ({
     id: u.id,
@@ -195,6 +276,86 @@ export default function PeopleScreen({
             </TouchableOpacity>
           </View>
 
+          <View style={styles.radiusRow}>
+              <Text style={[styles.radiusLabel, { color: theme.subtext }]}>Distance</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.radiusChips}
+              >
+                {[1, 5, 10, 25, 50].map((option) => {
+                  const active = radiusKm === option;
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      style={[
+                        styles.radiusChip,
+                        { borderColor: isDark ? "#475569" : "#D8F3F7" },
+                        active && styles.radiusChipActive,
+                      ]}
+                      onPress={() => void changeRadius(option)}
+                      activeOpacity={0.75}
+                      disabled={isRadiusLoading}
+                    >
+                      <Text
+                        style={[
+                          styles.radiusChipText,
+                          { color: active ? "#FFFFFF" : theme.text },
+                        ]}
+                      >
+                        {option} km
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+          </View>
+
+          {!locationEnabled && (
+            <TouchableOpacity
+              style={[
+                styles.locationBanner,
+                {
+                  backgroundColor: isDark ? "#17232B" : "#EAFBFD",
+                  borderColor: isDark ? "#334155" : "#D8F3F7",
+                },
+              ]}
+              activeOpacity={0.85}
+              onPress={enableLocation}
+              disabled={isLocationLoading}
+            >
+              <View style={styles.locationBannerIcon}>
+                <Text style={styles.locationBannerIconText}>⌖</Text>
+              </View>
+              <View style={styles.locationBannerTextWrap}>
+                <Text
+                  style={[
+                    styles.locationBannerTitle,
+                    { color: isDark ? "#F8FAFC" : theme.text },
+                  ]}
+                >
+                  {isLocationLoading ? "Getting your location..." : "Turn on location"}
+                </Text>
+                <Text
+                  style={[
+                    styles.locationBannerSubtitle,
+                    { color: isDark ? "#CBD5E1" : theme.subtext },
+                  ]}
+                >
+                  Allow location access to find people near you
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.locationBannerAction,
+                  { color: isDark ? "#67E8F9" : "#00A9BE" },
+                ]}
+              >
+                Enable
+              </Text>
+            </TouchableOpacity>
+          )}
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -212,6 +373,9 @@ export default function PeopleScreen({
               >
                 <View style={[styles.cardImageContainer, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.cardImage} />
+                  {user.isOnline && (
+                    <View style={styles.onlineStatusDot} />
+                  )}
                   <View style={styles.distanceBadge}>
                     <Text style={styles.distanceBadgeText}>
                       {formatDistanceBadgeLabel(user.distance)}
@@ -219,7 +383,7 @@ export default function PeopleScreen({
                   </View>
                 </View>
                 <Text style={[styles.cardNameText, { color: theme.text }]}>
-                  {user.name}, {user.age}
+                  {user.name}{typeof user.age === "number" && user.age > 0 ? `, ${user.age}` : ""}
                 </Text>
                 {user.location ? (
                   <Text style={[styles.cardSubtitleText, { color: theme.subtext }]}>{user.location}</Text>
@@ -458,6 +622,38 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#00BCD4",
   },
+  radiusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginBottom: 4,
+  },
+  radiusLabel: {
+    fontFamily: "DM_Sans_600SemiBold",
+    fontSize: 12,
+    marginRight: 8,
+  },
+  radiusChips: {
+    gap: 6,
+  },
+  radiusChip: {
+    height: 32,
+    minWidth: 54,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radiusChipActive: {
+    backgroundColor: "#00A9BE",
+    borderColor: "#00A9BE",
+  },
+  radiusChipText: {
+    fontFamily: "DM_Sans_600SemiBold",
+    fontSize: 12,
+  },
   horizontalList: {
     paddingHorizontal: 16,
     paddingBottom: 6,
@@ -468,6 +664,48 @@ const styles = StyleSheet.create({
     color: "#8E8E93",
     paddingHorizontal: 4,
     paddingVertical: 12,
+  },
+  locationBanner: {
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: "#EAFBFD",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  locationBannerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#00BCD4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  locationBannerIconText: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  locationBannerTextWrap: {
+    flex: 1,
+    marginHorizontal: 10,
+  },
+  locationBannerTitle: {
+    fontFamily: "DM_Sans_700Bold",
+    fontSize: 14,
+  },
+  locationBannerSubtitle: {
+    fontFamily: "DM_Sans_400Regular",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  locationBannerAction: {
+    color: "#00A9BE",
+    fontFamily: "DM_Sans_700Bold",
+    fontSize: 13,
   },
   /* Active Users Section Styles */
   activeUserItem: {
@@ -558,6 +796,17 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#FFFFFF",
     fontWeight: "600",
+  },
+  onlineStatusDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#00E676",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
   matchBadge: {
     position: "absolute",

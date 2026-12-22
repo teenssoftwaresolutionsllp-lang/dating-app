@@ -3,20 +3,42 @@ import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
+import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 export const getBaseUrl = (): string => {
-  // 1. Explicit environment variable (highest priority)
+  // Expo web development should use the locally running backend.
+  // Production web builds and native builds continue to use the configured URL.
+  if (__DEV__ && Platform.OS === 'web') {
+    return 'http://localhost:5000';
+  }
+
+  // 1. In Expo Go development, use the active Metro host instead of a stale LAN IP.
+  if (__DEV__ && (Platform.OS === 'android' || Platform.OS === 'ios')) {
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+      (Constants as any).manifest?.debuggerHost;
+
+    if (hostUri && !hostUri.includes('expo.dev') && !hostUri.includes('exp.host')) {
+      const ip = hostUri.split(':')[0];
+      if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
+        return `http://${ip}:5000`;
+      }
+    }
+  }
+
+  // 2. Explicit environment variable
   if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
     return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
   }
 
-  // 2. Explicit app.json extra config
+  // 3. Explicit app.json extra config
   const extraUrl = Constants.expoConfig?.extra?.apiUrl;
   if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim().length > 0) {
     return extraUrl.trim().replace(/\/+$/, '');
   }
 
-  // 3. On Web, standard localhost
+  // 4. On Web, standard localhost
   if (Platform.OS === 'web') {
     return 'http://localhost:5000';
   }
@@ -35,7 +57,7 @@ export const getBaseUrl = (): string => {
   }
 
   // 5. Default physical device fallback
-  return 'http://192.168.1.24:5000';
+  return 'http://192.168.29.150:5000';
 };
 
 export const API_BASE_URL = getBaseUrl();
@@ -83,6 +105,20 @@ async function tryRefreshToken(): Promise<string | null> {
       });
 
       if (!res.ok) {
+        let payload: any = null;
+        try {
+          payload = await res.json();
+        } catch {
+          payload = null;
+        }
+
+        if (
+          res.status === 401 ||
+          payload?.code === 'SESSION_EXPIRED' ||
+          payload?.code === 'INVALID_REFRESH_TOKEN'
+        ) {
+          await completeSignOutAndResetToLogin();
+        }
         return null;
       }
 
