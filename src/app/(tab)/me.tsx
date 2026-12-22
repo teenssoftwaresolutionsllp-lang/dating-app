@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -21,7 +21,22 @@ import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { PhotoActionSheetModal } from "@/components/PhotoActionSheetModal";
-import { UNLIMITED_DISTANCE_KM, formatDistanceOptionLabel } from "@/constants/matchFilters";
+import {
+  SmoothDualRangeSlider,
+  SmoothSingleSlider,
+} from "@/components/PreferenceSliders";
+import {
+  ANYWHERE_DISTANCE_LABEL,
+  DISTANCE_SLIDER_MAX,
+  DISTANCE_SLIDER_MIN,
+  PARTNER_AGE_MAX,
+  PARTNER_AGE_MIN,
+  UNLIMITED_DISTANCE_KM,
+  clampPartnerAgeRange,
+  formatDistanceSliderLabel,
+  fromDistanceSliderValue,
+  toDistanceSliderValue,
+} from "@/constants/matchFilters";
 import {
   UserProfile,
   PartnerPreferences,
@@ -157,17 +172,69 @@ export default function MeScreen({
   const [editPartnerForm, setEditPartnerForm] = useState<PartnerPreferences>(
     () => getStoredPartnerPreferences(),
   );
-  const [partnerMaxAgeText, setPartnerMaxAgeText] = useState(() =>
-    partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
-      ? String(partnerPrefs.maxAge)
-      : "35",
+  const editScrollViewRef = useRef<ScrollView>(null);
+  const setEditScrollEnabled = useCallback((enabled: boolean) => {
+    editScrollViewRef.current?.setNativeProps({ scrollEnabled: enabled });
+  }, []);
+  const handleSliderDragStart = useCallback(() => {
+    setEditScrollEnabled(false);
+  }, [setEditScrollEnabled]);
+  const handleSliderDragEnd = useCallback(() => {
+    setEditScrollEnabled(true);
+  }, [setEditScrollEnabled]);
+
+  const editPartnerAgeRef = useRef(
+    clampPartnerAgeRange(
+      editPartnerForm.minAge ?? partnerPrefs.minAge,
+      editPartnerForm.maxAge ?? partnerPrefs.maxAge,
+    ),
   );
-  const [partnerDistanceText, setPartnerDistanceText] = useState(() =>
-    partnerPrefs.maxDistanceKm !== undefined &&
-      partnerPrefs.maxDistanceKm !== null
-      ? String(partnerPrefs.maxDistanceKm)
-      : "50",
+  editPartnerAgeRef.current = clampPartnerAgeRange(
+    editPartnerForm.minAge ?? partnerPrefs.minAge,
+    editPartnerForm.maxAge ?? partnerPrefs.maxAge,
   );
+  const editPartnerDistanceKmRef = useRef(
+    fromDistanceSliderValue(
+      toDistanceSliderValue(
+        editPartnerForm.maxDistanceKm ?? partnerPrefs.maxDistanceKm,
+        50,
+      ),
+    ),
+  );
+  editPartnerDistanceKmRef.current = fromDistanceSliderValue(
+    toDistanceSliderValue(
+      editPartnerForm.maxDistanceKm ?? partnerPrefs.maxDistanceKm,
+      50,
+    ),
+  );
+
+  const handleAgeLiveChange = useCallback((nextMin: number, nextMax: number) => {
+    editPartnerAgeRef.current = { minAge: nextMin, maxAge: nextMax };
+  }, []);
+
+  const handleAgeCommit = useCallback((nextMin: number, nextMax: number) => {
+    editPartnerAgeRef.current = { minAge: nextMin, maxAge: nextMax };
+    setEditPartnerForm((prev) => ({
+      ...prev,
+      minAge: nextMin,
+      maxAge: nextMax,
+    }));
+  }, []);
+
+  const handleDistanceLiveChange = useCallback((sliderVal: number) => {
+    editPartnerDistanceKmRef.current = fromDistanceSliderValue(sliderVal);
+  }, []);
+
+  const handleDistanceCommit = useCallback((sliderVal: number) => {
+    const nextKm = fromDistanceSliderValue(sliderVal);
+    editPartnerDistanceKmRef.current = nextKm;
+    setEditPartnerForm((prev) => ({
+      ...prev,
+      maxDistanceKm: nextKm,
+      maxDistanceLabel:
+        nextKm >= UNLIMITED_DISTANCE_KM ? ANYWHERE_DISTANCE_LABEL : `${nextKm} km`,
+    }));
+  }, []);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState(
     "profile.updatedSuccess",
@@ -206,17 +273,9 @@ export default function MeScreen({
 
   useEffect(() => {
     if (!isEditing) {
-      if (partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null) {
-        setPartnerMaxAgeText(String(partnerPrefs.maxAge));
-      }
-      if (
-        partnerPrefs.maxDistanceKm !== undefined &&
-        partnerPrefs.maxDistanceKm !== null
-      ) {
-        setPartnerDistanceText(String(partnerPrefs.maxDistanceKm));
-      }
+      setEditPartnerForm({ ...partnerPrefs });
     }
-  }, [partnerPrefs.maxAge, partnerPrefs.maxDistanceKm, isEditing]);
+  }, [partnerPrefs, isEditing]);
 
   useEffect(() => {
     getInterestsCatalog().then((items) => {
@@ -473,46 +532,44 @@ export default function MeScreen({
       JSON.stringify(ALL_LOOKING_FOR_OPTIONS)
     );
 
+    const ageRange = clampPartnerAgeRange(
+      partnerPrefs.minAge,
+      partnerPrefs.maxAge,
+    );
     setEditForm({ ...profile });
-    setEditPartnerForm({ ...partnerPrefs });
-    setPartnerMaxAgeText(
-      partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
-        ? String(partnerPrefs.maxAge)
-        : "35",
-    );
-    setPartnerDistanceText(
-      partnerPrefs.maxDistanceKm !== undefined &&
-        partnerPrefs.maxDistanceKm !== null
-        ? String(partnerPrefs.maxDistanceKm)
-        : "50",
-    );
+    setEditPartnerForm({
+      ...partnerPrefs,
+      minAge: ageRange.minAge,
+      maxAge: ageRange.maxAge,
+      maxDistanceKm: fromDistanceSliderValue(
+        toDistanceSliderValue(partnerPrefs.maxDistanceKm, 50),
+      ),
+    });
     setIsEditing(true);
   };
 
   // Save Edit Changes
   const handleSaveEdit = async () => {
     const updated = { ...editForm };
-    const parsedMaxAge = parseInt(partnerMaxAgeText, 10);
-    const parsedDistance = parseInt(partnerDistanceText, 10);
-    const safeMinAge = Math.max(18, Math.min(100, Number(editPartnerForm.minAge) || 18));
-    const rawMaxAge =
-      !isNaN(parsedMaxAge) && parsedMaxAge > 0
-        ? parsedMaxAge
-        : editPartnerForm.maxAge || partnerPrefs.maxAge || 35;
-    const safeMaxAge = Math.max(safeMinAge, Math.min(100, Number(rawMaxAge) || 35));
-    const rawDistance =
-      !isNaN(parsedDistance) && parsedDistance > 0
-        ? parsedDistance
-        : editPartnerForm.maxDistanceKm || partnerPrefs.maxDistanceKm || 50;
-    const safeDistanceKm = Math.max(
-      1,
-      Math.min(UNLIMITED_DISTANCE_KM, Number(rawDistance) || 50),
+    const { minAge: safeMinAge, maxAge: safeMaxAge } = clampPartnerAgeRange(
+      editPartnerAgeRef.current.minAge,
+      editPartnerAgeRef.current.maxAge,
+    );
+    const safeDistanceKm = fromDistanceSliderValue(
+      toDistanceSliderValue(
+        editPartnerDistanceKmRef.current,
+        partnerPrefs.maxDistanceKm ?? 50,
+      ),
     );
     const updatedPartner = {
       ...editPartnerForm,
       minAge: safeMinAge,
       maxAge: safeMaxAge,
       maxDistanceKm: safeDistanceKm,
+      maxDistanceLabel:
+        safeDistanceKm >= UNLIMITED_DISTANCE_KM
+          ? ANYWHERE_DISTANCE_LABEL
+          : `${safeDistanceKm} km`,
     };
 
     try {
@@ -582,8 +639,6 @@ export default function MeScreen({
       setEditForm(savedUser);
       setPartnerPrefs(savedPartner);
       setEditPartnerForm(savedPartner);
-      setPartnerMaxAgeText(String(savedPartner.maxAge));
-      setPartnerDistanceText(String(savedPartner.maxDistanceKm));
       setIsEditing(false);
       setToastMessage("profile.updatedSuccess");
       setShowToast(true);
@@ -597,8 +652,6 @@ export default function MeScreen({
       setEditForm(fallbackUser);
       setPartnerPrefs(fallbackPartner);
       setEditPartnerForm(fallbackPartner);
-      setPartnerMaxAgeText(String(fallbackPartner.maxAge));
-      setPartnerDistanceText(String(fallbackPartner.maxDistanceKm));
       setIsEditing(false);
       Alert.alert(
         t("errors.profileSyncWarningTitle"),
@@ -609,18 +662,8 @@ export default function MeScreen({
 
   // Cancel Edit
   const handleCancelEdit = () => {
+    setEditPartnerForm({ ...partnerPrefs });
     setIsEditing(false);
-    setPartnerMaxAgeText(
-      partnerPrefs.maxAge !== undefined && partnerPrefs.maxAge !== null
-        ? String(partnerPrefs.maxAge)
-        : "35",
-    );
-    setPartnerDistanceText(
-      partnerPrefs.maxDistanceKm !== undefined &&
-        partnerPrefs.maxDistanceKm !== null
-        ? String(partnerPrefs.maxDistanceKm)
-        : "50",
-    );
   };
 
   // Toggle Interest Chip in Edit Mode
@@ -754,6 +797,7 @@ export default function MeScreen({
             </View>
 
             <ScrollView
+              ref={editScrollViewRef}
               contentContainerStyle={styles.editScrollContent}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
@@ -1080,50 +1124,92 @@ export default function MeScreen({
                 {t('profile.idealPartnerPreferences')}
               </Text>
 
-              <View style={styles.formRowTwoColumns}>
-                <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.partnerMaxAge')}</Text>
-                  <TextInput
-                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
-                    value={partnerMaxAgeText}
-                    onChangeText={(val) => {
-                      const clean = val.replace(/[^0-9]/g, "").slice(0, 2);
-                      setPartnerMaxAgeText(clean);
-                      const num = parseInt(clean, 10);
-                      setEditPartnerForm((prev) => ({
-                        ...prev,
-                        maxAge: !isNaN(num) ? num : (undefined as any),
-                      }));
-                    }}
-                    keyboardType="numeric"
-                    maxLength={2}
-                    placeholder="35"
-                    placeholderTextColor="#9CA3AF"
-                  />
-                </View>
-                <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>{t('profile.maxDistance')}</Text>
-                  <TextInput
-                    style={[styles.formInput, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#D1D5DB', color: theme.text }]}
-                    value={partnerDistanceText}
-                    onChangeText={(val) => {
-                      const clean = val.replace(/[^0-9]/g, "").slice(0, 4);
-                      setPartnerDistanceText(clean);
-                      const num = parseInt(clean, 10);
-                      setEditPartnerForm((prev) => ({
-                        ...prev,
-                        maxDistanceKm: !isNaN(num) && num > 0
-                          ? Math.max(1, Math.min(UNLIMITED_DISTANCE_KM, num))
-                          : (undefined as any),
-                      }));
-                    }}
-                    keyboardType="numeric"
-                    maxLength={4}
-                    placeholder="50"
-                    placeholderTextColor="#9CA3AF"
-                  />
-                </View>
-              </View>
+              {(() => {
+                const { minAge: sliderMinAge, maxAge: sliderMaxAge } =
+                  clampPartnerAgeRange(
+                    editPartnerForm.minAge ?? partnerPrefs.minAge,
+                    editPartnerForm.maxAge ?? partnerPrefs.maxAge,
+                  );
+                const ageTrackBgColor = isDark ? '#333333' : '#E0E0E0';
+                const ageThumbBorderColor = isDark ? '#000000' : '#FFFFFF';
+
+                const sliderDistanceVal = toDistanceSliderValue(
+                  editPartnerForm.maxDistanceKm,
+                  partnerPrefs.maxDistanceKm ?? 50,
+                );
+                const trackBgColor = isDark ? '#262A32' : '#E5E7EB';
+                const sliderTextColor = isDark ? '#FFFFFF' : '#111827';
+
+                return (
+                  <>
+                    <View style={styles.formGroup}>
+                      <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>
+                        {t('profile.ageRange')}
+                      </Text>
+                      <SmoothDualRangeSlider
+                        min={PARTNER_AGE_MIN}
+                        max={PARTNER_AGE_MAX}
+                        minValue={sliderMinAge}
+                        maxValue={sliderMaxAge}
+                        trackBgColor={ageTrackBgColor}
+                        trackFillColor={theme.primaryButton}
+                        thumbColor={theme.primaryButton}
+                        thumbBorderColor={ageThumbBorderColor}
+                        thumbSize={22}
+                        thumbBorderWidth={2.5}
+                        onDragStart={handleSliderDragStart}
+                        onDragEnd={handleSliderDragEnd}
+                        onLiveChange={handleAgeLiveChange}
+                        onChangeComplete={handleAgeCommit}
+                        renderLeftLabel={(val) => (
+                          <Text style={[styles.partnerSliderValueText, { color: sliderTextColor }]}>
+                            {val}
+                          </Text>
+                        )}
+                        renderRightLabel={(val) => (
+                          <Text style={[styles.partnerSliderRightValueText, { color: sliderTextColor }]}>
+                            {`${val} ${t('profile.yrs')}`}
+                          </Text>
+                        )}
+                      />
+                    </View>
+
+                    <View style={styles.formGroup}>
+                      <SmoothSingleSlider
+                        min={DISTANCE_SLIDER_MIN}
+                        max={DISTANCE_SLIDER_MAX}
+                        value={sliderDistanceVal}
+                        trackBgColor={trackBgColor}
+                        trackFillColor={theme.primaryButton}
+                        thumbColor={theme.primaryButton}
+                        thumbSize={18}
+                        trackWrapperStyle={{ height: 32 }}
+                        onDragStart={handleSliderDragStart}
+                        onDragEnd={handleSliderDragEnd}
+                        onLiveChange={handleDistanceLiveChange}
+                        onChangeComplete={handleDistanceCommit}
+                        renderHeader={(val) => (
+                          <View style={styles.partnerSliderLabelRow}>
+                            <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151', marginBottom: 0 }]}>
+                              {t('profile.maxDistance')}
+                            </Text>
+                            {val >= DISTANCE_SLIDER_MAX && (
+                              <Text style={[styles.partnerSliderAnywhereHint, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                                {t('profile.distanceAnywhere')}
+                              </Text>
+                            )}
+                          </View>
+                        )}
+                        renderLeftLabel={(val) => (
+                          <Text style={[styles.partnerSliderDistanceText, { color: sliderTextColor }]}>
+                            {formatDistanceSliderLabel(val, false, t)}
+                          </Text>
+                        )}
+                      />
+                    </View>
+                  </>
+                );
+              })()}
 
               <View style={styles.formGroup}>
                 <Text style={[styles.formLabel, { color: isDark ? '#E2E8F0' : '#374151' }]}>
@@ -1359,6 +1445,7 @@ export default function MeScreen({
                 <TouchableOpacity
                   onPress={openAddGalleryPhotoPicker}
                   activeOpacity={0.75}
+                  disabled={galleryBusyId === "adding"}
                 >
                   <Text style={[styles.editText, isDark && { color: '#FFFFFF' }]}>{t('profile.gallery.addPhoto')}</Text>
                 </TouchableOpacity>
@@ -1416,6 +1503,33 @@ export default function MeScreen({
                     </View>
                   );
                 })}
+                {galleryBusyId === "adding" && (
+                  <View
+                    style={[
+                      styles.galleryCard,
+                      {
+                        justifyContent: "center",
+                        alignItems: "center",
+                        paddingHorizontal: 8,
+                      },
+                      isDark && { backgroundColor: '#000000', borderColor: '#262A32' },
+                    ]}
+                  >
+                    <ActivityIndicator
+                      size="small"
+                      color={isDark ? '#FFFFFF' : '#0F766E'}
+                    />
+                    <Text
+                      style={[
+                        styles.galleryEmptyText,
+                        { marginTop: 6, fontSize: 11.5 },
+                        isDark && { color: '#FFFFFF' },
+                      ]}
+                    >
+                      {t('profile.gallery.uploadingPhoto')}
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -1682,7 +1796,7 @@ export default function MeScreen({
                     </Text>
                     <Text style={[styles.partnerItemValue, { color: isDark ? '#FFF5FC' : '#1D0816' }]}>
                       {partnerPrefs.maxDistanceKm >= UNLIMITED_DISTANCE_KM
-                        ? formatDistanceOptionLabel(partnerPrefs.maxDistanceKm)
+                        ? t('profile.distanceAnywhere')
                         : t('profile.withinDistance', { distance: partnerPrefs.maxDistanceKm })}
                     </Text>
                   </View>
@@ -2509,6 +2623,85 @@ const styles = StyleSheet.create({
     color: "#374151",
     marginBottom: 6,
     fontFamily: "DM_Sans_500Medium",
+  },
+  partnerSliderLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  partnerSliderAnywhereHint: {
+    fontSize: 12,
+    fontFamily: "DM_Sans_500Medium",
+  },
+  partnerSliderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 4,
+  },
+  partnerSliderValueText: {
+    fontSize: 14,
+    fontWeight: "500",
+    fontFamily: "DM_Sans_500Medium",
+    minWidth: 24,
+  },
+  partnerSliderRightValueText: {
+    fontSize: 14,
+    fontWeight: "500",
+    fontFamily: "DM_Sans_500Medium",
+    minWidth: 52,
+    textAlign: "right",
+  },
+  partnerSliderDistanceText: {
+    fontSize: 14,
+    fontWeight: "500",
+    fontFamily: "DM_Sans_500Medium",
+    minWidth: 56,
+  },
+  partnerSliderTrackWrapper: {
+    flex: 1,
+    height: 32,
+    justifyContent: "center",
+    position: "relative",
+  },
+  partnerSliderTrackBg: {
+    height: 6,
+    borderRadius: 3,
+    width: "100%",
+    overflow: "hidden",
+  },
+  partnerSliderTrackFill: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    height: "100%",
+    borderRadius: 3,
+  },
+  partnerAgeSliderThumb: {
+    position: "absolute",
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2.5,
+    marginLeft: -11,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  partnerSliderThumb: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    marginLeft: -9,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2.5,
+    elevation: 3,
   },
   formInput: {
     backgroundColor: "#F9FAFB",
