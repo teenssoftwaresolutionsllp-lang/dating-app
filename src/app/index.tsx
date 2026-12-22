@@ -110,7 +110,7 @@ export default function WelcomeScreen() {
           {/* Header Text Section */}
           <View style={styles.headerSection}>
             <Image
-              source={require('@/assets/images/Logo/crushzoo.png')}
+              source={require('@/assets/images/Logo/crushzooooooo.png')}
               style={styles.brandLogo}
               contentFit="contain"
               priority="high"
@@ -172,13 +172,13 @@ const styles = StyleSheet.create({
   headerSection: {
     paddingTop: 0,
     paddingHorizontal: 4,
-    transform: [{ translateY: -15 }],
+    transform: [{ translateY: -2 }],
   },
   brandLogo: {
-    width: 320,
+    width: 350,
     height: 200,
-    marginBottom: 30,
-    marginLeft: -14,
+    marginBottom: 10,
+    marginLeft: -20,
   },
   titleLine1: {
     fontFamily: 'DM_Sans_700Bold',
