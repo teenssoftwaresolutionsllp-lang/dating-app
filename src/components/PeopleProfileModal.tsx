@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,8 +11,15 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { startMatchChat, swipeUser } from "@/services/matchApi";
 import { formatApiImageUrl } from "@/services/api";
+import {
+  getLocalizedErrorMessage,
+  getLocalizedErrorTitle,
+} from "@/utils/localizationHelpers";
+import { viewerService } from "@/services/viewerService";
 
 export interface PeopleProfilePreview {
   id: string;
@@ -23,6 +30,7 @@ export interface PeopleProfilePreview {
   alreadyLiked?: boolean;
   isMatched?: boolean;
   matchId?: string | null;
+  blurPhoto?: boolean;
 }
 
 interface PeopleProfileModalProps {
@@ -36,10 +44,25 @@ export function PeopleProfileModal({
   onClose,
   onUnlike,
 }: PeopleProfileModalProps) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? "#2DD4BF" : "#0D7A74";
   const [isSavingLike, setIsSavingLike] = useState(false);
   const [likedProfileId, setLikedProfileId] = useState<string | null>(null);
+  const [matchedProfileId, setMatchedProfileId] = useState<string | null>(null);
   const isLiked =
     profile?.alreadyLiked === true || profile?.id === likedProfileId;
+  const isNowMatched =
+    profile?.isMatched === true || profile?.id === matchedProfileId;
+
+  useEffect(() => {
+    setMatchedProfileId(null);
+    setLikedProfileId(null);
+    if (profile?.id) {
+      void viewerService.recordProfileView(profile.id);
+    }
+  }, [profile?.id]);
 
   const handleLike = async () => {
     if (!profile || isSavingLike || isLiked) return;
@@ -49,13 +72,14 @@ export function PeopleProfileModal({
       const result = await swipeUser(profile.id, "like");
       setLikedProfileId(profile.id);
       if (result.isMatch) {
-        Alert.alert("It's a match!", `You and ${profile.name} liked each other.`);
+        setMatchedProfileId(profile.id);
+        Alert.alert(t('modals.itsAMatch'), t('modals.youBothMatch'));
       }
     } catch (error) {
       console.warn("Failed to like People profile:", error);
       Alert.alert(
-        "Couldn't send like",
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorTitle("Couldn't send like", t),
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSavingLike(false);
@@ -73,8 +97,8 @@ export function PeopleProfileModal({
     } catch (error) {
       console.warn("Failed to unlike People profile:", error);
       Alert.alert(
-        "Couldn't remove like",
-        error instanceof Error ? error.message : "Please try again.",
+        getLocalizedErrorTitle("Couldn't remove like", t),
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSavingLike(false);
@@ -91,8 +115,8 @@ export function PeopleProfileModal({
     if (profile.isMatched) {
       if (!profile.matchId) {
         Alert.alert(
-          "Couldn't open match",
-          "The match details are unavailable. Please refresh and try again.",
+          getLocalizedErrorTitle("Couldn't open match", t),
+          t("errors.couldntOpenMatch"),
         );
         return;
       }
@@ -102,8 +126,8 @@ export function PeopleProfileModal({
       } catch (error) {
         console.warn("Failed to start matched chat:", error);
         Alert.alert(
-          "Couldn't open chat",
-          error instanceof Error ? error.message : "Please try again.",
+          getLocalizedErrorTitle("Couldn't open chat", t),
+          getLocalizedErrorMessage(error, t),
         );
         return;
       }
@@ -125,7 +149,7 @@ export function PeopleProfileModal({
     >
       {profile ? (
         <View style={styles.overlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
             <TouchableOpacity
               style={styles.closeButton}
               onPress={onClose}
@@ -141,30 +165,31 @@ export function PeopleProfileModal({
                 source={{ uri: formatApiImageUrl(profile.image) }}
                 style={styles.profileImage}
                 resizeMode="cover"
+                blurRadius={profile.blurPhoto && !isNowMatched ? 22 : 0}
               />
             ) : (
-              <View style={[styles.profileImage, styles.imagePlaceholder]}>
+              <View style={[styles.profileImage, styles.imagePlaceholder, isDark && { backgroundColor: '#1E232B' }]}>
                 <Ionicons name="person-outline" size={64} color="#94A3B8" />
               </View>
             )}
 
             <View style={styles.profileInfo}>
-              <Text style={styles.profileName}>
+              <Text style={[styles.profileName, { color: theme.text }]}>
                 {profile.name}
                 {profile.age !== null ? `, ${profile.age}` : ""}
               </Text>
               {profile.subtitle ? (
-                <Text style={styles.profileSubtitle}>{profile.subtitle}</Text>
+                <Text style={[styles.profileSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>{profile.subtitle}</Text>
               ) : null}
-              {profile.isMatched ? (
-                <View style={styles.matchBadge}>
+              {isNowMatched ? (
+                <View style={[styles.matchBadge, isDark && { backgroundColor: '#112926', borderColor: '#168A62' }]}>
                   <Ionicons name="heart" size={16} color="#168A62" />
-                  <Text style={styles.matchBadgeText}>You both have a match</Text>
+                  <Text style={styles.matchBadgeText}>{t('modals.youBothMatch')}</Text>
                 </View>
               ) : null}
 
               <View style={styles.actions}>
-                {!profile.isMatched ? (
+                {!isNowMatched ? (
                   <TouchableOpacity
                     style={[styles.actionButton, styles.likeButton]}
                     onPress={() =>
@@ -198,16 +223,16 @@ export function PeopleProfileModal({
                     )}
                     <Text style={styles.actionButtonText}>
                       {profile.alreadyLiked
-                        ? "Unlike"
+                        ? t('common.unlike')
                         : isLiked
-                          ? "Liked"
-                          : "Like"}
+                          ? t('common.liked')
+                          : t('common.like')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
 
                 <TouchableOpacity
-                  style={[styles.actionButton, styles.messageButton]}
+                  style={[styles.actionButton, styles.messageButton, isDark && { backgroundColor: '#16191E', borderColor: brandIconColor }]}
                   onPress={handleMessage}
                   activeOpacity={0.8}
                   accessibilityRole="button"
@@ -216,10 +241,10 @@ export function PeopleProfileModal({
                   <Ionicons
                     name="chatbubble-outline"
                     size={19}
-                    color="#0D7A74"
+                    color={brandIconColor}
                   />
-                  <Text style={[styles.actionButtonText, styles.messageText]}>
-                    Message
+                  <Text style={[styles.actionButtonText, styles.messageText, isDark && { color: brandIconColor }]}>
+                    {t('modals.message')}
                   </Text>
                 </TouchableOpacity>
               </View>

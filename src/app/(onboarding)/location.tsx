@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Animated,
   Dimensions,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type ImageSourcePropType,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -16,7 +18,11 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
-import { updateStoredUserProfile } from "@/constants/userProfile";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from "@/constants/userProfile";
 import {
   autocompleteLocation,
   getPopularLocations,
@@ -25,6 +31,7 @@ import {
   type LocationSuggestion,
 } from "@/services/profileApi";
 import { useTheme } from "@/hooks/use-theme";
+import { useTranslation } from "react-i18next";
 import {
   HyderabadIcon,
   DelhiIcon,
@@ -33,6 +40,74 @@ import {
   ThiruvananthapuramIcon,
   AhmedabadIcon,
 } from "@/components/illustrations/landmark-icons";
+
+const LOCATION_IMAGES: Record<
+  string,
+  { black: ImageSourcePropType; white: ImageSourcePropType }
+> = {
+  ahmedabad: {
+    black: require("@/assets/images/Loactions/ahemdabadBlack.png"),
+    white: require("@/assets/images/Loactions/ahemdabadWhite.png"),
+  },
+  ahemdabad: {
+    black: require("@/assets/images/Loactions/ahemdabadBlack.png"),
+    white: require("@/assets/images/Loactions/ahemdabadWhite.png"),
+  },
+  bengaluru: {
+    black: require("@/assets/images/Loactions/bangaloreBlack.png"),
+    white: require("@/assets/images/Loactions/bangloreWhite.png"),
+  },
+  bangalore: {
+    black: require("@/assets/images/Loactions/bangaloreBlack.png"),
+    white: require("@/assets/images/Loactions/bangloreWhite.png"),
+  },
+  chennai: {
+    black: require("@/assets/images/Loactions/chennaiBlack.png"),
+    white: require("@/assets/images/Loactions/chennaiWhite.png"),
+  },
+  delhi: {
+    black: require("@/assets/images/Loactions/delhiBlack.png"),
+    white: require("@/assets/images/Loactions/delhiWhite.png"),
+  },
+  "new delhi": {
+    black: require("@/assets/images/Loactions/delhiBlack.png"),
+    white: require("@/assets/images/Loactions/delhiWhite.png"),
+  },
+  hyderabad: {
+    black: require("@/assets/images/Loactions/hyderabadBlack.png"),
+    white: require("@/assets/images/Loactions/hyderabadWhite.png"),
+  },
+  jaipur: {
+    black: require("@/assets/images/Loactions/jaipurBlack.png"),
+    white: require("@/assets/images/Loactions/jaipurWhite.png"),
+  },
+  kolkata: {
+    black: require("@/assets/images/Loactions/kolkataBlack.png"),
+    white: require("@/assets/images/Loactions/kolkataWhite.png"),
+  },
+  mumbai: {
+    black: require("@/assets/images/Loactions/mumbaiBlack.png"),
+    white: require("@/assets/images/Loactions/mumbaiWhite.png"),
+  },
+  pune: {
+    black: require("@/assets/images/Loactions/puneBlack.png"),
+    white: require("@/assets/images/Loactions/puneWhite.png"),
+  },
+  surat: {
+    black: require("@/assets/images/Loactions/suratBlack.png"),
+    white: require("@/assets/images/Loactions/suratWhite.png"),
+  },
+};
+
+function getCityImage(
+  cityName: string,
+  isDark: boolean,
+): ImageSourcePropType | null {
+  const key = cityName.trim().toLowerCase();
+  const entry = LOCATION_IMAGES[key];
+  if (!entry) return null;
+  return isDark ? entry.white : entry.black;
+}
 
 const CITIES = [
   { id: "hyderabad", name: "Hyderabad", Icon: HyderabadIcon },
@@ -50,9 +125,24 @@ const CITIES = [
 export default function LocationScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCity, setSelectedCity] = useState<string | null>(null);
+  const isDark = Boolean(theme.isDark);
+  const { t } = useTranslation();
+
+  const initialDraft = getOnboardingProfileDraft();
+  const fallbackCity = initialDraft.location
+    ? initialDraft.location.replace(/,\s*India$/i, "").trim()
+    : "";
+  const initialCity =
+    "locationCity" in initialDraft
+      ? (initialDraft.locationCity ?? null)
+      : fallbackCity || null;
+
+  const [searchQuery, setSearchQuery] = useState(
+    initialDraft.locationSearchQuery ?? "",
+  );
+  const [selectedCity, setSelectedCity] = useState<string | null>(initialCity);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [isFocused, setIsFocused] = useState(false);
   const [locationError, setLocationError] = useState(false);
   const [popularLocations, setPopularLocations] = useState<
@@ -63,29 +153,32 @@ export default function LocationScreen() {
   >([]);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(
-    null,
+    initialDraft.locationId ?? null,
   );
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
-
-  const [initialHeight] = useState(() => Dimensions.get("window").height);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(
+    initialDraft.locationPlaceId ?? null,
+  );
   const [locationShakeAnim] = useState(() => new Animated.Value(0));
 
   const cityOptions = popularLocations.length
-    ? popularLocations.map((location, index) => ({
+    ? popularLocations.map((location) => {
+      const matchedCity = CITIES.find(
+        (c) => c.name.toLowerCase() === location.name.trim().toLowerCase(),
+      );
+      return {
         ...location,
         id: location.locationId,
-        Icon: CITIES[index % CITIES.length].Icon,
-      }))
+        Icon: matchedCity?.Icon ?? HyderabadIcon,
+      };
+    })
     : CITIES.map((city) => ({
-        id: city.id,
-        locationId: null,
-        name: city.name,
-        Icon: city.Icon,
-      }));
+      id: city.id,
+      locationId: null,
+      name: city.name,
+      Icon: city.Icon,
+    }));
 
-  const isLocationValid = Boolean(selectedLocationId || selectedPlaceId);
-
-  const triggerLocationShake = () => {
+  const isLocationValid = Boolean(selectedCity); const triggerLocationShake = () => {
     locationShakeAnim.setValue(0);
     Animated.sequence([
       Animated.timing(locationShakeAnim, {
@@ -175,29 +268,44 @@ export default function LocationScreen() {
   }, [searchQuery, selectedCity, selectedLocationId, selectedPlaceId]);
 
   const handleNext = async () => {
-    if (!isLocationValid) {
+    if (!selectedCity) {
       setLocationError(true);
       triggerLocationShake();
       return;
     }
-    if (isSubmitting) return;
+
+    if (isSubmitting || !navLock.tryAcquire()) return;
+
     setIsSubmitting(true);
+    let didNavigate = false;
+
     try {
-      const chosenName = selectedCity || searchQuery.trim();
-      if (chosenName) {
-        if (selectedLocationId) {
-          await savePopularLocation(selectedLocationId);
-        } else if (selectedPlaceId) {
-          await saveGoogleLocation(selectedPlaceId);
-        }
-        updateStoredUserProfile({ location: `${chosenName}, India` });
+      if (selectedLocationId) {
+        await savePopularLocation(selectedLocationId);
+      } else if (selectedPlaceId) {
+        await saveGoogleLocation(selectedPlaceId);
       }
+
+      updateOnboardingProfileDraft({
+        location: `${selectedCity}, India`,
+        locationCity: selectedCity,
+        locationSearchQuery: searchQuery,
+        locationId: selectedLocationId,
+        locationPlaceId: selectedPlaceId,
+      });
+
       router.push("/(onboarding)/relationship" as any);
+      didNavigate = true;
     } catch (error) {
       console.warn("Location selection could not be saved:", error);
       setLocationError(true);
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -214,18 +322,8 @@ export default function LocationScreen() {
   );
 
   return (
-    <SafeAreaView
-      style={[
-        styles.safeArea,
-        { height: initialHeight, minHeight: initialHeight },
-      ]}
-    >
-      <View
-        style={[
-          styles.centerContainer,
-          { height: initialHeight, minHeight: initialHeight },
-        ]}
-      >
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.2} />
 
         <View style={styles.keyboardView}>
@@ -235,11 +333,9 @@ export default function LocationScreen() {
             keyboardShouldPersistTaps="handled"
           >
             {/* Header Title & Subtitle matching Screenshot 2 */}
-            <Text style={styles.title}>Set your location</Text>
-            <Text style={styles.subtitle}>
-              {
-                "Choose where you'd like to meet people and find better matches."
-              }
+            <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.location.title')}</Text>
+            <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+              {t('onboarding.steps.location.subtitle')}
             </Text>
 
             {/* Capsule Search Bar matching Screenshot 2 */}
@@ -247,8 +343,9 @@ export default function LocationScreen() {
               <View
                 style={[
                   styles.searchContainer,
+                  { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' },
                   (isFocused || searchQuery.trim().length > 0) &&
-                    styles.searchContainerActive,
+                  styles.searchContainerActive,
                   locationError && styles.searchContainerError,
                 ]}
               >
@@ -261,6 +358,7 @@ export default function LocationScreen() {
                 <TextInput
                   style={[
                     styles.searchInput,
+                    { color: theme.text, backgroundColor: isDark ? '#16191E' : '#FFFFFF' },
                     locationError && styles.searchInputError,
                   ]}
                   value={searchQuery}
@@ -271,6 +369,12 @@ export default function LocationScreen() {
                     setSelectedPlaceId(null);
                     setAutocompleteResults([]);
                     setAutocompleteLoading(false);
+                    updateOnboardingProfileDraft({
+                      locationSearchQuery: text,
+                      locationCity: null,
+                      locationId: null,
+                      locationPlaceId: null,
+                    });
                     if (locationError && text.trim().length > 0) {
                       setLocationError(false);
                     }
@@ -278,8 +382,8 @@ export default function LocationScreen() {
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
                   selectionColor="#00E4E8"
-                  placeholder="Search for Near by location"
-                  placeholderTextColor={locationError ? "#9CA3AF" : "#9CA3AF"}
+                  placeholder={t('onboarding.steps.location.searchPlaceholder')}
+                  placeholderTextColor={isDark ? '#64748B' : '#9CA3AF'}
                   returnKeyType="done"
                   onSubmitEditing={handleNext}
                 />
@@ -288,42 +392,47 @@ export default function LocationScreen() {
                 !selectedCity &&
                 !selectedLocationId &&
                 !selectedPlaceId && (
-                  <View style={styles.autocompleteList}>
+                  <View style={[styles.autocompleteList, { backgroundColor: isDark ? '#16191E' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#E5E7EB' }]}>
                     {autocompleteLoading ? (
-                      <Text style={styles.noLocationResults}>
-                        Searching locations...
+                      <Text style={[styles.noLocationResults, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                        {t('onboarding.steps.location.searching')}
                       </Text>
                     ) : autocompleteResults.length > 0 ? (
                       autocompleteResults.slice(0, 5).map((suggestion) => (
                         <TouchableOpacity
                           key={suggestion.placeId}
-                          style={styles.autocompleteItem}
+                          style={[styles.autocompleteItem, { borderBottomColor: isDark ? '#262A32' : '#E5E7EB' }]}
                           onPress={() => {
-                            const label =
-                              suggestion.mainText || suggestion.text;
+                            const label = suggestion.mainText || suggestion.text;
+
                             setSearchQuery(label);
                             setSelectedCity(label);
                             setSelectedLocationId(null);
                             setSelectedPlaceId(suggestion.placeId);
                             setAutocompleteResults([]);
-                            if (locationError) {
-                              setLocationError(false);
-                            }
+                            setLocationError(false);
+                            updateOnboardingProfileDraft({
+                              location: `${label}, India`,
+                              locationCity: label,
+                              locationSearchQuery: label,
+                              locationId: null,
+                              locationPlaceId: suggestion.placeId,
+                            });
                           }}
                         >
-                          <Text style={styles.autocompleteText}>
+                          <Text style={[styles.autocompleteText, { color: theme.text }]}>
                             {suggestion.mainText || suggestion.text}
                           </Text>
                           {suggestion.secondaryText ? (
-                            <Text style={styles.autocompleteSubText}>
+                            <Text style={[styles.autocompleteSubText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                               {suggestion.secondaryText}
                             </Text>
                           ) : null}
                         </TouchableOpacity>
                       ))
                     ) : (
-                      <Text style={styles.noLocationResults}>
-                        No matching locations
+                      <Text style={[styles.noLocationResults, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                        {t('onboarding.steps.location.noResults')}
                       </Text>
                     )}
                   </View>
@@ -337,7 +446,7 @@ export default function LocationScreen() {
                     },
                   ]}
                 >
-                  Select your location
+                  {t('onboarding.steps.location.locationError')}
                 </Animated.Text>
               )}
             </View>
@@ -348,31 +457,50 @@ export default function LocationScreen() {
                 {filteredCities.map((city) => {
                   const isSelected = selectedCity === city.name;
                   const CityIcon = city.Icon;
+                  const cityImage = getCityImage(city.name, isDark && !isSelected);
                   return (
                     <TouchableOpacity
                       key={city.id}
                       style={[
                         styles.cityCard,
+                        {
+                          backgroundColor: isDark ? '#16191E' : '#FAFFFF',
+                          borderColor: isDark ? '#262A32' : '#A0F0ED',
+                        },
                         isSelected && styles.cityCardSelected,
                       ]}
                       onPress={() => {
                         setSelectedCity(city.name);
                         setSelectedLocationId(city.locationId ?? null);
                         setSelectedPlaceId(null);
+                        setSearchQuery("");
                         setAutocompleteResults([]);
-                        setSearchQuery(city.name);
-                        if (locationError) {
-                          setLocationError(false);
-                        }
+                        setLocationError(false);
+                        updateOnboardingProfileDraft({
+                          location: `${city.name}, India`,
+                          locationCity: city.name,
+                          locationSearchQuery: "",
+                          locationId: city.locationId ?? null,
+                          locationPlaceId: null,
+                        });
                       }}
                       activeOpacity={0.8}
                     >
                       <View style={styles.iconWrapper}>
-                        <CityIcon size={42} />
+                        {cityImage ? (
+                          <Image
+                            source={cityImage}
+                            style={{ width: 42, height: 42 }}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <CityIcon size={42} />
+                        )}
                       </View>
                       <Text
                         style={[
                           styles.cityName,
+                          { color: theme.text },
                           isSelected && styles.cityNameSelected,
                         ]}
                         numberOfLines={2}
@@ -396,8 +524,8 @@ export default function LocationScreen() {
             backgroundColor: isLocationValid ? theme.primaryButton : "#BDFFF9",
           }}
         />
-      </View>
-    </SafeAreaView>
+      </View >
+    </SafeAreaView >
   );
 }
 
@@ -537,6 +665,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   iconWrapper: {
+    color:"#e41ca5",
     marginBottom: 6,
     alignItems: "center",
     justifyContent: "center",

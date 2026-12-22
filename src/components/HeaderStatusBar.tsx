@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 interface HeaderStatusBarProps {
   title: string;
@@ -7,11 +8,13 @@ interface HeaderStatusBarProps {
 }
 
 export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({ title }) => {
+  const theme = useTheme();
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
       {/* Screen Title */}
       <View style={styles.titleContainer}>
-        <Text style={styles.titleText}>{title}</Text>
+        <Text style={[styles.titleText, { color: theme.text }]}>{title}</Text>
       </View>
     </View>
   );
@@ -21,13 +24,11 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 20,
-    // paddingTop: 30,
     paddingBottom: 8,
   },
   titleContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    // paddingVertical: 0,
   },
   titleText: {
     fontFamily: 'DM_Sans_700Bold',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Animated,
   ActivityIndicator,
@@ -16,19 +16,41 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { Image as ExpoImage } from 'expo-image';
 
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
 import { useTheme } from '@/hooks/use-theme';
 import { uploadPhotos, validatePhotoApi } from '@/services/profileApi';
-import { updateStoredUserProfile } from '@/constants/userProfile';
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from '@/constants/userProfile';
+import { compressImageForUpload } from '@/utils/imageCompression';
+import { useTranslation } from 'react-i18next';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 export default function AddPhotosScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const isDark = Boolean(theme.isDark);
+  const { t } = useTranslation();
+  const navLock = useNavigationSubmitLock();
+
+  const initialDraft = getOnboardingProfileDraft();
+  const initialPhotos: (string | null)[] = Array.isArray(initialDraft.photos)
+    ? [
+        initialDraft.photos[0] ?? null,
+        initialDraft.photos[1] ?? null,
+        initialDraft.photos[2] ?? null,
+        initialDraft.photos[3] ?? null,
+      ]
+    : [initialDraft.avatarUri ?? null, null, null, null];
 
   // photo state (index 0 is main profile photo, 1..3 are additional photos)
-  const [photos, setPhotos] = useState<(string | null)[]>([null, null, null, null]);
+  const [photos, setPhotos] = useState<(string | null)[]>(initialPhotos);
+  const photosRef = useRef<(string | null)[]>(initialPhotos);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -51,39 +73,48 @@ export default function AddPhotosScreen() {
     ]).start();
   };
 
+  const updatePhotoSlot = (slotIndex: number, uri: string | null) => {
+    const next = [...photosRef.current];
+    next[slotIndex] = uri;
+    photosRef.current = next;
+    setPhotos(next);
+    updateOnboardingProfileDraft({
+      photos: next,
+      ...(next[0] ? { avatarUri: next[0] } : {}),
+    });
+  };
+
   const verifyAndSetSlot = async (slotIndex: number, uri: string, webFile?: File) => {
     if (slotIndex !== 0) {
-      // Remaining photos (Slots 1, 2, 3): no face/selfie requirement
-      setPhotos((prev) => {
-        const next = [...prev];
-        next[slotIndex] = uri;
-        return next;
-      });
+      // Remaining photos (Slots 1, 2, 3): compress before storing for fast final upload
+      const compressedUri = webFile
+        ? uri
+        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.72 });
+      updatePhotoSlot(slotIndex, compressedUri);
       return;
     }
 
-    // Main Profile Photo (Slot 0): Enforce face presence & KYC selfie matching
+    // Main Profile Photo (Slot 0): Enforce solo face presence & KYC selfie matching
     setValidatingSlot(0);
     setErrorMessage(null);
 
     try {
+      const compressedUri = webFile
+        ? uri
+        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.74 });
       const formData = new FormData();
       formData.append('isPrimary', 'true');
 
       if (Platform.OS === 'web') {
         if (webFile) {
           formData.append('photo', webFile);
-        } else if (uri.startsWith('blob:') || uri.startsWith('data:')) {
-          const res = await fetch(uri);
-          const blob = await res.blob();
-          formData.append('photo', blob, 'main_profile.jpg');
         } else {
-          const res = await fetch(uri);
+          const res = await fetch(compressedUri);
           const blob = await res.blob();
           formData.append('photo', blob, 'main_profile.jpg');
         }
       } else {
-        const cleanUri = uri;
+        const cleanUri = compressedUri;
         const rawFilename = cleanUri.split('/').pop() || 'main_profile.jpg';
         const filename = rawFilename.includes('.') ? rawFilename : 'main_profile.jpg';
         const extMatch = filename.split('.').pop()?.toLowerCase() || 'jpg';
@@ -98,23 +129,12 @@ export default function AddPhotosScreen() {
 
       await validatePhotoApi(formData);
 
-      // Successfully verified face & selfie match!
-      setPhotos((prev) => {
-        const next = [...prev];
-        next[0] = uri;
-        return next;
-      });
+      // Successfully verified solo face & selfie match!
+      updatePhotoSlot(0, compressedUri);
     } catch (err: any) {
       console.warn('Slot 0 selfie verification error:', err);
-      setPhotos((prev) => {
-        const next = [...prev];
-        next[0] = null;
-        return next;
-      });
-      setErrorMessage(
-        err?.message ||
-          'Face mismatch: Your main profile photo must match your verified selfie.'
-      );
+      updatePhotoSlot(0, null);
+      setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setValidatingSlot(null);
@@ -161,7 +181,7 @@ export default function AddPhotosScreen() {
       if (useCamera) {
         const cameraPerm = await ImagePicker.requestCameraPermissionsAsync();
         if (!cameraPerm.granted) {
-          setErrorMessage('Camera permission is required to take photos');
+          setErrorMessage(t('errors.cameraPermission'));
           triggerShake();
           return;
         }
@@ -180,7 +200,7 @@ export default function AddPhotosScreen() {
       } else {
         const libraryPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!libraryPerm.granted) {
-          setErrorMessage('Photo library permission is required to upload images');
+          setErrorMessage(t('errors.photoPermission'));
           triggerShake();
           return;
         }
@@ -209,11 +229,7 @@ export default function AddPhotosScreen() {
 
 
   const handleRemovePhoto = (index: number) => {
-    setPhotos((prev) => {
-      const next = [...prev];
-      next[index] = null;
-      return next;
-    });
+    updatePhotoSlot(index, null);
     if (showUploadModal) {
       setShowUploadModal(false);
       setActiveSlot(null);
@@ -224,14 +240,15 @@ export default function AddPhotosScreen() {
     const selectedPhotos = photos.filter((p): p is string => Boolean(p));
 
     if (selectedPhotos.length === 0) {
-      setErrorMessage('Please add at least 1 profile photo to continue');
+      setErrorMessage(t('onboarding.steps.photos.atLeastOne'));
       triggerShake();
       return;
     }
 
-    if (isUploading) return;
+    if (isUploading || !navLock.tryAcquire()) return;
     setIsUploading(true);
     setErrorMessage(null);
+    let didNavigate = false;
 
     try {
       const formData = new FormData();
@@ -267,18 +284,50 @@ export default function AddPhotosScreen() {
         }
       }
 
-      const res = await uploadPhotos(formData);
-      if (selectedPhotos[0]) {
-        updateStoredUserProfile({ avatarUri: selectedPhotos[0] });
+      formData.append('isPrimary', photos[0] ? 'true' : 'false');
+      formData.append('replaceAll', 'true');
+
+      const uploadedList = await uploadPhotos(formData);
+      const sortedUploaded = Array.isArray(uploadedList)
+        ? [...uploadedList].sort((a, b) => {
+            if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+            return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+          })
+        : [];
+      const primaryRemoteUrl =
+        sortedUploaded.find((item) => item.isPrimary)?.url ||
+        sortedUploaded[0]?.url;
+      if (primaryRemoteUrl) {
+        void ExpoImage.prefetch(primaryRemoteUrl);
       }
 
+      const nextPhotos: (string | null)[] = [
+        sortedUploaded[0]?.url ?? photos[0],
+        sortedUploaded[1]?.url ?? photos[1],
+        sortedUploaded[2]?.url ?? photos[2],
+        sortedUploaded[3]?.url ?? photos[3],
+      ];
+
+      updateOnboardingProfileDraft({
+        photos: nextPhotos,
+        ...(primaryRemoteUrl || selectedPhotos[0]
+          ? { avatarUri: primaryRemoteUrl || selectedPhotos[0] }
+          : {}),
+      });
+
       router.push('/(onboarding)/interests' as any);
+      didNavigate = true;
     } catch (err: any) {
       console.warn('Photo upload error:', err);
-      setErrorMessage(err?.message || 'Failed to upload photos. Please check your connection and try again.');
+      setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsUploading(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -291,7 +340,7 @@ export default function AddPhotosScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.65} />
 
@@ -300,9 +349,9 @@ export default function AddPhotosScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>Add your photos</Text>
-          <Text style={styles.subtitle}>
-            Show your personality and help people get to know you. Add up to 4 photos.
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.photos.title')}</Text>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+            {t('onboarding.steps.photos.subtitle')}
           </Text>
 
           {/* Photos Area */}
@@ -311,6 +360,7 @@ export default function AddPhotosScreen() {
             <TouchableOpacity
               style={[
                 styles.mainPhotoCard,
+                isDark && { backgroundColor: '#112926' },
                 photos[0] ? styles.photoCardFilled : styles.dashedCardBorder,
               ]}
               onPress={() => !validatingSlot && handleSlotPress(0)}
@@ -320,7 +370,7 @@ export default function AddPhotosScreen() {
                 <View style={styles.cardInnerContent}>
                   <ActivityIndicator size="small" color="#00B49F" />
                   <Text style={[styles.mainCardText, { marginTop: 8, color: '#00B49F' }]}>
-                    Verifying face with selfie...
+                    {t('onboarding.steps.photos.verifyingSelfie')}
                   </Text>
                 </View>
               ) : photos[0] ? (
@@ -335,7 +385,7 @@ export default function AddPhotosScreen() {
                     <Ionicons name="close" size={14} color="#FFFFFF" />
                   </TouchableOpacity>
                   <View style={styles.primaryBadge}>
-                    <Text style={styles.primaryBadgeText}>Main Profile (Selfie Matched)</Text>
+                    <Text style={styles.primaryBadgeText}>{t('onboarding.steps.photos.mainProfileMatched')}</Text>
                   </View>
                 </View>
               ) : (
@@ -344,8 +394,8 @@ export default function AddPhotosScreen() {
                     <Ionicons name="camera-outline" size={24} color="#00B49F" />
                     <Ionicons name="add" size={12} color="#00B49F" style={styles.plusOverlay} />
                   </View>
-                  <Text style={styles.mainCardText}>Add Your Main Profile Photo</Text>
-                  <Text style={styles.cardHintText}>Must match your verified selfie</Text>
+                  <Text style={[styles.mainCardText, { color: theme.text }]}>{t('onboarding.steps.photos.mainCardText')}</Text>
+                  <Text style={styles.cardHintText}>{t('onboarding.steps.photos.cardHintText')}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -359,6 +409,7 @@ export default function AddPhotosScreen() {
                     key={slotIndex}
                     style={[
                       styles.subPhotoCard,
+                      isDark && { backgroundColor: '#112926' },
                       photoUri ? styles.photoCardFilled : styles.dashedCardBorder,
                     ]}
                     onPress={() => handleSlotPress(slotIndex)}
@@ -381,7 +432,7 @@ export default function AddPhotosScreen() {
                         <View style={styles.plusIconCircle}>
                           <Ionicons name="add" size={20} color="#00B49F" />
                         </View>
-                        <Text style={styles.subCardText}>{`Photo ${slotIndex}`}</Text>
+                        <Text style={styles.subCardText}>{t('onboarding.steps.photos.subPhotoTitle', { number: slotIndex })}</Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -407,7 +458,7 @@ export default function AddPhotosScreen() {
           <View style={styles.warningRow}>
             <Ionicons name="information-circle-outline" size={18} color="#9CA3AF" style={styles.warningIcon} />
             <Text style={styles.warningText}>
-              Real photos only. AI-generated or misleading images aren&apos;t allowed.
+              {t('onboarding.steps.photos.realPhotosOnly')}
             </Text>
           </View>
         </ScrollView>
@@ -417,7 +468,7 @@ export default function AddPhotosScreen() {
           showBack
           onBack={handleBack}
           onNext={handleNext}
-          nextText={isUploading ? 'Uploading...' : 'Next'}
+          nextText={isUploading ? t('onboarding.steps.photos.uploading') : t('common.next')}
           nextButtonStyle={{
             backgroundColor: isPhotosComplete && !isUploading
               ? theme.primaryButton
@@ -444,44 +495,44 @@ export default function AddPhotosScreen() {
         >
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalSheetContainer}>
-                <View style={styles.grabHandle} />
-                <Text style={styles.modalTitle}>
-                  {activeSlot === 0 ? 'Main Profile Photo' : `Photo ${activeSlot}`}
+              <View style={[styles.modalSheetContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF' }]}>
+                <View style={[styles.grabHandle, { backgroundColor: isDark ? '#262A32' : '#E5E7EB' }]} />
+                <Text style={[styles.modalTitle, { color: theme.text }]}>
+                  {activeSlot === 0 ? t('onboarding.steps.photos.modalTitleMain') : t('onboarding.steps.photos.modalTitleSub', { number: activeSlot })}
                 </Text>
-                <Text style={styles.modalSubtitle}>
-                  Choose an image to upload to your profile
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+                  {t('onboarding.steps.photos.modalSubtitle')}
                 </Text>
 
                 <View style={styles.modalOptionsList}>
                   {/* Gallery Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={() => activeSlot !== null && pickImageForSlot(activeSlot, false)}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
-                      <Ionicons name="images-outline" size={22} color="#0F766E" />
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
+                      <Ionicons name="images-outline" size={22} color={isDark ? '#2DD4BF' : '#0F766E'} />
                     </View>
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>Photo Library</Text>
-                      <Text style={styles.modalOptionDesc}>Choose from device photo gallery</Text>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>{t('onboarding.steps.photos.library')}</Text>
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{t('onboarding.steps.photos.libraryDesc')}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
                   </TouchableOpacity>
 
                   {/* Camera Option */}
                   <TouchableOpacity
-                    style={styles.modalOptionCard}
+                    style={[styles.modalOptionCard, { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#F3F4F6' }]}
                     onPress={() => activeSlot !== null && pickImageForSlot(activeSlot, true)}
                     activeOpacity={0.7}
                   >
-                    <View style={styles.modalOptionIconCircle}>
-                      <Ionicons name="camera-outline" size={22} color="#0F766E" />
+                    <View style={[styles.modalOptionIconCircle, isDark && { backgroundColor: '#112926' }]}>
+                      <Ionicons name="camera-outline" size={22} color={isDark ? '#2DD4BF' : '#0F766E'} />
                     </View>
                     <View style={styles.modalOptionTextWrap}>
-                      <Text style={styles.modalOptionTitle}>Take Photo</Text>
-                      <Text style={styles.modalOptionDesc}>Use camera to snap a new photo</Text>
+                      <Text style={[styles.modalOptionTitle, { color: theme.text }]}>{t('onboarding.steps.photos.camera')}</Text>
+                      <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{t('onboarding.steps.photos.cameraDesc')}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
                   </TouchableOpacity>
@@ -489,7 +540,7 @@ export default function AddPhotosScreen() {
                   {/* Remove Photo Option if slot is filled */}
                   {activeSlot !== null && photos[activeSlot] !== null && (
                     <TouchableOpacity
-                      style={[styles.modalOptionCard, styles.modalOptionCardDanger]}
+                      style={[styles.modalOptionCard, styles.modalOptionCardDanger, isDark && { backgroundColor: '#2D1515', borderColor: '#7F1D1D' }]}
                       onPress={() => handleRemovePhoto(activeSlot)}
                       activeOpacity={0.7}
                     >
@@ -498,9 +549,9 @@ export default function AddPhotosScreen() {
                       </View>
                       <View style={styles.modalOptionTextWrap}>
                         <Text style={[styles.modalOptionTitle, styles.modalOptionTitleDanger]}>
-                          Remove Photo
+                          {t('onboarding.steps.photos.removePhoto')}
                         </Text>
-                        <Text style={styles.modalOptionDesc}>Remove current photo from this slot</Text>
+                        <Text style={[styles.modalOptionDesc, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{t('onboarding.steps.photos.removePhotoDesc')}</Text>
                       </View>
                       <Ionicons name="chevron-forward" size={18} color="#DC2626" />
                     </TouchableOpacity>
@@ -509,14 +560,14 @@ export default function AddPhotosScreen() {
 
                 {/* Cancel Button */}
                 <TouchableOpacity
-                  style={styles.cancelButton}
+                  style={[styles.cancelButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
                   onPress={() => {
                     setShowUploadModal(false);
                     setActiveSlot(null);
                   }}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                  <Text style={[styles.cancelButtonText, { color: isDark ? '#CBD5E1' : '#374151' }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>

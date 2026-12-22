@@ -10,6 +10,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
@@ -49,7 +51,17 @@ const ALL_AVAILABLE_INTERESTS = [
 
 export default function EditInterestsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const brandIconColor = isDark ? "#2DD4BF" : "#0D7A74";
   const profile = getStoredUserProfile();
+
+  const getInterestLabel = (item: string) => {
+    const key = 'common.interests.' + item.toLowerCase().trim();
+    const tr = t(key);
+    return tr !== key ? tr : item;
+  };
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [selectedInterests, setSelectedInterests] = useState<string[]>(
     profile.interests && profile.interests.length > 0 ? profile.interests : [],
@@ -111,25 +123,25 @@ export default function EditInterestsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: isDark ? '#262A32' : '#F1F5F9' }]}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => router.back()}
             activeOpacity={0.7}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit My Interests</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.interests.title')}</Text>
           <TouchableOpacity
-            style={styles.saveHeaderBtn}
+            style={[styles.saveHeaderBtn, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
             onPress={handleSave}
             activeOpacity={0.8}
           >
-            <Text style={styles.saveHeaderBtnText}>Save</Text>
+            <Text style={[styles.saveHeaderBtnText, { color: brandIconColor }]}>{t('common.save')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -137,12 +149,11 @@ export default function EditInterestsScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionHeading}>
-            What are you passionate about?
+          <Text style={[styles.sectionHeading, { color: theme.text }]}>
+            {t('editScreens.interests.heading')}
           </Text>
-          <Text style={styles.sectionSubtitle}>
-            Choose the interests that make you unique and help connect with
-            people who share your passions.
+          <Text style={[styles.sectionSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+            {t('editScreens.interests.desc')}
           </Text>
 
           {/* Chips Grid */}
@@ -154,7 +165,14 @@ export default function EditInterestsScreen() {
                   key={interest}
                   style={[
                     styles.interestChip,
-                    isSelected && styles.interestChipSelected,
+                    {
+                      backgroundColor: isDark ? '#16191E' : '#FFFFFF',
+                      borderColor: isDark ? '#262A32' : '#E2E8F0',
+                    },
+                    isSelected && [styles.interestChipSelected, {
+                      backgroundColor: isDark ? '#112926' : '#E6FFFA',
+                      borderColor: brandIconColor,
+                    }],
                   ]}
                   onPress={() => toggleInterest(interest)}
                   activeOpacity={0.8}
@@ -162,16 +180,17 @@ export default function EditInterestsScreen() {
                   <Text
                     style={[
                       styles.interestChipText,
-                      isSelected && styles.interestChipTextSelected,
+                      { color: isDark ? '#CBD5E1' : '#334155' },
+                      isSelected && [styles.interestChipTextSelected, { color: brandIconColor }],
                     ]}
                   >
-                    {interest}
+                    {getInterestLabel(interest)}
                   </Text>
                   {isSelected && (
                     <Ionicons
                       name="checkmark-circle"
                       size={18}
-                      color="#0D7A74"
+                      color={brandIconColor}
                       style={{ marginLeft: 6 }}
                     />
                   )}
@@ -187,7 +206,7 @@ export default function EditInterestsScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.bottomSaveBtnText}>
-              Save Interests ({selectedInterests.length} selected)
+              {t('editScreens.interests.saveSelected')} ({selectedInterests.length})
             </Text>
           </TouchableOpacity>
         </ScrollView>

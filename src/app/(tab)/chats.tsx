@@ -10,20 +10,31 @@ import {
   Image,
   TextInput,
   ImageSourcePropType,
+  Alert,
+  Modal,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeaderStatusBar } from '@/components/HeaderStatusBar';
 import { CustomTabBar } from '@/components/CustomTabBar';
+import { badgeService } from '@/services/badgeService';
+import { useTranslation } from 'react-i18next';
 import { ASSET_IMAGES, CALL_LOGS, ChatMessage, CallLog } from '@/constants/datingData';
 import { formatApiImageUrl } from '@/services/api';
 import {
   getConversations,
   getConversation,
   likeConversation,
+  markConversationAsRead,
   sendMessage,
 } from '@/services/messageApi';
+import { callApi, type IncomingCallData, type CallHistoryItem } from '@/services/callApi';
+import { blockUser, reportUser, unmatchUser } from '@/services/matchApi';
+import { authStorage } from '@/services/authStorage';
+import { rtmChatService } from '@/services/rtmChatService';
+import { getLocalizedErrorMessage, getLocalizedErrorTitle } from '@/utils/localizationHelpers';
+import { useTheme } from '@/hooks/use-theme';
 
 interface ChatScreenProps {
   showTabBar?: boolean;
@@ -32,24 +43,45 @@ interface ChatScreenProps {
 
 interface SelectedConversation {
   partnerId: string;
+  matchId?: string | null;
   name: string;
   avatar: ImageSourcePropType;
   isOnline: boolean;
   isMatched: boolean;
   messagesRemaining: number | null;
-  messages: { id: string; sender: 'user' | 'contact'; text: string; time: string }[];
+  isUnavailable?: boolean;
+  unavailableReason?: string;
+  messages: {
+    id: string;
+    sender: 'user' | 'contact';
+    text: string;
+    time: string;
+    messageType?: 'text' | 'image' | 'audio' | 'system' | 'call';
+    metadata?: {
+      callId?: string;
+      callType?: 'audio' | 'video';
+      status?: 'initiated' | 'ringing' | 'accepted' | 'rejected' | 'missed' | 'ended';
+      durationSeconds?: number;
+    } | null;
+  }[];
 }
 
 interface ChatListItem extends ChatMessage {
   partnerId: string;
+  matchId?: string | null;
   isMatched: boolean;
   messagesRemaining: number | null;
+  isUnavailable?: boolean;
+  unavailableReason?: string;
 }
 
 export default function ChatScreen({
   showTabBar = true,
   showHeaderBar = true,
 }: ChatScreenProps = {}) {
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const { t } = useTranslation();
   const {
     partnerId: routePartnerId,
     partnerName: routePartnerName,
@@ -71,7 +103,8 @@ export default function ChatScreen({
   const [activeTab, setActiveTab] = useState<'messages' | 'calls'>('messages');
   const [searchQuery, setSearchQuery] = useState('');
   const [chats, setChats] = useState<ChatListItem[]>([]);
-  const [calls] = useState<CallLog[]>(CALL_LOGS);
+  const [calls, setCalls] = useState<CallHistoryItem[]>([]);
+  const [isLoadingCalls, setIsLoadingCalls] = useState(false);
   const [isLoadingChats, setIsLoadingChats] = useState(true);
   const [chatsError, setChatsError] = useState<string | null>(null);
   const [selectedConversation, setSelectedConversation] =
@@ -80,10 +113,125 @@ export default function ChatScreen({
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [isLikingPartner, setIsLikingPartner] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
-  const [selectedCall, setSelectedCall] = useState<CallLog | null>(null);
+  const [selectedCall, setSelectedCall] = useState<CallHistoryItem | null>(null);
   const [inputText, setInputText] = useState('');
+  const [isCalling, setIsCalling] = useState(false);
+  const [showSafetyMenu, setShowSafetyMenu] = useState(false);
+  const [safetyModalView, setSafetyModalView] = useState<'menu' | 'report'>('menu');
+  const [reportReason, setReportReason] = useState<string>('harassment');
+  const [reportDetails, setReportDetails] = useState<string>('');
+  const [isSafetySubmitting, setIsSafetySubmitting] = useState(false);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
   const messagesScrollRef = useRef<ScrollView>(null);
   const lastOpenedPartnerId = useRef<string | null>(null);
+  const activePartnerIdRef = useRef<string | null>(null);
+  const seenRealtimeMsgIdsRef = useRef<Set<string>>(new Set());
+  const isCallingRef = useRef(false);
+
+  const handleStartCall = async (
+    type: 'audio' | 'video',
+    targetPartnerId?: string,
+    targetPartnerName?: string,
+    targetPartnerAvatar?: string | null
+  ) => {
+    const partnerId = targetPartnerId || selectedConversation?.partnerId;
+    if (!partnerId || isCalling || isCallingRef.current) return;
+    isCallingRef.current = true;
+    try {
+      setIsCalling(true);
+      const res = await callApi.initiateCall(partnerId, type);
+
+      // Broadcast instant RTM incoming call event (<100ms delivery to recipient)
+      const myId = await authStorage.getUserId();
+      void rtmChatService.publishRealtimeMessage(partnerId, {
+        id: `call_${res.callId}`,
+        senderId: myId || '',
+        receiverId: partnerId,
+        content: `Incoming ${type} call`,
+        messageType: 'call',
+        createdAt: new Date().toISOString(),
+        metadata: {
+          event: 'INCOMING_CALL',
+          callId: res.callId,
+          channelName: res.channelName,
+          callType: type,
+          callerName: res.callerName || 'Match',
+          callerAvatar: res.callerAvatar || null,
+        },
+      });
+      router.push({
+        pathname: '/call/[callId]',
+        params: {
+          callId: res.callId,
+          channelName: res.channelName,
+          token: res.token,
+          appId: res.appId,
+          uid: String(res.uid),
+          callType: type,
+          matchName:
+            targetPartnerName ||
+            selectedConversation?.name ||
+            res.receiverName ||
+            'Match',
+          matchAvatar:
+            targetPartnerAvatar ||
+            (typeof selectedConversation?.avatar === 'object' &&
+              selectedConversation.avatar &&
+              'uri' in selectedConversation.avatar
+              ? (selectedConversation.avatar as any).uri
+              : typeof requestedPartnerPhoto === 'string'
+                ? requestedPartnerPhoto
+                : res.receiverAvatar ?? undefined),
+          isCaller: 'true',
+        },
+      });
+    } catch (err: any) {
+      Alert.alert(
+        getLocalizedErrorTitle('Call Failed', t),
+        getLocalizedErrorMessage(err, t),
+      );
+    } finally {
+      setIsCalling(false);
+      setTimeout(() => {
+        isCallingRef.current = false;
+      }, 800);
+    }
+  };
+
+  const loadChats = useCallback(async () => {
+    const conversations = await getConversations();
+    setChats(
+      conversations.map((conversation) => ({
+        id: conversation.conversationId,
+        partnerId: conversation.partner.id,
+        matchId: conversation.matchId ?? null,
+        name: conversation.partner.name,
+        avatar: conversation.partner.primaryPhoto
+          ? { uri: formatApiImageUrl(conversation.partner.primaryPhoto) }
+          : ASSET_IMAGES.userProfile,
+        lastMessage: conversation.lastMessage?.content || 'Say hello',
+        timestamp: conversation.lastMessage?.createdAt
+          ? new Date(conversation.lastMessage.createdAt).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+          : '',
+        unreadCount:
+          conversation.unreadCount > 0 ? conversation.unreadCount : undefined,
+        isOnline: conversation.isUnavailable ? false : conversation.partner.isOnline,
+        isMatched: conversation.isMatched,
+        messagesRemaining: conversation.messagesRemaining,
+        isUnavailable: Boolean(conversation.isUnavailable || conversation.partner.isUnavailable),
+        unavailableReason: conversation.unavailableReason,
+      })),
+    );
+    setChatsError(null);
+    conversations.forEach((conv) => {
+      if (conv.conversationId) {
+        void rtmChatService.subscribeToConversation(conv.conversationId);
+      }
+    });
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -93,8 +241,11 @@ export default function ChatScreen({
         'hardwareBackPress',
         () => {
           if (selectedConversation) {
+            activePartnerIdRef.current = null;
+            badgeService.setActiveConversation(null, null);
             setSelectedConversation(null);
             setMessageError(null);
+            void loadChats().finally(() => void badgeService.refresh());
             return true;
           }
           if (selectedCall) {
@@ -106,73 +257,62 @@ export default function ChatScreen({
       );
 
       return () => subscription.remove();
-    }, [selectedConversation, selectedCall]),
+    }, [selectedConversation, selectedCall, loadChats]),
   );
 
-  const loadChats = useCallback(async () => {
-    const conversations = await getConversations();
-    setChats(
-      conversations.map((conversation) => ({
-        id: conversation.conversationId,
-        partnerId: conversation.partner.id,
-        name: conversation.partner.name,
-        avatar: conversation.partner.primaryPhoto
-          ? { uri: formatApiImageUrl(conversation.partner.primaryPhoto) }
-          : ASSET_IMAGES.userProfile,
-        lastMessage: conversation.lastMessage?.content || 'Say hello',
-        timestamp: conversation.lastMessage?.createdAt
-          ? new Date(conversation.lastMessage.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : '',
-        unreadCount:
-          conversation.unreadCount > 0 ? conversation.unreadCount : undefined,
-        isOnline: conversation.partner.isOnline,
-        isMatched: conversation.isMatched,
-        messagesRemaining: conversation.messagesRemaining,
-      })),
-    );
-    setChatsError(null);
+  const loadCalls = useCallback(async () => {
+    try {
+      setIsLoadingCalls(true);
+      const items = await callApi.getCallHistory();
+      setCalls(items);
+    } catch (err) {
+      console.warn('Failed to load call history:', err);
+    } finally {
+      setIsLoadingCalls(false);
+    }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      const refreshChats = async () => {
+      const refreshData = async () => {
         try {
-          await loadChats();
+          await Promise.all([loadChats(), loadCalls()]);
         } catch (error) {
           if (isActive) {
             setChatsError(
               error instanceof Error ? error.message : 'Unable to load chats.',
             );
-            console.warn('Failed to load chats:', error);
+            console.warn('Failed to load chats or calls:', error);
           }
         } finally {
-          if (isActive) setIsLoadingChats(false);
+          if (isActive) {
+            setIsLoadingChats(false);
+            setIsLoadingCalls(false);
+          }
         }
       };
 
-      void refreshChats();
-      const interval = setInterval(() => void refreshChats(), 5000);
+      void refreshData();
+      const interval = setInterval(() => void refreshData(), 5000);
       return () => {
         isActive = false;
         clearInterval(interval);
       };
-    }, [loadChats]),
+    }, [loadChats, loadCalls]),
   );
 
   const filteredChats = chats.filter(
     (chat) =>
       chat.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      chat.lastMessage.toLowerCase().includes(searchQuery.toLowerCase())
+      chat.lastMessage.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   const filteredCalls = calls.filter(
     (call) =>
-      call.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      call.label.toLowerCase().includes(searchQuery.toLowerCase())
+      call.partnerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      call.callType.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      call.status.toLowerCase().includes(searchQuery.toLowerCase()),
   );
   const activePartnerId = selectedConversation?.partnerId;
   useEffect(() => {
@@ -186,29 +326,42 @@ export default function ChatScreen({
         setSelectedConversation((current) =>
           current?.partnerId === activePartnerId
             ? {
-                ...current,
-                messages: history.items
-                  .slice()
-                  .sort(
-                    (left, right) =>
-                      new Date(left.createdAt).getTime() -
-                      new Date(right.createdAt).getTime(),
-                  )
-                  .map((message) => ({
-                    id: message.id,
-                    sender: message.isOwn ? 'user' : 'contact',
-                    text: message.content || '',
-                    time: new Date(message.createdAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
-                  })),
-                isMatched: history.isMatched,
-                messagesRemaining: history.messagesRemaining,
-              }
+              ...current,
+              messages: history.items
+                .slice()
+                .sort(
+                  (left, right) =>
+                    new Date(left.createdAt).getTime() -
+                    new Date(right.createdAt).getTime(),
+                )
+                .map((message) => ({
+                  id: message.id,
+                  sender: message.isOwn ? 'user' : 'contact',
+                  text: message.content || '',
+                  time: new Date(message.createdAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                  messageType: message.messageType,
+                  metadata: message.metadata,
+                })),
+              isMatched: history.isMatched,
+              matchId: history.matchId ?? current.matchId ?? null,
+              messagesRemaining: history.messagesRemaining,
+              isUnavailable: Boolean(history.isUnavailable),
+              unavailableReason: history.unavailableReason,
+              ...(history.isUnavailable
+                ? {
+                  name: 'Account unavailable',
+                  avatar: ASSET_IMAGES.userProfile,
+                  isOnline: false,
+                }
+                : {}),
+            }
             : current,
         );
         setMessageError(null);
+        void badgeService.refresh();
       } catch (error) {
         if (isActive) {
           setMessageError(
@@ -231,20 +384,149 @@ export default function ChatScreen({
     };
   }, [activePartnerId]);
 
+  // Setup Agora RTM real-time instant chat listener
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    let isMounted = true;
+
+    const setupRtm = async () => {
+      try {
+        const myId = await authStorage.getUserId();
+        if (!myId || !isMounted) return;
+        await rtmChatService.init(myId);
+
+        if (!isMounted) return;
+        unsubscribe = rtmChatService.onMessage((incomingMsg) => {
+          if (
+            incomingMsg.messageType === 'call' &&
+            incomingMsg.metadata?.event === 'INCOMING_CALL'
+          ) {
+            return;
+          }
+          if (incomingMsg.senderId === myId) {
+            return;
+          }
+          if (incomingMsg.id) {
+            if (seenRealtimeMsgIdsRef.current.has(incomingMsg.id)) {
+              return;
+            }
+            seenRealtimeMsgIdsRef.current.add(incomingMsg.id);
+            if (seenRealtimeMsgIdsRef.current.size > 500) {
+              const oldest = seenRealtimeMsgIdsRef.current.values().next().value;
+              if (oldest) seenRealtimeMsgIdsRef.current.delete(oldest);
+            }
+          }
+
+          const isViewingSender =
+            activePartnerIdRef.current === incomingMsg.senderId;
+
+          // If the message is from the active partner, append and mark read immediately
+          setSelectedConversation((current) => {
+            if (!current || current.partnerId !== incomingMsg.senderId) return current;
+            if (current.messages.some((m) => m.id === incomingMsg.id)) return current;
+            return {
+              ...current,
+              messages: [
+                ...current.messages,
+                {
+                  id: incomingMsg.id,
+                  sender: 'contact',
+                  text: incomingMsg.content || '',
+                  time: new Date(incomingMsg.createdAt || Date.now()).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                  messageType: (incomingMsg.messageType as any) || 'text',
+                  metadata: incomingMsg.metadata,
+                },
+              ],
+            };
+          });
+
+          if (isViewingSender) {
+            void markConversationAsRead(incomingMsg.senderId).then(
+              () => void badgeService.refresh(),
+            );
+          }
+
+          // Update chat preview; never increment unread count for the currently open chat
+          setChats((prevChats) =>
+            prevChats.map((c) =>
+              c.partnerId === incomingMsg.senderId
+                ? {
+                  ...c,
+                  lastMessage: incomingMsg.content || 'New message',
+                  timestamp: new Date().toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                  unreadCount: isViewingSender ? undefined : (c.unreadCount || 0) + 1,
+                }
+                : c
+            )
+          );
+        });
+      } catch (err) {
+        console.warn('[Chats] RTM setup error:', err);
+      }
+    };
+
+    void setupRtm();
+
+    return () => {
+      isMounted = false;
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
+
+  // Subscribe to WebSocket conversation room whenever active conversation changes
+  useEffect(() => {
+    if (!activePartnerId) return;
+    const matchedChat = chats.find((c) => c.partnerId === activePartnerId);
+    if (matchedChat?.id) {
+      void rtmChatService.subscribeToConversation(matchedChat.id);
+    }
+  }, [activePartnerId, chats]);
+
   // Handle open individual chat detail screen
   const openChatDetail = useCallback((chat: ChatListItem) => {
+    activePartnerIdRef.current = chat.partnerId;
+    badgeService.setActiveConversation(chat.partnerId, chat.id);
+    badgeService.decrementChats(chat.unreadCount || 0);
+    setChats((prevChats) =>
+      prevChats.map((c) =>
+        c.partnerId === chat.partnerId ? { ...c, unreadCount: undefined } : c,
+      ),
+    );
     setSelectedConversation({
       partnerId: chat.partnerId,
-      name: chat.name,
-      avatar: chat.avatar,
-      isOnline: Boolean(chat.isOnline),
+      matchId: chat.matchId ?? null,
+      name: chat.isUnavailable ? 'Account unavailable' : chat.name,
+      avatar: chat.isUnavailable ? ASSET_IMAGES.userProfile : chat.avatar,
+      isOnline: chat.isUnavailable ? false : Boolean(chat.isOnline),
       isMatched: chat.isMatched,
       messagesRemaining: chat.messagesRemaining,
+      isUnavailable: Boolean(chat.isUnavailable),
+      unavailableReason: chat.unavailableReason,
       messages: [],
     });
     setIsLoadingMessages(true);
     setMessageError(null);
+    void markConversationAsRead(chat.partnerId)
+      .then(() => void badgeService.refresh())
+      .catch(() => { });
   }, []);
+
+  useEffect(() => {
+    activePartnerIdRef.current = selectedConversation?.partnerId || null;
+    const matchedChat = selectedConversation?.partnerId
+      ? chats.find((c) => c.partnerId === selectedConversation.partnerId)
+      : undefined;
+    badgeService.setActiveConversation(
+      selectedConversation?.partnerId || null,
+      matchedChat?.id || null,
+    );
+  }, [selectedConversation?.partnerId, chats]);
 
   useEffect(() => {
     if (!requestedPartnerId) {
@@ -303,23 +585,38 @@ export default function ChatScreen({
       setSelectedConversation((current) =>
         current?.partnerId === selectedConversation.partnerId
           ? {
-              ...current,
-              isMatched: result.isMatched,
-              messagesRemaining: result.messagesRemaining,
-              messages: [
-                ...current.messages,
-                {
-                  id: result.message.id,
-                  sender: 'user',
-                  text: result.message.content || '',
-                  time: new Date(result.message.createdAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }),
-                },
-              ],
-            }
+            ...current,
+            isMatched: result.isMatched,
+            messagesRemaining: result.messagesRemaining,
+            messages: [
+              ...current.messages,
+              {
+                id: result.message.id,
+                sender: 'user',
+                text: result.message.content || '',
+                time: new Date(result.message.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              },
+            ],
+          }
           : current,
+      );
+      // Update the chat preview in the list view immediately
+      setChats((prevChats) =>
+        prevChats.map((c) =>
+          c.partnerId === selectedConversation.partnerId
+            ? {
+              ...c,
+              lastMessage: result.message.content || text.trim(),
+              timestamp: new Date().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            }
+            : c,
+        ),
       );
       setInputText('');
     } catch (error) {
@@ -359,50 +656,196 @@ export default function ChatScreen({
   );
   const preMatchLimitReached = Boolean(
     selectedConversation &&
-      !selectedConversation.isMatched &&
-      selectedConversation.messagesRemaining === 0,
+    !selectedConversation.isMatched &&
+    selectedConversation.messagesRemaining === 0,
   );
+
+  const closeSafetyMenu = () => {
+    setShowSafetyMenu(false);
+    setSafetyModalView('menu');
+    setSafetyError(null);
+    setReportDetails('');
+    setReportReason('harassment');
+  };
+
+  const leaveConversationAfterAction = () => {
+    activePartnerIdRef.current = null;
+    badgeService.setActiveConversation(null, null);
+    setSelectedConversation(null);
+    setMessageError(null);
+    closeSafetyMenu();
+    void loadChats().finally(() => void badgeService.refresh());
+  };
+
+  const performUnmatch = async () => {
+    const matchId = selectedConversation?.matchId;
+    if (!matchId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await unmatchUser(matchId);
+      leaveConversationAfterAction();
+      Alert.alert('Unmatched', `You have unmatched with ${selectedConversation?.name || 'this user'}.`);
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to unmatch right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
+
+  const handleUnmatchFromChat = () => {
+    if (!selectedConversation?.matchId || isSafetySubmitting) return;
+    Alert.alert(
+      'Unmatch User',
+      `Are you sure you want to unmatch with ${selectedConversation.name}? This conversation will be removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unmatch',
+          style: 'destructive',
+          onPress: () => void performUnmatch(),
+        },
+      ],
+    );
+  };
+
+  const performBlock = async () => {
+    const partnerId = selectedConversation?.partnerId;
+    if (!partnerId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await blockUser(partnerId);
+      leaveConversationAfterAction();
+      Alert.alert(
+        'User Blocked',
+        `${selectedConversation?.name || 'This user'} has been blocked and can no longer contact you.`,
+      );
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to block user right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
+
+  const handleBlockFromChat = () => {
+    if (!selectedConversation?.partnerId || isSafetySubmitting) return;
+    Alert.alert(
+      'Block User',
+      `Block ${selectedConversation.name}? They will no longer see your profile, message, or call you. You can manage blocked users in Settings.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => void performBlock(),
+        },
+      ],
+    );
+  };
+
+  const handleSubmitReportFromChat = async () => {
+    const partnerId = selectedConversation?.partnerId;
+    if (!partnerId || isSafetySubmitting) return;
+    setIsSafetySubmitting(true);
+    setSafetyError(null);
+    try {
+      await reportUser(
+        partnerId,
+        reportReason,
+        reportDetails.trim() || 'Reported from chat conversation',
+      );
+      closeSafetyMenu();
+      Alert.alert(
+        'Report Submitted',
+        'Thank you. Our safety team will review this report.',
+      );
+    } catch (error) {
+      setSafetyError(
+        error instanceof Error ? error.message : 'Unable to submit report right now.',
+      );
+    } finally {
+      setIsSafetySubmitting(false);
+    }
+  };
 
   // RENDER DETAILED CHAT VIEW (WITH BACK NAVIGATION)
   if (selectedConversation) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.mainContainer}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
           {/* Header with Back Button */}
-          <View style={styles.detailHeader}>
+          <View style={[styles.detailHeader, isDark && { backgroundColor: theme.background, borderBottomColor: '#1F2228' }]}>
             <TouchableOpacity
               style={styles.backBtn}
-              onPress={() => setSelectedConversation(null)}
+              onPress={() => {
+                activePartnerIdRef.current = null;
+                badgeService.setActiveConversation(null, null);
+                setSelectedConversation(null);
+                setMessageError(null);
+                void loadChats().finally(() => void badgeService.refresh());
+              }}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back-outline" size={22} color="#111827" />
+              <Ionicons name="chevron-back-outline" size={22} color={isDark ? '#2DD4BF' : '#111827'} />
             </TouchableOpacity>
             <Image source={selectedConversation.avatar} style={styles.detailAvatar} />
             <View style={styles.detailHeaderInfo}>
-              <Text style={styles.detailHeaderName}>{selectedConversation.name}</Text>
+              <Text style={[styles.detailHeaderName, { color: theme.text }]}>{selectedConversation.name}</Text>
               <View style={styles.onlineStatusRow}>
-                  {selectedConversation.isOnline && <View style={styles.greenDot} />}
-                  <Text style={styles.onlineStatusText}>
-                    {selectedConversation.isOnline ? 'Active now' : 'Offline'}
-                  </Text>
+                {selectedConversation.isOnline && !selectedConversation.isUnavailable && (
+                  <View style={styles.greenDot} />
+                )}
+                <Text style={styles.onlineStatusText}>
+                  {selectedConversation.isUnavailable
+                    ? 'Unavailable'
+                    : selectedConversation.isOnline
+                      ? t('chats.activeNow')
+                      : t('chats.offline')}
+                </Text>
               </View>
             </View>
             <View style={styles.headerActions}>
+              {!selectedConversation.isUnavailable ? (
+                <>
+                  <TouchableOpacity
+                    style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Audio Call"
+                    onPress={() => void handleStartCall('audio')}
+                    disabled={isCalling}
+                  >
+                    <Ionicons name="call-outline" size={22} color="#111827" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Video Call"
+                    onPress={() => void handleStartCall('video')}
+                    disabled={isCalling}
+                  >
+                    <Ionicons name="videocam-outline" size={24} color="#111827" />
+                  </TouchableOpacity>
+                </>
+              ) : null}
               <TouchableOpacity
                 style={styles.headerActionBtn}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Audio Call"
+                accessibilityLabel="Chat safety options"
+                onPress={() => {
+                  setSafetyModalView('menu');
+                  setSafetyError(null);
+                  setShowSafetyMenu(true);
+                }}
               >
-                <Ionicons name="call-outline" size={22} color="#111827" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.headerActionBtn}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Video Call"
-              >
-                <Ionicons name="videocam-outline" size={24} color="#111827" />
+                <Ionicons name="ellipsis-vertical" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
           </View>
@@ -418,12 +861,12 @@ export default function ChatScreen({
             }
           >
             {!selectedConversation.isMatched && hasIncomingMessage ? (
-              <View style={styles.likePrompt}>
-                <Text style={styles.likePromptTitle}>
-                  Do you like {selectedConversation.name}?
+              <View style={[styles.likePrompt, isDark && { backgroundColor: '#133935' }]}>
+                <Text style={[styles.likePromptTitle, { color: theme.text }]}>
+                  {t('chats.likePromptTitle', { name: selectedConversation.name })}
                 </Text>
-                <Text style={styles.likePromptBody}>
-                  Like them to make a match and unlock unlimited messages.
+                <Text style={[styles.likePromptBody, { color: theme.subtext }]}>
+                  {t('chats.likePromptBody')}
                 </Text>
                 <TouchableOpacity
                   style={styles.likePromptButton}
@@ -432,65 +875,176 @@ export default function ChatScreen({
                   activeOpacity={0.8}
                 >
                   <Ionicons name="heart" size={16} color="#FFFFFF" />
-                  <Text style={styles.likePromptButtonText}>Like &amp; match</Text>
+                  <Text style={styles.likePromptButtonText}>{t('chats.likeAndMatch')}</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
             {isLoadingMessages && selectedConversation.messages.length === 0 ? (
               <ActivityIndicator color="#0D7A74" />
             ) : selectedConversation.messages.length === 0 ? (
-              <Text style={styles.emptyConversationText}>
-                You’re connected. Say hello to start your conversation.
+              <Text style={[styles.emptyConversationText, { color: theme.subtext }]}>
+                {t('chats.connectedSayHello')}
               </Text>
             ) : null}
-            {selectedConversation.messages.map((msg) => (
-              <View
-                key={msg.id}
-                style={[
-                  styles.chatBubble,
-                  msg.sender === 'user' ? styles.chatBubbleUser : styles.chatBubbleContact,
-                ]}
-              >
-                <Text
+            {selectedConversation.messages.map((msg) => {
+              if (msg.messageType === 'call') {
+                const isVideo = msg.metadata?.callType === 'video';
+                const status = msg.metadata?.status;
+                const isMissed = status === 'missed' || status === 'rejected';
+                const isOutgoing = msg.sender === 'user';
+
+                let callTitle = isVideo ? t('chats.videoCall') : t('chats.voiceCall');
+                if (status === 'missed') {
+                  callTitle = isOutgoing
+                    ? `${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`
+                    : `${t('chats.missed')} ${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`;
+                } else if (status === 'rejected') {
+                  callTitle = isOutgoing
+                    ? `${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`
+                    : `${t('chats.missed')} ${isVideo ? t('chats.videoCall') : t('chats.voiceCall')}`;
+                }
+
+                const durationSec = msg.metadata?.durationSeconds || 0;
+                let durationText = '';
+                if (status === 'ended' && durationSec > 0) {
+                  const mins = Math.floor(durationSec / 60);
+                  const secs = durationSec % 60;
+                  durationText = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+                }
+
+                return (
+                  <TouchableOpacity
+                    key={msg.id}
+                    activeOpacity={0.8}
+                    onPress={() => void handleStartCall(isVideo ? 'video' : 'audio')}
+                    style={[
+                      styles.callMessageBubble,
+                      msg.sender === 'user'
+                        ? styles.callMessageBubbleUser
+                        : [styles.callMessageBubbleContact, isDark && { backgroundColor: '#1E2024', borderColor: '#2A2D32' }],
+                    ]}
+                  >
+                    <View style={styles.callMessageContent}>
+                      <View
+                        style={[
+                          styles.callMessageIconCircle,
+                          isMissed
+                            ? styles.callMessageIconCircleMissed
+                            : styles.callMessageIconCircleSuccess,
+                        ]}
+                      >
+                        <Ionicons
+                          name={isVideo ? 'videocam' : 'call'}
+                          size={18}
+                          color="#FFFFFF"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.callMessageTitle,
+                            isDark && { color: '#F3F4F6' },
+                            isMissed && !isOutgoing && styles.callMessageTitleMissed,
+                            msg.sender === 'user' && styles.callMessageTitleUser,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {callTitle}
+                        </Text>
+                        <View style={styles.callMessageSubRow}>
+                          <Ionicons
+                            name={
+                              isMissed
+                                ? 'arrow-down'
+                                : isOutgoing
+                                  ? 'arrow-up'
+                                  : 'arrow-down'
+                            }
+                            size={12}
+                            color={
+                              isMissed
+                                ? isOutgoing
+                                  ? '#9CA3AF'
+                                  : '#EF4444'
+                                : msg.sender === 'user'
+                                  ? '#FFFFFF'
+                                  : '#10B981'
+                            }
+                            style={{ marginRight: 3 }}
+                          />
+                          <Text
+                            style={[
+                              styles.callMessageSubText,
+                              isDark && { color: '#9CA3AF' },
+                              msg.sender === 'user' && styles.callMessageSubTextUser,
+                            ]}
+                          >
+                            {durationText ? `${durationText} • ` : ''}{t('chats.tapToCallBack')}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text
+                        style={[
+                          styles.callMessageTime,
+                          msg.sender === 'user' && styles.callMessageTimeUser,
+                        ]}
+                      >
+                        {msg.time}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              }
+
+              return (
+                <View
+                  key={msg.id}
                   style={[
-                    styles.chatBubbleText,
-                    msg.sender === 'user' ? styles.chatBubbleTextUser : styles.chatBubbleTextContact,
+                    styles.chatBubble,
+                    msg.sender === 'user' ? styles.chatBubbleUser : [styles.chatBubbleContact, isDark && { backgroundColor: '#1E2024' }],
                   ]}
                 >
-                  {msg.text}
-                </Text>
-                <Text
-                  style={[
-                    styles.chatBubbleTime,
-                    msg.sender === 'user' ? styles.chatBubbleTimeUser : styles.chatBubbleTimeContact,
-                  ]}
-                >
-                  {msg.time}
-                </Text>
-              </View>
-            ))}
+                  <Text
+                    style={[
+                      styles.chatBubbleText,
+                      msg.sender === 'user' ? styles.chatBubbleTextUser : [styles.chatBubbleTextContact, isDark && { color: '#E2E8F0' }],
+                    ]}
+                  >
+                    {msg.text}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.chatBubbleTime,
+                      msg.sender === 'user' ? styles.chatBubbleTimeUser : styles.chatBubbleTimeContact,
+                    ]}
+                  >
+                    {msg.time}
+                  </Text>
+                </View>
+              );
+            })}
           </ScrollView>
 
           {/* Quick Reply Chips */}
-          <View style={styles.quickPromptsContainer}>
+          <View style={[styles.quickPromptsContainer, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228' }]}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               <TouchableOpacity
-                style={styles.quickPromptChip}
-                onPress={() => handleSendMessage('Hey there! 👋')}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
+                onPress={() => handleSendMessage(t('chats.quickHey'))}
               >
-                <Text style={styles.quickPromptText}>Hey there! 👋</Text>
+                <Text style={styles.quickPromptText}>{t('chats.quickHey')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.quickPromptChip}
-                onPress={() => handleSendMessage('Coffee this weekend? ☕')}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
+                onPress={() => handleSendMessage(t('chats.quickCoffee'))}
               >
-                <Text style={styles.quickPromptText}>Coffee this weekend? ☕</Text>
+                <Text style={styles.quickPromptText}>{t('chats.quickCoffee')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.quickPromptChip}
-                onPress={() => handleSendMessage('Free for a quick call? 📞')}
+                style={[styles.quickPromptChip, isDark && { backgroundColor: '#133935', borderColor: '#1F5148' }]}
+                onPress={() => handleSendMessage(t('chats.quickCall'))}
               >
-                <Text style={styles.quickPromptText}>Free for a call? 📞</Text>
+                <Text style={styles.quickPromptText}>{t('chats.quickCall')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -500,23 +1054,27 @@ export default function ChatScreen({
           ) : null}
 
           {/* Input Bar */}
-          {preMatchLimitReached ? (
+          {selectedConversation.isUnavailable ? (
             <Text style={styles.messageLimitText}>
-              You’ve sent your two messages. Wait for {selectedConversation.name}
-              {' '}to reply or like you to unlock unlimited chat.
+              {selectedConversation.unavailableReason || 'Account unavailable. You cannot message or call this user right now.'}
+            </Text>
+          ) : preMatchLimitReached ? (
+            <Text style={styles.messageLimitText}>
+              {t('chats.limitReached', { name: selectedConversation.name })}
             </Text>
           ) : (
             <>
               {!selectedConversation.isMatched ? (
-                <Text style={styles.messageLimitText}>
-                  {selectedConversation.messagesRemaining ?? 2} introductory
-                  {' '}message{selectedConversation.messagesRemaining === 1 ? '' : 's'} left
+                <Text style={[styles.messageLimitText, { color: theme.subtext }]}>
+                  {selectedConversation.messagesRemaining === 1
+                    ? t('chats.introMessagesLeft', { count: 1 })
+                    : t('chats.introMessagesLeftPlural', { count: selectedConversation.messagesRemaining ?? 2 })}
                 </Text>
               ) : null}
-              <View style={styles.chatInputBar}>
+              <View style={[styles.chatInputBar, isDark && { backgroundColor: theme.background, borderTopColor: '#1F2228' }]}>
                 <TextInput
-                  style={styles.chatTextInput}
-                  placeholder={`Message ${selectedConversation.name}...`}
+                  style={[styles.chatTextInput, isDark && { backgroundColor: '#1E2024', color: '#FFFFFF' }]}
+                  placeholder={t('chats.messagePlaceholder', { name: selectedConversation.name })}
                   placeholderTextColor="#9CA3AF"
                   value={inputText}
                   onChangeText={setInputText}
@@ -534,6 +1092,163 @@ export default function ChatScreen({
               </View>
             </>
           )}
+
+          {/* Chat Safety Menu Modal (Unmatch / Block / Report) */}
+          <Modal
+            visible={showSafetyMenu}
+            transparent
+            animationType="fade"
+            onRequestClose={closeSafetyMenu}
+          >
+            <View style={styles.safetyModalOverlay}>
+              <View style={styles.safetyModalCard}>
+                {safetyModalView === 'menu' ? (
+                  <>
+                    <Text style={styles.safetyModalTitle}>
+                      Manage Conversation
+                    </Text>
+                    <Text style={styles.safetyModalSubtitle}>
+                      Choose an action for {selectedConversation.name}
+                    </Text>
+
+                    {safetyError ? (
+                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                    ) : null}
+
+                    {selectedConversation.isMatched && selectedConversation.matchId ? (
+                      <TouchableOpacity
+                        style={styles.safetyMenuBtn}
+                        onPress={handleUnmatchFromChat}
+                        disabled={isSafetySubmitting}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons name="heart-dislike-outline" size={20} color="#F59E0B" />
+                        <Text style={styles.safetyMenuBtnText}>Unmatch</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    <TouchableOpacity
+                      style={styles.safetyMenuBtn}
+                      onPress={handleBlockFromChat}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="ban-outline" size={20} color="#DC2626" />
+                      <Text style={[styles.safetyMenuBtnText, { color: '#DC2626' }]}>
+                        Block User
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.safetyMenuBtn}
+                      onPress={() => {
+                        setSafetyError(null);
+                        setSafetyModalView('report');
+                      }}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="flag-outline" size={20} color="#EF4444" />
+                      <Text style={[styles.safetyMenuBtnText, { color: '#EF4444' }]}>
+                        Report User
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.safetyCancelBtn}
+                      onPress={closeSafetyMenu}
+                      disabled={isSafetySubmitting}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.safetyCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.safetyModalTitle}>
+                      Report {selectedConversation.name}
+                    </Text>
+                    <Text style={styles.safetyModalSubtitle}>
+                      Select a reason and share optional details with our safety team.
+                    </Text>
+
+                    {[
+                      { value: 'harassment', label: 'Harassment or abusive behavior' },
+                      { value: 'inappropriate_content', label: 'Inappropriate content' },
+                      { value: 'fake_profile', label: 'Fake profile or scam' },
+                      { value: 'spam', label: 'Spam or solicitation' },
+                    ].map((opt) => {
+                      const active = reportReason === opt.value;
+                      return (
+                        <TouchableOpacity
+                          key={opt.value}
+                          style={[
+                            styles.reportReasonOption,
+                            active && styles.reportReasonOptionActive,
+                          ]}
+                          onPress={() => setReportReason(opt.value)}
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons
+                            name={active ? 'radio-button-on' : 'radio-button-off'}
+                            size={18}
+                            color={active ? '#0D7A74' : '#9CA3AF'}
+                          />
+                          <Text
+                            style={[
+                              styles.reportReasonText,
+                              active && { color: '#0F172A', fontWeight: '600' },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+
+                    <TextInput
+                      style={styles.reportDetailsInput}
+                      placeholder="Optional details (what happened?)"
+                      placeholderTextColor="#9CA3AF"
+                      value={reportDetails}
+                      onChangeText={setReportDetails}
+                      multiline
+                      maxLength={500}
+                    />
+
+                    {safetyError ? (
+                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                    ) : null}
+
+                    <View style={styles.reportActionsRow}>
+                      <TouchableOpacity
+                        style={styles.reportBackBtn}
+                        onPress={() => {
+                          setSafetyError(null);
+                          setSafetyModalView('menu');
+                        }}
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text style={styles.safetyCancelText}>Back</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.reportSubmitBtn,
+                          isSafetySubmitting && { opacity: 0.6 },
+                        ]}
+                        onPress={() => void handleSubmitReportFromChat()}
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text style={styles.reportSubmitText}>
+                          {isSafetySubmitting ? 'Submitting...' : 'Submit Report'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </View>
+            </View>
+          </Modal>
         </View>
       </SafeAreaView>
     );
@@ -541,31 +1256,76 @@ export default function ChatScreen({
 
   // RENDER DETAILED CALL LOG VIEW (WITH BACK NAVIGATION)
   if (selectedCall) {
+    const isVideo = selectedCall.callType === 'video';
+    const isMissed = selectedCall.status === 'missed' || selectedCall.status === 'rejected';
+    const avatarSource = selectedCall.partnerAvatar
+      ? { uri: formatApiImageUrl(selectedCall.partnerAvatar) }
+      : ASSET_IMAGES.userProfile;
+
+    const callDate = new Date(selectedCall.createdAt);
+    const dateDisplay = `${callDate.toLocaleDateString([], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    })} at ${callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+    const durationSec = selectedCall.durationSeconds || 0;
+    let durationDisplay = isMissed ? 'Missed call' : '0 sec';
+    if (!isMissed && durationSec > 0) {
+      const mins = Math.floor(durationSec / 60);
+      const secs = durationSec % 60;
+      durationDisplay = mins > 0 ? `${mins} min ${secs} sec` : `${secs} sec`;
+    }
+
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.mainContainer}>
-          <View style={styles.detailHeader}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
+          <View style={[styles.detailHeader, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F3F4F6' }]}>
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => setSelectedCall(null)}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back-outline" size={22} color="#111827" />
+              <Ionicons name="chevron-back-outline" size={22} color={theme.text} />
             </TouchableOpacity>
-            <Text style={styles.detailHeaderTitle}>Call Details</Text>
+            <Text style={[styles.detailHeaderTitle, { color: theme.text }]}>{t('chats.callDetails')}</Text>
           </View>
 
           <View style={styles.callDetailCard}>
-            <Image source={selectedCall.avatar} style={styles.callDetailAvatar} />
-            <Text style={styles.callDetailName}>{selectedCall.name}</Text>
-            <Text style={styles.callDetailSub}>{selectedCall.label} • {selectedCall.duration}</Text>
-            <Text style={styles.callDetailTime}>{selectedCall.timestamp}</Text>
+            <Image source={avatarSource} style={styles.callDetailAvatar} />
+            <Text style={[styles.callDetailName, { color: theme.text }]}>{selectedCall.partnerName}</Text>
+            <Text style={[styles.callDetailSub, { color: isDark ? '#9CA3AF' : '#6B7280' }]}>
+              {isVideo ? t('chats.videoCall') : t('chats.audioCall')} • {durationDisplay}
+            </Text>
+            <Text style={[styles.callDetailTime, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{dateDisplay}</Text>
 
             <View style={styles.callActionRow}>
-              <TouchableOpacity style={styles.callActionCircleBtn} activeOpacity={0.8}>
+              <TouchableOpacity
+                style={styles.callActionCircleBtn}
+                activeOpacity={0.8}
+                onPress={() =>
+                  void handleStartCall(
+                    'audio',
+                    selectedCall.partnerId,
+                    selectedCall.partnerName,
+                    selectedCall.partnerAvatar
+                  )
+                }
+              >
                 <Ionicons name="call" size={24} color="#FFFFFF" />
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.callActionCircleBtn, { backgroundColor: '#0EA5E9' }]} activeOpacity={0.8}>
+              <TouchableOpacity
+                style={[styles.callActionCircleBtn, { backgroundColor: '#0EA5E9' }]}
+                activeOpacity={0.8}
+                onPress={() =>
+                  void handleStartCall(
+                    'video',
+                    selectedCall.partnerId,
+                    selectedCall.partnerName,
+                    selectedCall.partnerAvatar
+                  )
+                }
+              >
                 <Ionicons name="videocam" size={24} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
@@ -577,13 +1337,13 @@ export default function ChatScreen({
 
   // MAIN CHAT LIST SCREEN (MESSAGES TAB & CALLS TAB)
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.mainContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
         {/* Header Title */}
-        {showHeaderBar && <HeaderStatusBar title="Chat" />}
+        {showHeaderBar && <HeaderStatusBar title={t('chats.title')} />}
 
         {/* Sub-header Navigation Tabs (Messages | Calls) */}
-        <View style={styles.subTabBar}>
+        <View style={[styles.subTabBar, { borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
           <TouchableOpacity
             style={styles.subTabButton}
             activeOpacity={0.8}
@@ -592,10 +1352,11 @@ export default function ChatScreen({
             <Text
               style={[
                 styles.subTabText,
+                { color: isDark ? '#94A3B8' : '#374151' },
                 activeTab === 'messages' && styles.activeSubTabText,
               ]}
             >
-              Messages
+              {t('chats.messagesTab')}
             </Text>
             {activeTab === 'messages' && <View style={styles.activeIndicator} />}
           </TouchableOpacity>
@@ -608,10 +1369,11 @@ export default function ChatScreen({
             <Text
               style={[
                 styles.subTabText,
+                { color: isDark ? '#94A3B8' : '#374151' },
                 activeTab === 'calls' && styles.activeSubTabText,
               ]}
             >
-              Calls
+              {t('chats.callsTab')}
             </Text>
             {activeTab === 'calls' && <View style={styles.activeIndicator} />}
           </TouchableOpacity>
@@ -619,11 +1381,11 @@ export default function ChatScreen({
 
         {/* Search Bar & Filter Button */}
         <View style={styles.searchRow}>
-          <View style={styles.searchContainer}>
+          <View style={[styles.searchContainer, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#D1D5DB' }]}>
             <Ionicons name="search-outline" size={18} color="#9CA3AF" style={styles.searchIcon} />
             <TextInput
-              style={styles.searchInput}
-              placeholder="Search for Near by location"
+              style={[styles.searchInput, { color: theme.text }]}
+              placeholder={t('chats.searchPlaceholder')}
               placeholderTextColor="#9CA3AF"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -631,7 +1393,7 @@ export default function ChatScreen({
           </View>
 
           <TouchableOpacity style={styles.filterButton} activeOpacity={0.7}>
-            <Ionicons name="options-outline" size={22} color="#374151" />
+            <Ionicons name="options-outline" size={22} color={isDark ? '#E5E7EB' : '#374151'} />
           </TouchableOpacity>
         </View>
 
@@ -643,19 +1405,19 @@ export default function ChatScreen({
           >
             {/* Section Header: Recent */}
             <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>Recent</Text>
+              <Text style={[styles.recentTitle, { color: theme.text }]}>{t('chats.recent')}</Text>
             </View>
 
             {/* Chat List Items */}
             {isLoadingChats && chats.length === 0 ? (
               <ActivityIndicator color="#0D7A74" style={styles.listStatus} />
             ) : chatsError && chats.length === 0 ? (
-              <Text style={styles.listStatusText}>{chatsError}</Text>
+              <Text style={[styles.listStatusText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>{chatsError}</Text>
             ) : filteredChats.length === 0 ? (
-              <Text style={styles.listStatusText}>
+              <Text style={[styles.listStatusText, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
                 {searchQuery
-                  ? 'No chats match your search.'
-                  : 'No conversations yet. When you match and start a chat, it will appear here.'}
+                  ? t('chats.noSearchResults')
+                  : t('chats.noChats')}
               </Text>
             ) : filteredChats.map((chat) => (
               <TouchableOpacity
@@ -667,20 +1429,20 @@ export default function ChatScreen({
                 {/* Avatar */}
                 <View style={styles.avatarWrapper}>
                   <Image source={chat.avatar} style={styles.avatarImage} />
-                  {chat.isOnline && <View style={styles.onlineDot} />}
+                  {chat.isOnline && <View style={[styles.onlineDot, { borderColor: isDark ? '#0F1115' : '#FFFFFF' }]} />}
                 </View>
 
                 {/* Content */}
                 <View style={styles.chatContent}>
-                  <Text style={styles.nameText}>{chat.name}</Text>
-                  <Text style={styles.messageText} numberOfLines={1}>
+                  <Text style={[styles.nameText, { color: theme.text }]}>{chat.name}</Text>
+                  <Text style={[styles.messageText, { color: isDark ? '#94A3B8' : '#6B7280' }]} numberOfLines={1}>
                     {chat.lastMessage}
                   </Text>
                 </View>
 
                 {/* Meta: Time & Status/Badge */}
                 <View style={styles.metaContainer}>
-                  <Text style={styles.timeText}>{chat.timestamp}</Text>
+                  <Text style={[styles.timeText, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{chat.timestamp}</Text>
                   <View style={styles.statusBadgeWrapper}>
                     {chat.unreadCount ? (
                       <View style={styles.unreadBadge}>
@@ -699,50 +1461,138 @@ export default function ChatScreen({
             ))}
           </ScrollView>
         ) : (
-          /* TAB 2: CALLS LIST VIEW (chatcalls 34) */
+          /* TAB 2: CALLS LIST VIEW */
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
           >
             {/* Section Header: Recent */}
             <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>Recent</Text>
+              <Text style={[styles.recentTitle, { color: theme.text }]}>{t('chats.recent')}</Text>
             </View>
 
-            {/* Calls List Items */}
-            {filteredCalls.map((call) => (
-              <TouchableOpacity
-                key={call.id}
-                style={styles.chatRow}
-                activeOpacity={0.7}
-                onPress={() => setSelectedCall(call)}
-              >
-                {/* Avatar */}
-                <View style={styles.avatarWrapper}>
-                  <Image source={call.avatar} style={styles.avatarImage} />
-                </View>
+            {isLoadingCalls && calls.length === 0 ? (
+              <ActivityIndicator color="#0D7A74" style={{ marginTop: 24 }} />
+            ) : filteredCalls.length === 0 ? (
+              <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 20 }}>
+                <Ionicons name="call-outline" size={48} color={isDark ? '#334155' : '#D1D5DB'} />
+                <Text style={{ marginTop: 12, fontSize: 16, fontWeight: '600', color: isDark ? '#E2E8F0' : '#6B7280' }}>
+                  {t('chats.noCalls')}
+                </Text>
+                <Text style={{ marginTop: 4, fontSize: 13, color: isDark ? '#94A3B8' : '#9CA3AF', textAlign: 'center' }}>
+                  {t('chats.noCallsDesc')}
+                </Text>
+              </View>
+            ) : (
+              filteredCalls.map((call) => {
+                const isVideo = call.callType === 'video';
+                const isOutgoing = call.direction === 'outgoing';
+                const isMissed = call.status === 'missed' || call.status === 'rejected';
 
-                {/* Call info */}
-                <View style={styles.chatContent}>
-                  <Text style={styles.nameText}>{call.name}</Text>
-                  <View style={styles.callTypeRow}>
-                    <Ionicons
-                      name={call.type === 'video' ? 'videocam-outline' : 'call-outline'}
-                      size={15}
-                      color="#2CB67D"
-                      style={{ marginRight: 5 }}
-                    />
-                    <Text style={styles.callTypeText}>{call.label}</Text>
-                  </View>
-                </View>
+                const callDate = new Date(call.createdAt);
+                const now = new Date();
+                const isToday = callDate.toDateString() === now.toDateString();
+                const timeStr = callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const dateDisplay = isToday
+                  ? `${t('chats.today')}, ${timeStr}`
+                  : `${callDate.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${timeStr}`;
 
-                {/* Right Meta: Timestamp & Duration */}
-                <View style={styles.metaContainer}>
-                  <Text style={styles.timeText}>{call.timestamp}</Text>
-                  <Text style={styles.durationText}>{call.duration}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                const durationSec = call.durationSeconds || 0;
+                let durationDisplay = isMissed ? t('chats.missed') : '';
+                if (!isMissed && durationSec > 0) {
+                  const mins = Math.floor(durationSec / 60);
+                  const secs = durationSec % 60;
+                  durationDisplay = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+                }
+
+                const avatarSource = call.partnerAvatar
+                  ? { uri: formatApiImageUrl(call.partnerAvatar) }
+                  : ASSET_IMAGES.userProfile;
+
+                return (
+                  <TouchableOpacity
+                    key={call.id}
+                    style={styles.chatRow}
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedCall(call)}
+                  >
+                    {/* Avatar */}
+                    <View style={styles.avatarWrapper}>
+                      <Image source={avatarSource} style={styles.avatarImage} />
+                    </View>
+
+                    {/* Call info */}
+                    <View style={styles.chatContent}>
+                      <Text style={[styles.nameText, { color: theme.text }]}>{call.partnerName}</Text>
+                      <View style={styles.callTypeRow}>
+                        <Ionicons
+                          name={isOutgoing ? 'arrow-up' : 'arrow-down'}
+                          size={13}
+                          color={isMissed ? '#EF4444' : '#10B981'}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Ionicons
+                          name={isVideo ? 'videocam-outline' : 'call-outline'}
+                          size={14}
+                          color={isDark ? '#94A3B8' : '#6B7280'}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.callTypeText,
+                            { color: isDark ? '#94A3B8' : '#6B7280' },
+                            isMissed && { color: '#EF4444' },
+                          ]}
+                        >
+                          {isVideo ? 'Video' : 'Voice'} call
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Right Meta: Timestamp & Duration */}
+                    <View style={styles.metaContainer}>
+                      <Text style={[styles.timeText, { color: isDark ? '#64748B' : '#9CA3AF' }]}>{dateDisplay}</Text>
+                      {durationDisplay ? (
+                        <Text
+                          style={[
+                            styles.durationText,
+                            { color: isDark ? '#64748B' : '#9CA3AF' },
+                            isMissed && { color: '#EF4444', fontWeight: '600' },
+                          ]}
+                        >
+                          {durationDisplay}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {/* Quick Call-back Action Button */}
+                    <TouchableOpacity
+                      style={{
+                        marginLeft: 10,
+                        padding: 8,
+                        borderRadius: 20,
+                        backgroundColor: isDark ? '#1F242D' : '#F3F4F6',
+                      }}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        void handleStartCall(
+                          isVideo ? 'video' : 'audio',
+                          call.partnerId,
+                          call.partnerName,
+                          call.partnerAvatar
+                        )
+                      }
+                    >
+                      <Ionicons
+                        name={isVideo ? 'videocam' : 'call'}
+                        size={18}
+                        color={isDark ? '#2DD4BF' : '#0D7A74'}
+                      />
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </ScrollView>
         )}
 
@@ -1100,6 +1950,80 @@ const styles = StyleSheet.create({
   chatBubbleTimeUser: {
     color: 'rgba(255, 255, 255, 0.8)',
   },
+  /* Call Message Bubbles (WhatsApp style) */
+  callMessageBubble: {
+    maxWidth: '82%',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  callMessageBubbleContact: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderBottomLeftRadius: 4,
+  },
+  callMessageBubbleUser: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#0CBEC6',
+    borderBottomRightRadius: 4,
+  },
+  callMessageContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  callMessageIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  callMessageIconCircleSuccess: {
+    backgroundColor: '#10B981',
+  },
+  callMessageIconCircleMissed: {
+    backgroundColor: '#EF4444',
+  },
+  callMessageTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  callMessageTitleUser: {
+    color: '#FFFFFF',
+  },
+  callMessageTitleMissed: {
+    color: '#DC2626',
+  },
+  callMessageSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  callMessageSubText: {
+    fontSize: 11,
+    color: '#6B7280',
+  },
+  callMessageSubTextUser: {
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  callMessageTime: {
+    fontSize: 10,
+    color: '#9CA3AF',
+    alignSelf: 'flex-end',
+    marginLeft: 6,
+  },
+  callMessageTimeUser: {
+    color: 'rgba(255, 255, 255, 0.75)',
+  },
   quickPromptsContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -1191,5 +2115,185 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
+  },
+  incomingModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  incomingModalContent: {
+    backgroundColor: '#1E293B',
+    borderRadius: 24,
+    padding: 32,
+    alignItems: 'center',
+    width: '85%',
+    maxWidth: 340,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  incomingAvatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 3,
+    borderColor: '#EC4899',
+    marginBottom: 16,
+  },
+  incomingCallerName: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  incomingCallSubtitle: {
+    color: '#94A3B8',
+    fontSize: 14,
+    marginBottom: 28,
+  },
+  incomingActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    width: '100%',
+  },
+  incomingDeclineBtn: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#EF4444',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  incomingAcceptBtn: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#10B981',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  safetyModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  safetyModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  safetyModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  safetyModalSubtitle: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  safetyMenuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 10,
+  },
+  safetyMenuBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  safetyCancelBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+  },
+  safetyCancelText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  safetyErrorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  reportReasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 8,
+  },
+  reportReasonOptionActive: {
+    borderColor: '#0D7A74',
+    backgroundColor: '#F0FDFA',
+  },
+  reportReasonText: {
+    fontSize: 13.5,
+    color: '#4B5563',
+    flex: 1,
+  },
+  reportDetailsInput: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 76,
+    textAlignVertical: 'top',
+    fontSize: 13.5,
+    color: '#111827',
+    marginTop: 4,
+    marginBottom: 14,
+    backgroundColor: '#F9FAFB',
+  },
+  reportActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  reportBackBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+  },
+  reportSubmitBtn: {
+    flex: 1.5,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+  },
+  reportSubmitText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

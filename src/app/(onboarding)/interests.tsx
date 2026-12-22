@@ -12,14 +12,20 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/use-theme";
+import { useTranslation } from "react-i18next";
 import { OnboardingHeader } from "@/components/onboarding-header";
 import { OnboardingFooter } from "@/components/onboarding-footer";
-import { updateStoredUserProfile } from "@/constants/userProfile";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from "@/constants/userProfile";
 import {
   getInterestsCatalog,
   updateInterests,
   type CatalogItem,
 } from "@/services/profileApi";
+import { getInterestLabel as getLocalizedInterest } from "@/utils/localizationHelpers";
 
 const DEFAULT_INTERESTS = [
   "Music",
@@ -41,12 +47,21 @@ const DEFAULT_INTERESTS = [
 
 export default function InterestsScreen() {
   const theme = useTheme();
-  const isDark = theme.text === "#ffffff";
+  const { t } = useTranslation();
+  const isDark = Boolean(theme.isDark);
 
+  const initialDraft = getOnboardingProfileDraft();
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(
+    Array.isArray(initialDraft.interests) ? initialDraft.interests : [],
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
+
+  const getInterestLabel = (item: string) => {
+    return getLocalizedInterest(item, t);
+  };
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
 
@@ -104,12 +119,13 @@ export default function InterestsScreen() {
 
   const toggleInterest = (interest: string) => {
     if (selectedInterests.includes(interest)) {
-      setSelectedInterests(
-        selectedInterests.filter((item) => item !== interest),
-      );
+      const updated = selectedInterests.filter((item) => item !== interest);
+      setSelectedInterests(updated);
+      updateOnboardingProfileDraft({ interests: updated });
     } else {
       const updated = [...selectedInterests, interest];
       setSelectedInterests(updated);
+      updateOnboardingProfileDraft({ interests: updated });
       if (error && updated.length >= 3) {
         setError(false);
       }
@@ -122,10 +138,11 @@ export default function InterestsScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
-      updateStoredUserProfile({ interests: selectedInterests });
+      updateOnboardingProfileDraft({ interests: selectedInterests });
       const interestIds = selectedInterests
         .map(
           (name) =>
@@ -144,8 +161,14 @@ export default function InterestsScreen() {
         pathname: "/(onboarding)/food-preference" as any,
         params: { interests: JSON.stringify(selectedInterests) },
       });
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -174,17 +197,16 @@ export default function InterestsScreen() {
         >
           {/* Header */}
           <Text style={[styles.title, { color: theme.text }]}>
-            What are you into?
+            {t('onboarding.steps.interests.title')}
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Tell us a little about yourself so we can help you find better
-            matches.
+            {t('onboarding.steps.interests.subtitle')}
           </Text>
 
           {/* Section Header */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Your Interests
+              {t('onboarding.steps.interests.sectionTitle')}
             </Text>
             {error && (
               <Animated.Text
@@ -195,7 +217,7 @@ export default function InterestsScreen() {
                   },
                 ]}
               >
-                Please select at least 3 interests
+                {t('onboarding.steps.interests.errorMin')}
               </Animated.Text>
             )}
           </View>
@@ -238,7 +260,7 @@ export default function InterestsScreen() {
                       },
                     ]}
                   >
-                    {interest}
+                    {getInterestLabel(interest)}
                   </Text>
                   <Ionicons
                     name={isSelected ? "checkmark" : "add"}

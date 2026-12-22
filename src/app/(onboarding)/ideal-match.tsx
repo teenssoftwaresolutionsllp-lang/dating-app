@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  Animated,
   Modal,
   PanResponder,
   Platform,
@@ -10,68 +11,167 @@ import {
   Text,
   TouchableWithoutFeedback,
   View,
-} from "react-native";
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@/hooks/use-theme';
+import { useTranslation } from 'react-i18next';
+import { OnboardingHeader } from '@/components/onboarding-header';
+import { OnboardingFooter } from '@/components/onboarding-footer';
 import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "@/hooks/use-theme";
-import { OnboardingHeader } from "@/components/onboarding-header";
-import { OnboardingFooter } from "@/components/onboarding-footer";
-import { updateStoredPartnerPreferences } from "@/constants/userProfile";
+  getOnboardingPartnerDraft,
+  updateOnboardingPartnerDraft,
+} from '@/constants/userProfile';
+import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
 import {
-  getInterestsCatalog,
-  updateDatingPreferences,
-  type CatalogItem,
-} from "@/services/profileApi";
+  DISTANCE_OPTIONS,
+  RELIGION_OPTIONS,
+  formatDistanceOptionLabel,
+  parseDistanceOptionKm,
+} from '@/constants/matchFilters';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
+import {
+  getInterestLabel,
+  getReligionLabel as getLocalizedReligion,
+} from '@/utils/localizationHelpers';
+
+const DEFAULT_PARTNER_INTERESTS = [
+  "Photography",
+  "Hiking & Outdoors",
+  "Coffee & Cafes",
+  "Cooking & Foodie",
+  "Live Music & Concerts",
+  "Fitness & Gym",
+  "Reading & Books",
+  "Tech & Coding",
+  "Travel & Backpacking",
+  "Gaming & Esports",
+  "Yoga & Meditation",
+  "Art & Museums",
+  "Movies & Cinema",
+];
 
 export default function IdealMatchScreen() {
   const theme = useTheme();
-  const isDark = theme.text === "#ffffff";
+  const { t } = useTranslation();
+  const isDark = Boolean(theme.isDark);
   const insets = useSafeAreaInsets();
 
+  const initialPartnerDraft = getOnboardingPartnerDraft();
+  const initialDistance = initialPartnerDraft.maxDistanceLabel
+    ? initialPartnerDraft.maxDistanceLabel
+    : typeof initialPartnerDraft.maxDistanceKm === 'number'
+      ? formatDistanceOptionLabel(initialPartnerDraft.maxDistanceKm)
+      : null;
+  const initialReligion =
+    Array.isArray(initialPartnerDraft.religionPreferences) &&
+      initialPartnerDraft.religionPreferences[0]
+      ? initialPartnerDraft.religionPreferences[0]
+      : "";
+  const initialInterests = Array.isArray(
+    initialPartnerDraft.preferredInterests,
+  )
+    ? initialPartnerDraft.preferredInterests
+    : [];
+
   // Age state (18 to 55)
-  const [maxAge, setMaxAge] = useState(35);
+  const [maxAge, setMaxAge] = useState(
+    typeof initialPartnerDraft.maxAge === 'number'
+      ? initialPartnerDraft.maxAge
+      : 35,
+  );
   const [trackWidth, setTrackWidth] = useState(240);
 
   // Distance state
-  const distanceOptions = ["5 km", "10 km", "25 km", "50 km", "Any Where"];
-  const [selectedDistance, setSelectedDistance] = useState<string | null>(null);
+  const distanceOptions = DISTANCE_OPTIONS;
+  const [selectedDistance, setSelectedDistance] = useState<string | null>(
+    initialDistance,
+  );
 
   // Partner Religion state
-  const religionOptions = [
-    "Open to all",
-    "Hindu",
-    "Muslim",
-    "Christian",
-    "Sikh",
-    "Jain",
-    "Buddhist",
-    "Spiritual - not religious",
-    "Agnostic",
-    "Atheist",
-    "Other",
-  ];
-  const [selectedReligion, setSelectedReligion] = useState<string>("");
+  const religionOptions = RELIGION_OPTIONS;
+  const [selectedReligion, setSelectedReligion] = useState<string>(
+    initialReligion,
+  );
   const [religionModalVisible, setReligionModalVisible] = useState(false);
 
+  const getReligionLabel = (rel: string) => {
+    return getLocalizedReligion(rel, t);
+  };
+
+  const getDistanceLabel = (dist: string) => {
+    if (dist && dist.toLowerCase().replace(/\s+/g, '') === 'anywhere') {
+      return t('onboarding.steps.idealMatch.anywhere');
+    }
+    return dist;
+  };
+
   const [interestsCatalog, setInterestsCatalog] = useState<CatalogItem[]>([]);
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(
+    initialInterests,
+  );
 
   useEffect(() => {
     getInterestsCatalog().then(setInterestsCatalog);
   }, []);
 
-  const interestsList = interestsCatalog.map((interest) => interest.name);
+  const interestsList =
+    interestsCatalog.length > 0
+      ? interestsCatalog.map((interest) => interest.name)
+      : DEFAULT_PARTNER_INTERESTS;
+
+  const [error, setError] = useState<'distance' | 'religion' | 'interests' | null>(null);
+  const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, {
+        toValue: -8,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: 8,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: -6,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: 6,
+        duration: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: -3,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: 3,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shakeAnim, {
+        toValue: 0,
+        duration: 40,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
 
   const toggleInterest = (interest: string) => {
-    if (selectedInterests.includes(interest)) {
-      setSelectedInterests(
-        selectedInterests.filter((item) => item !== interest),
-      );
-    } else {
-      setSelectedInterests([...selectedInterests, interest]);
+    const updated = selectedInterests.includes(interest)
+      ? selectedInterests.filter((item) => item !== interest)
+      : [...selectedInterests, interest];
+    setSelectedInterests(updated);
+    updateOnboardingPartnerDraft({ preferredInterests: updated });
+    if (error === 'interests') {
+      setError(null);
     }
   };
 
@@ -80,7 +180,9 @@ export default function IdealMatchScreen() {
     const clampedX = Math.max(0, Math.min(touchX, trackWidth));
     const ratio = clampedX / trackWidth;
     const calculatedAge = Math.round(18 + ratio * (55 - 18));
-    setMaxAge(Math.max(18, Math.min(55, calculatedAge)));
+    const finalAge = Math.max(18, Math.min(55, calculatedAge));
+    setMaxAge(finalAge);
+    updateOnboardingPartnerDraft({ maxAge: finalAge });
   };
 
   // Slider pan responder for age
@@ -102,46 +204,81 @@ export default function IdealMatchScreen() {
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
 
   const handleNext = async () => {
-    if (!isComplete || isSubmitting) return;
+    if (!selectedDistance) {
+      setError('distance');
+      triggerShake();
+      return;
+    }
+    if (!selectedReligion) {
+      setError('religion');
+      triggerShake();
+      return;
+    }
+    if (selectedInterests.length === 0) {
+      setError('interests');
+      triggerShake();
+      return;
+    }
+    if (isSubmitting || !navLock.tryAcquire()) return;
+
     setIsSubmitting(true);
+    let didNavigate = false;
+
     try {
-      const distanceNum = selectedDistance
-        ? parseInt(selectedDistance.replace(/\D/g, ""), 10) || 50
-        : 50;
+      const distanceNum = parseDistanceOptionKm(selectedDistance);
+
+      updateOnboardingPartnerDraft({
+        minAge: 18,
+        maxAge: maxAge || 35,
+        maxDistanceKm: distanceNum,
+        maxDistanceLabel: selectedDistance,
+        religionPreferences: selectedReligion
+          ? [selectedReligion]
+          : ['Open to all'],
+        preferredInterests: selectedInterests,
+      });
+
       const preferredInterestIds = selectedInterests
         .map(
           (name) =>
             interestsCatalog.find(
-              (interest) => interest.name.toLowerCase() === name.toLowerCase(),
+              (c) => c.name.toLowerCase() === name.toLowerCase(),
             )?.id,
         )
-        .filter((id): id is number => typeof id === "number");
-
-      updateStoredPartnerPreferences({
-        minAge: 18,
-        maxAge: maxAge || 35,
-        maxDistanceKm: distanceNum,
-        religionPreferences: selectedReligion
-          ? [selectedReligion]
-          : ["Open to all"],
-        preferredInterests: selectedInterests,
-      });
+        .filter((id): id is number => typeof id === 'number');
 
       await updateDatingPreferences({
         maxAge: maxAge || 35,
         minAge: 18,
         maxDistanceKm: distanceNum,
-        religionPreferences: selectedReligion ? [selectedReligion] : undefined,
-        preferredInterestIds,
-      }).catch((e) => {
-        console.warn("Backend sync warning on dating preferences update:", e);
+        religionPreferences: selectedReligion
+          ? [selectedReligion]
+          : undefined,
+        ...(preferredInterestIds.length > 0 ? { preferredInterestIds } : {}),
       });
 
-      router.push("/(onboarding)/ready" as any);
+      // Get gender from database
+      const profile = await getCurrentProfile();
+
+      if (profile?.gender?.toLowerCase() === 'male') {
+        router.push('/(onboarding)/subscription' as any);
+      } else {
+        router.push('/(onboarding)/ready' as any);
+      }
+      didNavigate = true;
+
+    } catch (error) {
+      console.error('Error completing ideal match:', error);
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -170,21 +307,21 @@ export default function IdealMatchScreen() {
         >
           {/* Header */}
           <Text style={[styles.title, { color: theme.text }]}>
-            Your ideal match
+            {t('onboarding.steps.idealMatch.title')}
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Tell us what matters most to you.
+            {t('onboarding.steps.idealMatch.subtitle')}
           </Text>
 
           {/* 1. Age Section */}
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Age
+              {t('onboarding.steps.idealMatch.ageTitle')}
             </Text>
             <Text
               style={[styles.preferredAgeLabel, { color: theme.textSecondary }]}
             >
-              Preferred Age: {maxAge}
+              {t('onboarding.steps.idealMatch.preferredAge', { age: maxAge })}
             </Text>
 
             <View style={styles.sliderRow}>
@@ -235,21 +372,38 @@ export default function IdealMatchScreen() {
 
           {/* 2. Distance Section */}
           <View style={styles.section}>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: theme.text, marginBottom: 18 },
-              ]}
-            >
-              Distance
-            </Text>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {t('onboarding.steps.idealMatch.distanceTitle')}
+              </Text>
+              {error === 'distance' && (
+                <Animated.Text
+                  style={[
+                    styles.errorMessage,
+                    {
+                      transform: [{ translateX: shakeAnim }],
+                    },
+                  ]}
+                >
+                  {t('onboarding.steps.idealMatch.distanceError')}
+                </Animated.Text>
+              )}
+            </View>
             <View style={styles.distanceList}>
               {distanceOptions.map((dist) => {
                 const isSelected = selectedDistance === dist;
                 return (
                   <Pressable
                     key={dist}
-                    onPress={() => setSelectedDistance(dist)}
+                    onPress={() => {
+                      setSelectedDistance(dist);
+                      const distanceNum = parseDistanceOptionKm(dist);
+                      updateOnboardingPartnerDraft({
+                        maxDistanceKm: distanceNum,
+                        maxDistanceLabel: dist,
+                      });
+                      if (error === 'distance') setError(null);
+                    }}
                     style={[
                       styles.radioContainer,
                       Platform.OS === "web" && ({ cursor: "pointer" } as any),
@@ -277,7 +431,7 @@ export default function IdealMatchScreen() {
                       )}
                     </View>
                     <Text style={[styles.optionText, { color: theme.text }]}>
-                      {dist}
+                      {getDistanceLabel(dist)}
                     </Text>
                   </Pressable>
                 );
@@ -287,24 +441,36 @@ export default function IdealMatchScreen() {
 
           {/* 3. Partner Religion / Community Section */}
           <View style={styles.section}>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: theme.text, marginBottom: 14 },
-              ]}
-            >
-              Partner Religion / Community
-            </Text>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {t('onboarding.steps.idealMatch.religionTitle')}
+              </Text>
+              {error === 'religion' && (
+                <Animated.Text
+                  style={[
+                    styles.errorMessage,
+                    {
+                      transform: [{ translateX: shakeAnim }],
+                    },
+                  ]}
+                >
+                  {t('onboarding.steps.idealMatch.religionError')}
+                </Animated.Text>
+              )}
+            </View>
             <Pressable
               onPress={() => setReligionModalVisible(true)}
               style={[
                 styles.selectBox,
                 {
-                  borderColor: selectedReligion
-                    ? theme.primaryButton
-                    : isDark
-                      ? "#3E4044"
-                      : "#B9B9B9",
+                  borderColor:
+                    error === 'religion'
+                      ? '#FF3B30'
+                      : selectedReligion
+                        ? theme.primaryButton
+                        : isDark
+                          ? "#3E4044"
+                          : "#B9B9B9",
                   backgroundColor: isDark ? theme.backgroundElement : "#FFFFFF",
                 },
                 Platform.OS === "web" && ({ cursor: "pointer" } as any),
@@ -322,13 +488,17 @@ export default function IdealMatchScreen() {
                   },
                 ]}
               >
-                {selectedReligion || "Select Religion / Community"}
+                {selectedReligion ? getReligionLabel(selectedReligion) : t('onboarding.steps.idealMatch.religionPlaceholder')}
               </Text>
               <Ionicons
                 name="chevron-down"
                 size={20}
                 color={
-                  selectedReligion ? theme.primaryButton : theme.textSecondary
+                  error === 'religion'
+                    ? '#FF3B30'
+                    : selectedReligion
+                      ? theme.primaryButton
+                      : theme.textSecondary
                 }
               />
             </Pressable>
@@ -336,14 +506,23 @@ export default function IdealMatchScreen() {
 
           {/* 4. Partner Interests Section */}
           <View style={styles.section}>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: theme.text, marginBottom: 16 },
-              ]}
-            >
-              Partner Interests
-            </Text>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {t('onboarding.steps.idealMatch.interestsTitle')}
+              </Text>
+              {error === 'interests' && (
+                <Animated.Text
+                  style={[
+                    styles.errorMessage,
+                    {
+                      transform: [{ translateX: shakeAnim }],
+                    },
+                  ]}
+                >
+                  {t('onboarding.steps.idealMatch.interestsError')}
+                </Animated.Text>
+              )}
+            </View>
             <View style={styles.chipsContainer}>
               {interestsList.map((interest) => {
                 const isSelected = selectedInterests.includes(interest);
@@ -381,7 +560,7 @@ export default function IdealMatchScreen() {
                         },
                       ]}
                     >
-                      {interest}
+                      {getInterestLabel(interest, t)}
                     </Text>
                     <Ionicons
                       name={isSelected ? "checkmark" : "add"}
@@ -430,7 +609,7 @@ export default function IdealMatchScreen() {
               >
                 <View style={styles.modalHeader}>
                   <Text style={[styles.modalTitle, { color: theme.text }]}>
-                    Select Partner Religion / Community
+                    {t('onboarding.steps.idealMatch.selectReligionTitle')}
                   </Text>
                   <Pressable
                     onPress={() => setReligionModalVisible(false)}
@@ -456,6 +635,8 @@ export default function IdealMatchScreen() {
                         key={item}
                         onPress={() => {
                           setSelectedReligion(item);
+                          updateOnboardingPartnerDraft({ religionPreferences: [item] });
+                          if (error === 'religion') setError(null);
                           setReligionModalVisible(false);
                         }}
                         style={[
@@ -464,7 +645,7 @@ export default function IdealMatchScreen() {
                             backgroundColor: isDark ? "#2B2D31" : "#E0F7FA",
                           },
                           Platform.OS === "web" &&
-                            ({ cursor: "pointer" } as any),
+                          ({ cursor: "pointer" } as any),
                         ]}
                       >
                         <Text
@@ -482,7 +663,7 @@ export default function IdealMatchScreen() {
                             },
                           ]}
                         >
-                          {item}
+                          {getReligionLabel(item)}
                         </Text>
                         {isSelected && (
                           <Ionicons
@@ -687,5 +868,18 @@ const styles = StyleSheet.create({
   },
   modalOptionText: {
     fontSize: 15,
+  },
+  sectionHeader: {
+    position: "relative",
+    marginBottom: 18,
+  },
+  errorMessage: {
+    position: "absolute",
+    bottom: -18,
+    left: 0,
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#FF3B30",
+    fontFamily: "DM_Sans_500Medium",
   },
 });

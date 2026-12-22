@@ -11,20 +11,25 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import { DeactivatePauseGraphic } from "@/components/SettingsIcons";
-import { authStorage } from "@/services/authStorage";
 import { deactivateAccount } from "@/services/accountApi";
-
-const BENEFITS = [
-  "Your matches and chats will be saved",
-  "You can reactivate your account anytime",
-  "No one will be notified",
-  "Your personal data will remain safe",
-];
+import { completeSignOutAndResetToLogin } from "@/utils/sessionNavigation";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 
 export default function DeactivateAccountScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const benefits = [
+    t("deactivateAccount.benefit1"),
+    t("deactivateAccount.benefit2"),
+    t("deactivateAccount.benefit3"),
+    t("deactivateAccount.benefit4"),
+  ];
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -39,33 +44,34 @@ export default function DeactivateAccountScreen() {
     setIsSubmitting(true);
     try {
       await deactivateAccount();
-      await authStorage.clearAuth();
-      router.replace("/login");
+      await completeSignOutAndResetToLogin();
     } catch (error) {
       Alert.alert(
-        "Could not deactivate account",
-        error instanceof Error ? error.message : "Please try again.",
+        t("deactivateAccount.alertTitle"),
+        getLocalizedErrorMessage(error, t),
       );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Deactivate</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t("deactivateAccount.title")}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -77,30 +83,29 @@ export default function DeactivateAccountScreen() {
           {/* Top Graphic */}
           <View style={styles.topGraphicWrapper}>
             <View style={styles.iconWrapper}>
-              <DeactivatePauseGraphic size={76} color="#0D7A74" />
+              <DeactivatePauseGraphic size={76} color={brandIconColor} />
             </View>
-            <Text style={styles.mainHeading}>Take a Break, Anytime</Text>
-            <Text style={styles.subHeading}>
-              Your profile will be hidden and won&apos;t appear in search or
-              recommendations while your account is deactivated.
+            <Text style={[styles.mainHeading, { color: theme.text }]}>{t("deactivateAccount.mainHeading")}</Text>
+            <Text style={[styles.subHeading, { color: isDark ? '#FFFFFF' : '#64748B' }]}>
+              {t("deactivateAccount.subHeading")}
             </Text>
           </View>
 
           {/* Checklist */}
           <View style={styles.checklistContainer}>
-            {BENEFITS.map((item, index) => (
+            {benefits.map((item, index) => (
               <View key={index} style={styles.checkItem}>
-                <View style={styles.checkCircle}>
-                  <Ionicons name="checkmark" size={14} color="#0D7A74" />
+                <View style={[styles.checkCircle, { backgroundColor: isDark ? '#112926' : '#CCFBF1' }]}>
+                  <Ionicons name="checkmark" size={14} color={brandIconColor} />
                 </View>
-                <Text style={styles.checkText}>{item}</Text>
+                <Text style={[styles.checkText, { color: theme.text }]}>{item}</Text>
               </View>
             ))}
           </View>
         </ScrollView>
 
         {/* Bottom Button */}
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.deactivateBtn}
             activeOpacity={0.8}
@@ -108,7 +113,7 @@ export default function DeactivateAccountScreen() {
             disabled={isSubmitting}
           >
             <Text style={styles.deactivateBtnText}>
-              {isSubmitting ? "Deactivating..." : "Deactivate Account"}
+              {isSubmitting ? t("deactivateAccount.deactivatingBtn") : t("deactivateAccount.deactivateBtn")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -208,7 +213,7 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     paddingHorizontal: 24,
-    paddingBottom: 24,
+    paddingBottom: 54,
     paddingTop: 12,
     backgroundColor: "#FFFFFF",
   },

@@ -10,6 +10,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useTheme } from '@/hooks/use-theme';
 import { LargeDocShieldIcon } from '@/components/SettingsIcons';
 
 interface GuidelineItem {
@@ -41,6 +43,8 @@ const SAFETY_GUIDELINES: GuidelineItem[] = [
 
 export default function SafetyGuidelinesScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -50,21 +54,23 @@ export default function SafetyGuidelinesScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.background }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={handleBack}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+            <Ionicons name="chevron-back" size={24} color={brandIconColor} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Safety Guidelines</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>{t('safety.title')}</Text>
           <View style={styles.headerRightSpacer} />
         </View>
 
@@ -78,20 +84,30 @@ export default function SafetyGuidelinesScreen() {
             <View style={styles.iconCircleWrapper}>
               <LargeDocShieldIcon size={56} color="#4FD1C5" />
             </View>
-            <Text style={styles.mainHeading}>Your Safety is our Priority</Text>
-            <Text style={styles.subHeading}>
-              Follow these guidelines to have a safe and respectful experience.
+            <Text style={[styles.mainHeading, { color: theme.text }]}>{t('safety.heading')}</Text>
+            <Text style={[styles.subHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+              {t('safety.subheading')}
             </Text>
           </View>
 
           {/* Guidelines List */}
           <View style={styles.guidelinesContainer}>
-            {SAFETY_GUIDELINES.map((item, index) => (
-              <View key={index} style={styles.guidelineItem}>
-                <Text style={styles.guidelineTitle}>{item.title}</Text>
-                <Text style={styles.guidelineDescription}>{item.description}</Text>
-              </View>
-            ))}
+            {SAFETY_GUIDELINES.map((item, index) => {
+              const itemKeys = [
+                { titleKey: 'safety.beYourselfTitle', descKey: 'safety.beYourselfDesc' },
+                { titleKey: 'safety.protectPrivacyTitle', descKey: 'safety.protectPrivacyDesc' },
+                { titleKey: 'safety.reportBlockTitle', descKey: 'safety.reportBlockDesc' },
+                { titleKey: 'safety.meetSafelyTitle', descKey: 'safety.meetSafelyDesc' },
+              ];
+              const title = itemKeys[index] ? t(itemKeys[index].titleKey) : item.title;
+              const description = itemKeys[index] ? t(itemKeys[index].descKey) : item.description;
+              return (
+                <View key={index} style={styles.guidelineItem}>
+                  <Text style={[styles.guidelineTitle, { color: theme.text }]}>{title}</Text>
+                  <Text style={[styles.guidelineDescription, { color: isDark ? '#94A3B8' : '#64748B' }]}>{description}</Text>
+                </View>
+              );
+            })}
           </View>
         </ScrollView>
       </View>

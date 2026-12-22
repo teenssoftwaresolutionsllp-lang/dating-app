@@ -4,6 +4,7 @@ import {
   Animated,
   Dimensions,
   Keyboard,
+  KeyboardAvoidingView,
   NativeSyntheticEvent,
   Platform,
   Pressable,
@@ -20,30 +21,96 @@ import {
 } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  LegalFooter,
   PrimaryButton,
   RelationshipArtwork,
 } from "@/components/onboarding";
 import { useTheme } from "@/hooks/use-theme";
-import { resendOtp, verifyOtp } from "@/utils/api";
+import { resendOtp, verifyOtp, updateUserLanguage } from "@/utils/api";
+import { getAuthState, setUserLoggedIn } from "@/utils/authPersistence";
+import { registerForPushNotifications } from "@/services/notificationService";
+import { classifyError } from "@/utils/errorHandler";
+import { useTranslation } from "react-i18next";
+import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
+import { getOnboardingStatus } from "@/services/profileApi";
+import { resolveOnboardingRoute } from "@/utils/onboardingRoute";
+import { useNavigationSubmitLock } from "@/utils/navigationGuard";
+import { LegalPolicyModal, type LegalPolicyTab } from "@/components/LegalPolicyModal";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;
 
 export default function OtpScreen() {
+  const { t } = useTranslation();
+  const { language, changeLanguage } = useLanguage();
   const { phone } = useLocalSearchParams<{ phone?: string }>();
   const [code, setCode] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [error, setError] = useState("");
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const navLock = useNavigationSubmitLock();
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollViewRef = useRef<ScrollView>(null);
   const inputs = useRef<(TextInput | null)[]>([]);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const isDark = theme.text.toLowerCase() === "#ffffff";
   const complete = code.every(Boolean);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalPolicyTab | null>(null);
+  const canVerify = complete && agreedToTerms;
+  const LEGAL_LINK_TOKEN = "__LEGAL_LINK__";
+  const AGREEMENT_LINK_LABEL = "Terms & Privacy Policy";
+  const rawAgreementSentence = t("auth.otp.agreeSentence", {
+    link: LEGAL_LINK_TOKEN,
+    defaultValue: `I agree to the ${LEGAL_LINK_TOKEN}`,
+  });
+  const tokenIdx = rawAgreementSentence.indexOf(LEGAL_LINK_TOKEN);
+  const agreeBefore =
+    tokenIdx >= 0 ? rawAgreementSentence.slice(0, tokenIdx) : "I agree to the ";
+  const agreeAfter =
+    tokenIdx >= 0
+      ? rawAgreementSentence.slice(tokenIdx + LEGAL_LINK_TOKEN.length)
+      : "";
+  const agreementAccessibilityLabel = `${agreeBefore}${AGREEMENT_LINK_LABEL}${agreeAfter}`;
   const [initialHeight] = useState(() => Dimensions.get("window").height);
   const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  const scrollToInput = () => {
+    const scrollY = Math.round(initialHeight * 0.28);
+    scrollViewRef.current?.scrollTo({ y: scrollY, animated: true });
+  };
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const height = e?.endCoordinates?.height || 0;
+      setKeyboardHeight(height);
+      setIsKeyboardVisible(true);
+      scrollToInput();
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+      setIsKeyboardVisible(false);
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [initialHeight]);
+
+  const handleInputFocus = (index: number) => {
+    setFocusedIndex(index);
+    requestAnimationFrame(scrollToInput);
+    setTimeout(scrollToInput, 100);
+  };
 
   const triggerShake = () => {
     shakeAnim.setValue(0);
@@ -106,7 +173,34 @@ export default function OtpScreen() {
       return;
     }
 
+    // Full OTP auto-filled or pasted into any box
+    if (digits.length >= OTP_LENGTH) {
+      const full = digits.slice(0, OTP_LENGTH).split("");
+      setCode(full);
+      Keyboard.dismiss();
+      return;
+    }
+
     const next = [...code];
+
+    // Replacing a digit in an already filled box
+    if (digits.length > 1 && code[index]) {
+      const currentVal = code[index];
+      let newChar = digits.replace(currentVal, '').slice(-1);
+      if (!newChar) {
+        newChar = digits.slice(-1);
+      }
+      next[index] = newChar;
+      setCode(next);
+      const nextIndex = Math.min(index + 1, OTP_LENGTH - 1);
+      inputs.current[nextIndex]?.focus();
+      if (next.every(Boolean)) {
+        Keyboard.dismiss();
+      }
+      return;
+    }
+
+    // Standard digit entry
     digits
       .slice(0, OTP_LENGTH - index)
       .split("")
@@ -151,15 +245,15 @@ export default function OtpScreen() {
 
     const digits = phone ? phone.replace(/\D/g, "") : "";
     if (!digits) {
-      setError("Phone number is missing");
+      setError(t("auth.otp.missingPhone"));
       triggerShake();
       return;
     }
 
     try {
-      await resendOtp(digits, "+91");
+      await resendOtp(digits, "+91", language);
     } catch (err: any) {
-      setError(err?.message || "Failed to resend OTP. Please try again.");
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     }
   };
@@ -172,28 +266,67 @@ export default function OtpScreen() {
   const handleVerify = async () => {
     if (isVerifying) return;
     if (!complete) {
-      setError("Invalid OTP");
+      setError(t("auth.otp.invalidOtp"));
       triggerShake();
       return;
     }
+    if (!agreedToTerms) {
+      setError(t("auth.otp.termsRequired"));
+      triggerShake();
+      return;
+    }
+    if (!navLock.tryAcquire()) return;
     setError("");
     setIsVerifying(true);
 
     const digits = phone ? phone.replace(/\D/g, "") : "";
     const enteredOtp = code.join("");
+    let didNavigate = false;
 
     try {
-      const response = await verifyOtp(digits, enteredOtp, "+91");
-      router.replace(
-        response.data.isNewUser
-          ? "/(onboarding)/set-profile"
-          : "/(tab)/matches",
-      );
+      const response = await verifyOtp(digits, enteredOtp, "+91", language);
+      void registerForPushNotifications();
+      const userLang = response.data?.user?.preferredLanguage;
+      const activeLanguage =
+        (language === 'te' || language === 'hi')
+          ? language
+          : (userLang === 'te' || userLang === 'hi' ? userLang : 'en');
+      await changeLanguage(activeLanguage, true);
+
+      let nextRoute = response.data.isNewUser
+        ? "/(onboarding)/set-profile"
+        : "/(tab)/matches";
+
+      if (!response.data.isNewUser) {
+        try {
+          const status = await getOnboardingStatus();
+          if (status && !status.completed) {
+            nextRoute = resolveOnboardingRoute(status.onboardingStep);
+          }
+        } catch {
+          // fallback
+        }
+      }
+
+      try {
+        if (router.canDismiss()) {
+          router.dismissAll();
+        }
+      } catch {
+        // Ignore when already at stack root
+      }
+      router.replace(nextRoute as any);
+      didNavigate = true;
     } catch (err: any) {
-      setError(err?.message || "Invalid OTP");
+      setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
       setIsVerifying(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -202,7 +335,7 @@ export default function OtpScreen() {
       <Pressable
         onPress={handleBack}
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t("common.goBack")}
         hitSlop={8}
         style={[
           styles.backButton,
@@ -212,151 +345,239 @@ export default function OtpScreen() {
         <Ionicons name="chevron-back-outline" size={24} color="#FFFFFF" />
       </Pressable>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={false}
-        bounces={false}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.keyboardContainer}
       >
-        <View style={[styles.responsiveWrapper, { height: initialHeight }]}>
-          <RelationshipArtwork variant="otp" />
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isKeyboardVisible && { paddingBottom: Math.max(keyboardHeight, 160) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={isKeyboardVisible || Platform.OS === "web"}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.responsiveWrapper, { minHeight: initialHeight }]}>
+            <RelationshipArtwork variant="otp" />
 
-          <SafeAreaView
-            style={styles.contentSafeArea}
-            edges={["bottom", "left", "right"]}
-          >
-            <View style={styles.content}>
-              <View style={styles.formTopSection}>
-                <View style={styles.headingRow}>
-                  <Text style={[styles.heading, { color: theme.text }]}>
-                    Enter OTP to Verify
-                  </Text>
-                  <Pressable
-                    onPress={resend}
-                    disabled={seconds > 0}
-                    accessibilityRole="button"
-                    accessibilityLabel="Resend OTP"
-                    style={seconds === 0 ? styles.webPointer : undefined}
-                  >
-                    <Text
-                      style={[
-                        styles.resend,
-                        { color: isDark ? "#538DFF" : "#1769FF" },
-                        seconds > 0 && styles.disabled,
-                      ]}
-                    >
-                      {seconds > 0
-                        ? `Resend in 00:${String(seconds).padStart(2, "0")}`
-                        : "Resend OTP"}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.otpRow}>
-                  {code.map((digit, index) => (
-                    <TextInput
-                      key={index}
-                      ref={(input) => {
-                        inputs.current[index] = input;
-                      }}
-                      value={digit}
-                      onChangeText={(value) => updateCode(value, index)}
-                      onKeyPress={(event) => handleKeyPress(event, index)}
-                      onFocus={() => setFocusedIndex(index)}
-                      onBlur={() => setFocusedIndex(null)}
-                      selectionColor="#00E4E8"
-                      keyboardType="number-pad"
-                      inputMode="numeric"
-                      textContentType="oneTimeCode"
-                      autoComplete="sms-otp"
-                      maxLength={index === 0 ? OTP_LENGTH : 1}
-                      selectTextOnFocus
-                      autoCorrect={false}
-                      style={[
-                        styles.otpInput,
-                        {
-                          color: theme.text,
-                          borderColor: error
-                            ? "#FF3B30"
-                            : focusedIndex === index
-                              ? "#00E4E8"
-                              : theme.border,
-                          backgroundColor: isDark
-                            ? theme.backgroundElement
-                            : "#FFFFFF",
-                        },
-                        Platform.OS === "web" &&
-                          ({ outlineStyle: "none" } as any),
-                      ]}
-                      textAlign="center"
-                      accessibilityLabel={`OTP digit ${index + 1}`}
-                    />
-                  ))}
-                </View>
-
-                <View style={styles.sentContainer}>
-                  <View style={styles.sentRow}>
-                    <Text style={[styles.sent, { color: theme.textSecondary }]}>
-                      We have sent OTP to {phone || "00000 00000"}
+            <SafeAreaView
+              style={styles.contentSafeArea}
+              edges={["bottom", "left", "right"]}
+            >
+              <View style={styles.content}>
+                <View style={styles.formTopSection}>
+                  <View style={styles.headingRow}>
+                    <Text style={[styles.heading, { color: theme.text }]}>
+                      {t("auth.otp.heading")}
                     </Text>
                     <Pressable
-                      onPress={handleBack}
+                      onPress={resend}
+                      disabled={seconds > 0}
                       accessibilityRole="button"
-                      accessibilityLabel="Edit phone number"
-                      hitSlop={8}
-                      style={[
-                        styles.editButton,
-                        Platform.OS === "web" && ({ cursor: "pointer" } as any),
-                      ]}
+                      accessibilityLabel={t("auth.otp.resendOtp")}
+                      style={seconds === 0 ? styles.webPointer : undefined}
                     >
-                      <Ionicons
-                        name="pencil"
-                        size={14}
-                        color={theme.textSecondary}
-                      />
+                      <Text
+                        style={[
+                          styles.resend,
+                          { color: isDark ? "#538DFF" : "#1769FF" },
+                          seconds > 0 && styles.disabled,
+                        ]}
+                      >
+                        {seconds > 0
+                          ? t("auth.otp.resendIn", { seconds: String(seconds).padStart(2, "0") })
+                          : t("auth.otp.resendOtp")}
+                      </Text>
                     </Pressable>
                   </View>
 
-                  {!!error && (
-                    <Animated.View
+                  <View style={styles.otpRow}>
+                    {code.map((digit, index) => (
+                      <TextInput
+                        key={index}
+                        ref={(input) => {
+                          inputs.current[index] = input;
+                        }}
+                        value={digit}
+                        onChangeText={(value) => updateCode(value, index)}
+                        onKeyPress={(event) => handleKeyPress(event, index)}
+                        onFocus={() => handleInputFocus(index)}
+                        onBlur={() => setFocusedIndex(null)}
+                        selectionColor="#00E4E8"
+                        cursorColor="#00E4E8"
+                        keyboardType="number-pad"
+                        inputMode="numeric"
+                        textContentType="oneTimeCode"
+                        autoComplete="sms-otp"
+                        maxLength={OTP_LENGTH}
+                        selectTextOnFocus
+                        autoCorrect={false}
+                        allowFontScaling={false}
+                        style={[
+                          styles.otpInput,
+                          {
+                            color: theme.text,
+                            borderColor: error
+                              ? "#FF3B30"
+                              : focusedIndex === index
+                                ? "#00E4E8"
+                                : theme.border,
+                            backgroundColor: isDark
+                              ? theme.backgroundElement
+                              : "#FFFFFF",
+                          },
+                          Platform.OS === "web" &&
+                          ({ outlineStyle: "none" } as any),
+                        ]}
+                        textAlign="center"
+                        accessibilityLabel={`OTP digit ${index + 1}`}
+                      />
+                    ))}
+                  </View>
+
+                  <View style={styles.sentContainer}>
+                    <View style={styles.sentRow}>
+                      <Text style={[styles.sent, { color: theme.textSecondary }]}>
+                        {t("auth.otp.sentTo", { phone: phone || "00000 00000" })}
+                      </Text>
+                      <Pressable
+                        onPress={handleBack}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit phone number"
+                        hitSlop={8}
+                        style={[
+                          styles.editButton,
+                          Platform.OS === "web" && ({ cursor: "pointer" } as any),
+                        ]}
+                      >
+                        <Ionicons
+                          name="pencil"
+                          size={14}
+                          color={theme.textSecondary}
+                        />
+                      </Pressable>
+                    </View>
+
+                    {!!error && (
+                      <Animated.View
+                        style={[
+                          styles.errorWrapper,
+                          { transform: [{ translateX: shakeAnim }] },
+                        ]}
+                      >
+                        <Text style={styles.errorText}>{error}</Text>
+                      </Animated.View>
+                    )}
+                  </View>
+
+                  <View
+                    style={[
+                      styles.agreementRow,
+                      { marginTop: error ? 42 : 24 },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => {
+                        const next = !agreedToTerms;
+                        setAgreedToTerms(next);
+                        if (next && error === t("auth.otp.termsRequired")) {
+                          setError("");
+                        }
+                      }}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: agreedToTerms }}
+                      accessibilityLabel={agreementAccessibilityLabel}
+                      hitSlop={8}
                       style={[
-                        styles.errorWrapper,
-                        { transform: [{ translateX: shakeAnim }] },
+                        styles.checkbox,
+                        {
+                          borderColor:
+                            error === t("auth.otp.termsRequired")
+                              ? "#FF3B30"
+                              : agreedToTerms
+                                ? theme.primaryButton
+                                : theme.border,
+                          backgroundColor: agreedToTerms
+                            ? theme.primaryButton
+                            : isDark
+                              ? theme.backgroundElement
+                              : "#FFFFFF",
+                        },
+                        Platform.OS === "web" &&
+                        ({ cursor: "pointer" } as any),
                       ]}
                     >
-                      <Text style={styles.errorText}>{error}</Text>
-                    </Animated.View>
-                  )}
+                      {agreedToTerms && (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color="#000000"
+                        />
+                      )}
+                    </Pressable>
+
+                    <Text
+                      style={[
+                        styles.agreementText,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      {agreeBefore || null}
+                      <Text
+                        onPress={() => setLegalModalTab("terms")}
+                        style={[
+                          styles.agreementLink,
+                          { color: isDark ? "#2DD4BF" : "#0D7A74" },
+                        ]}
+                      >
+                        {AGREEMENT_LINK_LABEL}
+                      </Text>
+                      {agreeAfter || null}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.bottomButtonSection}>
+                  <PrimaryButton
+                    onPress={handleVerify}
+                    style={[
+                      styles.verifyButton,
+                      {
+                        backgroundColor: canVerify
+                          ? theme.primaryButton
+                          : "#BDFFF9",
+                      },
+                    ]}
+                  >
+                    {t("auth.otp.verifyButton")}
+                  </PrimaryButton>
+                  {/* <LegalFooter /> */}
                 </View>
               </View>
+            </SafeAreaView>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-              <View style={styles.bottomButtonSection}>
-                <PrimaryButton
-                  onPress={handleVerify}
-                  style={[
-                    styles.verifyButton,
-                    {
-                      backgroundColor: complete
-                        ? theme.primaryButton
-                        : "#BDFFF9",
-                    },
-                  ]}
-                >
-                  Verify
-                </PrimaryButton>
-                <LegalFooter />
-              </View>
-            </View>
-          </SafeAreaView>
-        </View>
-      </ScrollView>
+      <LegalPolicyModal
+        visible={legalModalTab !== null}
+        activeTab={legalModalTab ?? "terms"}
+        onSelectTab={setLegalModalTab}
+        onClose={() => setLegalModalTab(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, width: "100%" },
+  keyboardContainer: {
+    flex: 1,
+    width: "100%",
+  },
   scrollContent: {
     flexGrow: 1,
     alignItems: "center",
@@ -424,6 +645,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     textAlign: "center",
     padding: 0,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+    includeFontPadding: false,
   },
   sentContainer: {
     width: "100%",
@@ -456,6 +680,30 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
     marginTop: 6,
     marginLeft: 2,
+  },
+  agreementRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  agreementText: {
+    flex: 1,
+    fontFamily: "DM_Sans_400Regular",
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  agreementLink: {
+    fontFamily: "DM_Sans_500Medium",
+    textDecorationLine: "underline",
   },
   bottomButtonSection: {
     width: "100%",

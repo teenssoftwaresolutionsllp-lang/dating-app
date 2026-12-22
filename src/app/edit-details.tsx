@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -13,11 +13,19 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/hooks/use-theme";
 import {
   getStoredUserProfile,
   updateStoredUserProfile,
 } from "@/constants/userProfile";
-import { updateCurrentProfile, updateEducation } from "@/services/profileApi";
+import {
+  getLanguagesCatalog,
+  updateCurrentProfile,
+  updateEducation,
+  updateLanguages,
+  type CatalogItem,
+} from "@/services/profileApi";
 
 const EDUCATION_OPTIONS = [
   "Graduation / B.Tech",
@@ -61,6 +69,8 @@ const SMOKE_OPTIONS = ["No", "Socially", "Regularly", "Trying to quit"];
 
 export default function EditDetailsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const { theme, isDark } = useTheme();
   const profile = getStoredUserProfile();
 
   const [education, setEducation] = useState(
@@ -82,7 +92,16 @@ export default function EditDetailsScreen() {
   const [drinking, setDrinking] = useState(profile.drinking || "");
   const [smoking, setSmoking] = useState(profile.smoking || "");
   const [height, setHeight] = useState(profile.height || `5'10" (178 cm)`);
+  const [languagesCatalog, setLanguagesCatalog] = useState<CatalogItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    getLanguagesCatalog().then((items) => {
+      if (Array.isArray(items) && items.length > 0) {
+        setLanguagesCatalog(items);
+      }
+    });
+  }, []);
 
   const handleSave = async () => {
     if (isSubmitting) return;
@@ -103,6 +122,17 @@ export default function EditDetailsScreen() {
       const cmMatch = height.match(/(\d+)\s*cm/i);
       const heightCm = cmMatch ? parseInt(cmMatch[1], 10) : 178;
 
+      const selectedLangNames = languages
+        .split(",")
+        .map((l) => l.trim().toLowerCase())
+        .filter(Boolean);
+      const languageIds = selectedLangNames
+        .map(
+          (name) =>
+            languagesCatalog.find((c) => c.name.toLowerCase() === name)?.id,
+        )
+        .filter((id): id is number => typeof id === "number");
+
       await Promise.allSettled([
         updateCurrentProfile({
           religion: religion.trim(),
@@ -116,6 +146,7 @@ export default function EditDetailsScreen() {
           educationLevel: education.trim(),
           profession: profession.trim(),
         }),
+        ...(languageIds.length > 0 ? [updateLanguages(languageIds)] : []),
       ]);
 
       router.back();
@@ -124,30 +155,32 @@ export default function EditDetailsScreen() {
     }
   };
 
+  const brandIconColor = isDark ? '#2DD4BF' : '#0D7A74';
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.background} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
-        <View style={styles.container}>
+        <View style={[styles.container, { backgroundColor: theme.background }]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { backgroundColor: theme.background, borderBottomColor: isDark ? '#1F2228' : '#F1F5F9' }]}>
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => router.back()}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back" size={24} color="#0D7A74" />
+              <Ionicons name="chevron-back" size={24} color={brandIconColor} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Edit Profile Details</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>{t('editScreens.details.title')}</Text>
             <TouchableOpacity
-              style={styles.saveHeaderBtn}
+              style={[styles.saveHeaderBtn, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}
               onPress={handleSave}
               activeOpacity={0.8}
             >
-              <Text style={styles.saveHeaderBtnText}>Save</Text>
+              <Text style={[styles.saveHeaderBtnText, { color: brandIconColor }]}>{t('common.save')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -156,27 +189,26 @@ export default function EditDetailsScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.sectionHeading}>Key Details</Text>
-            <Text style={styles.sectionSubtitle}>
-              Update your education, profession, height, languages, and personal
-              background.
+            <Text style={[styles.sectionHeading, { color: theme.text }]}>{t('editScreens.details.keyDetails')}</Text>
+            <Text style={[styles.sectionSubtitle, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+              {t('editScreens.details.desc')}
             </Text>
 
             {/* Profession Input */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Profession / Occupation</Text>
-              <View style={styles.inputWrap}>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('editScreens.details.professionOccupation')}</Text>
+              <View style={[styles.inputWrap, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}>
                 <Ionicons
                   name="briefcase-outline"
                   size={20}
-                  color="#0D7A74"
+                  color={brandIconColor}
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: theme.text }]}
                   value={profession}
                   onChangeText={setProfession}
-                  placeholder="e.g. Software Engineer"
+                  placeholder={t('editScreens.details.softwareEngineerPlaceholder')}
                   placeholderTextColor="#94A3B8"
                 />
               </View>
@@ -184,14 +216,15 @@ export default function EditDetailsScreen() {
 
             {/* Education Selection */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Education</Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('profile.education')}</Text>
               <View style={styles.chipsWrap}>
                 {EDUCATION_OPTIONS.map((item) => (
                   <TouchableOpacity
                     key={item}
                     style={[
                       styles.choiceChip,
-                      education === item && styles.choiceChipSelected,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#CBD5E1' },
+                      education === item && [styles.choiceChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: brandIconColor }],
                     ]}
                     onPress={() => setEducation(item)}
                     activeOpacity={0.75}
@@ -199,7 +232,8 @@ export default function EditDetailsScreen() {
                     <Text
                       style={[
                         styles.choiceChipText,
-                        education === item && styles.choiceChipTextSelected,
+                        { color: isDark ? '#CBD5E1' : '#475569' },
+                        education === item && [styles.choiceChipTextSelected, { color: brandIconColor }],
                       ]}
                     >
                       {item}
@@ -211,19 +245,19 @@ export default function EditDetailsScreen() {
 
             {/* Languages Input */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Languages Spoken</Text>
-              <View style={styles.inputWrap}>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('editScreens.details.languagesSpoken')}</Text>
+              <View style={[styles.inputWrap, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}>
                 <Ionicons
                   name="language-outline"
                   size={20}
-                  color="#0D7A74"
+                  color={brandIconColor}
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: theme.text }]}
                   value={languages}
                   onChangeText={setLanguages}
-                  placeholder="e.g. English, Telugu, Hindi"
+                  placeholder={t('editScreens.details.languagesPlaceholder')}
                   placeholderTextColor="#94A3B8"
                 />
               </View>
@@ -232,16 +266,16 @@ export default function EditDetailsScreen() {
             {/* Height & Religion Row */}
             <View style={styles.twoColumnRow}>
               <View style={[styles.formGroup, { flex: 1 }]}>
-                <Text style={styles.fieldLabel}>Height</Text>
-                <View style={styles.inputWrap}>
+                <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('profile.height')}</Text>
+                <View style={[styles.inputWrap, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}>
                   <Ionicons
                     name="body-outline"
                     size={18}
-                    color="#0D7A74"
+                    color={brandIconColor}
                     style={styles.inputIcon}
                   />
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { color: theme.text }]}
                     value={height}
                     onChangeText={setHeight}
                     placeholder={"e.g. 5'10\" (178 cm)"}
@@ -251,19 +285,19 @@ export default function EditDetailsScreen() {
               </View>
 
               <View style={[styles.formGroup, { flex: 1 }]}>
-                <Text style={styles.fieldLabel}>Religion</Text>
-                <View style={styles.inputWrap}>
+                <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('profile.religion')}</Text>
+                <View style={[styles.inputWrap, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#E2E8F0' }]}>
                   <Ionicons
                     name="sparkles-outline"
                     size={18}
-                    color="#0D7A74"
+                    color={brandIconColor}
                     style={styles.inputIcon}
                   />
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { color: theme.text }]}
                     value={religion}
                     onChangeText={setReligion}
-                    placeholder="e.g. Hindu"
+                    placeholder={t('editScreens.details.religionPlaceholder')}
                     placeholderTextColor="#94A3B8"
                   />
                 </View>
@@ -272,14 +306,15 @@ export default function EditDetailsScreen() {
 
             {/* Relationship Status */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Relationship Status</Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('profile.relationshipStatus')}</Text>
               <View style={styles.chipsWrap}>
                 {RELATIONSHIP_OPTIONS.map((item) => (
                   <TouchableOpacity
                     key={item}
                     style={[
                       styles.choiceChip,
-                      relationshipStatus === item && styles.choiceChipSelected,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#CBD5E1' },
+                      relationshipStatus === item && [styles.choiceChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: brandIconColor }],
                     ]}
                     onPress={() => setRelationshipStatus(item)}
                     activeOpacity={0.75}
@@ -287,8 +322,11 @@ export default function EditDetailsScreen() {
                     <Text
                       style={[
                         styles.choiceChipText,
-                        relationshipStatus === item &&
+                        { color: isDark ? '#CBD5E1' : '#475569' },
+                        relationshipStatus === item && [
                           styles.choiceChipTextSelected,
+                          { color: brandIconColor },
+                        ],
                       ]}
                     >
                       {item}
@@ -300,14 +338,15 @@ export default function EditDetailsScreen() {
 
             {/* Food Preference */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Food Preference</Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('editScreens.details.foodPreference')}</Text>
               <View style={styles.chipsWrap}>
                 {FOOD_OPTIONS.map((item) => (
                   <TouchableOpacity
                     key={item}
                     style={[
                       styles.choiceChip,
-                      foodPreference === item && styles.choiceChipSelected,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#CBD5E1' },
+                      foodPreference === item && [styles.choiceChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: brandIconColor }],
                     ]}
                     onPress={() => setFoodPreference(item)}
                     activeOpacity={0.75}
@@ -315,8 +354,11 @@ export default function EditDetailsScreen() {
                     <Text
                       style={[
                         styles.choiceChipText,
-                        foodPreference === item &&
+                        { color: isDark ? '#CBD5E1' : '#475569' },
+                        foodPreference === item && [
                           styles.choiceChipTextSelected,
+                          { color: brandIconColor },
+                        ],
                       ]}
                     >
                       {item}
@@ -328,14 +370,15 @@ export default function EditDetailsScreen() {
 
             {/* Drinking Habits */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Drinking Habits</Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('editScreens.details.drinkingHabits')}</Text>
               <View style={styles.chipsWrap}>
                 {DRINK_OPTIONS.map((item) => (
                   <TouchableOpacity
                     key={item}
                     style={[
                       styles.choiceChip,
-                      drinking === item && styles.choiceChipSelected,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#CBD5E1' },
+                      drinking === item && [styles.choiceChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: brandIconColor }],
                     ]}
                     onPress={() => setDrinking(item)}
                     activeOpacity={0.75}
@@ -343,7 +386,8 @@ export default function EditDetailsScreen() {
                     <Text
                       style={[
                         styles.choiceChipText,
-                        drinking === item && styles.choiceChipTextSelected,
+                        { color: isDark ? '#CBD5E1' : '#475569' },
+                        drinking === item && [styles.choiceChipTextSelected, { color: brandIconColor }],
                       ]}
                     >
                       {item}
@@ -355,14 +399,15 @@ export default function EditDetailsScreen() {
 
             {/* Smoking Habits */}
             <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>Smoking Habits</Text>
+              <Text style={[styles.fieldLabel, { color: isDark ? '#E2E8F0' : '#334155' }]}>{t('editScreens.details.smokingHabits')}</Text>
               <View style={styles.chipsWrap}>
                 {SMOKE_OPTIONS.map((item) => (
                   <TouchableOpacity
                     key={item}
                     style={[
                       styles.choiceChip,
-                      smoking === item && styles.choiceChipSelected,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#CBD5E1' },
+                      smoking === item && [styles.choiceChipSelected, { backgroundColor: isDark ? '#112926' : '#E6FFFA', borderColor: brandIconColor }],
                     ]}
                     onPress={() => setSmoking(item)}
                     activeOpacity={0.75}
@@ -370,7 +415,8 @@ export default function EditDetailsScreen() {
                     <Text
                       style={[
                         styles.choiceChipText,
-                        smoking === item && styles.choiceChipTextSelected,
+                        { color: isDark ? '#CBD5E1' : '#475569' },
+                        smoking === item && [styles.choiceChipTextSelected, { color: brandIconColor }],
                       ]}
                     >
                       {item}
@@ -386,7 +432,7 @@ export default function EditDetailsScreen() {
               onPress={handleSave}
               activeOpacity={0.85}
             >
-              <Text style={styles.bottomSaveBtnText}>Save Profile Details</Text>
+              <Text style={styles.bottomSaveBtnText}>{t('editScreens.details.saveDetails')}</Text>
             </TouchableOpacity>
           </ScrollView>
         </View>

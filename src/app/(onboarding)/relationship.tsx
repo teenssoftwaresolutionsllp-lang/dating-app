@@ -9,12 +9,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
-import { updateStoredUserProfile } from '@/constants/userProfile';
+import {
+  getOnboardingProfileDraft,
+  updateOnboardingProfileDraft,
+} from '@/constants/userProfile';
 import { updateCurrentProfile } from '@/services/profileApi';
 import { useTheme } from '@/hooks/use-theme';
+import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 
 const STATUS_OPTIONS = [
   'Single',
@@ -26,11 +31,27 @@ const STATUS_OPTIONS = [
   'Prefer not to say',
 ];
 
+const OPTION_KEYS: Record<string, string> = {
+  Single: 'onboarding.steps.relationship.single',
+  'In a Relationship': 'onboarding.steps.relationship.inRelationship',
+  Married: 'onboarding.steps.relationship.married',
+  Separated: 'onboarding.steps.relationship.separated',
+  Divorced: 'onboarding.steps.relationship.divorced',
+  Widowed: 'onboarding.steps.relationship.widowed',
+  'Prefer not to say': 'onboarding.steps.relationship.preferNotToSay',
+};
+
 export default function RelationshipScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
+  const isDark = Boolean(theme.isDark);
+  const { t } = useTranslation();
+  const initialDraft = getOnboardingProfileDraft();
+  const [selectedStatus, setSelectedStatus] = useState<string | null>(
+    initialDraft.relationshipStatus || null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navLock = useNavigationSubmitLock();
   const [error, setError] = useState(false);
 
   const [shakeAnim] = useState(() => new Animated.Value(0));
@@ -82,16 +103,23 @@ export default function RelationshipScreen() {
       triggerShake();
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || !navLock.tryAcquire()) return;
     setIsSubmitting(true);
+    let didNavigate = false;
     try {
-      updateStoredUserProfile({ relationshipStatus: selectedStatus });
+      updateOnboardingProfileDraft({ relationshipStatus: selectedStatus });
       await updateCurrentProfile({ relationshipStatus: selectedStatus }).catch((e) => {
         console.warn('Backend sync warning on relationship status update:', e);
       });
       router.push('/(onboarding)/languages' as any);
+      didNavigate = true;
     } finally {
       setIsSubmitting(false);
+      if (didNavigate) {
+        navLock.releaseAfterTransition();
+      } else {
+        navLock.releaseImmediately();
+      }
     }
   };
 
@@ -104,7 +132,7 @@ export default function RelationshipScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.centerContainer}>
         <OnboardingHeader progress={0.25} />
 
@@ -113,14 +141,14 @@ export default function RelationshipScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header Title & Subtitle */}
-          <Text style={styles.title}>{"What's your relationship status?"}</Text>
-          <Text style={styles.subtitle}>
-            Tell us where you are in your relationship journey.
+          <Text style={[styles.title, { color: theme.text }]}>{t('onboarding.steps.relationship.title')}</Text>
+          <Text style={[styles.subtitle, { color: isDark ? '#94A3B8' : '#6B7280' }]}>
+            {t('onboarding.steps.relationship.subtitle')}
           </Text>
 
           {/* Section Heading */}
           <View style={styles.sectionHeaderContainer}>
-            <Text style={styles.sectionTitle}>Relationship Status</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('onboarding.steps.relationship.sectionTitle')}</Text>
             {error && (
               <Animated.Text
                 style={[
@@ -130,7 +158,7 @@ export default function RelationshipScreen() {
                   },
                 ]}
               >
-                Please select your relationship status
+                {t('onboarding.steps.relationship.errorSelect')}
               </Animated.Text>
             )}
           </View>
@@ -145,6 +173,7 @@ export default function RelationshipScreen() {
                   style={styles.radioOptionRow}
                   onPress={() => {
                     setSelectedStatus(option);
+                    updateOnboardingProfileDraft({ relationshipStatus: option });
                     if (error) setError(false);
                   }}
                   activeOpacity={0.7}
@@ -152,12 +181,15 @@ export default function RelationshipScreen() {
                   <View
                     style={[
                       styles.radioCircle,
+                      { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#93EAE6' },
                       isSelected && styles.radioCircleSelected,
                     ]}
                   >
                     {isSelected && <View style={styles.radioDot} />}
                   </View>
-                  <Text style={styles.optionText}>{option}</Text>
+                  <Text style={[styles.optionText, { color: isDark ? '#CBD5E1' : '#374151' }]}>
+                    {OPTION_KEYS[option] ? t(OPTION_KEYS[option] as any) : option}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
