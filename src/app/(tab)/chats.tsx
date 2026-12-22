@@ -117,7 +117,13 @@ export default function ChatScreen({
   const [inputText, setInputText] = useState('');
   const [isCalling, setIsCalling] = useState(false);
   const [showSafetyMenu, setShowSafetyMenu] = useState(false);
-  const [safetyModalView, setSafetyModalView] = useState<'menu' | 'report'>('menu');
+  const [safetyModalView, setSafetyModalView] = useState<
+    'menu' | 'report' | 'confirmUnmatch' | 'confirmBlock'
+  >('menu');
+  const [safetyFeedback, setSafetyFeedback] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [reportReason, setReportReason] = useState<string>('harassment');
   const [reportDetails, setReportDetails] = useState<string>('');
   const [isSafetySubmitting, setIsSafetySubmitting] = useState(false);
@@ -682,13 +688,23 @@ export default function ChatScreen({
     if (!matchId || isSafetySubmitting) return;
     setIsSafetySubmitting(true);
     setSafetyError(null);
+    const partnerName =
+      selectedConversation?.name || t('chats.safetyMenu.thisUser');
     try {
       await unmatchUser(matchId);
       leaveConversationAfterAction();
-      Alert.alert('Unmatched', `You have unmatched with ${selectedConversation?.name || 'this user'}.`);
+      setSafetyFeedback({
+        title: t('chats.safetyMenu.unmatchedTitle'),
+        message: t('chats.safetyMenu.unmatchedMessage', { name: partnerName }),
+      });
     } catch (error) {
+      const localized = error
+        ? getLocalizedErrorMessage(error, t)
+        : t('chats.safetyMenu.unmatchFailed');
       setSafetyError(
-        error instanceof Error ? error.message : 'Unable to unmatch right now.',
+        localized && localized !== t('errors.generalError')
+          ? localized
+          : t('chats.safetyMenu.unmatchFailed'),
       );
     } finally {
       setIsSafetySubmitting(false);
@@ -697,18 +713,8 @@ export default function ChatScreen({
 
   const handleUnmatchFromChat = () => {
     if (!selectedConversation?.matchId || isSafetySubmitting) return;
-    Alert.alert(
-      'Unmatch User',
-      `Are you sure you want to unmatch with ${selectedConversation.name}? This conversation will be removed.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Unmatch',
-          style: 'destructive',
-          onPress: () => void performUnmatch(),
-        },
-      ],
-    );
+    setSafetyError(null);
+    setSafetyModalView('confirmUnmatch');
   };
 
   const performBlock = async () => {
@@ -716,16 +722,23 @@ export default function ChatScreen({
     if (!partnerId || isSafetySubmitting) return;
     setIsSafetySubmitting(true);
     setSafetyError(null);
+    const partnerName =
+      selectedConversation?.name || t('chats.safetyMenu.thisUser');
     try {
       await blockUser(partnerId);
       leaveConversationAfterAction();
-      Alert.alert(
-        'User Blocked',
-        `${selectedConversation?.name || 'This user'} has been blocked and can no longer contact you.`,
-      );
+      setSafetyFeedback({
+        title: t('chats.safetyMenu.blockedTitle'),
+        message: t('chats.safetyMenu.blockedMessage', { name: partnerName }),
+      });
     } catch (error) {
+      const localized = error
+        ? getLocalizedErrorMessage(error, t)
+        : t('chats.safetyMenu.blockFailed');
       setSafetyError(
-        error instanceof Error ? error.message : 'Unable to block user right now.',
+        localized && localized !== t('errors.generalError')
+          ? localized
+          : t('chats.safetyMenu.blockFailed'),
       );
     } finally {
       setIsSafetySubmitting(false);
@@ -734,18 +747,8 @@ export default function ChatScreen({
 
   const handleBlockFromChat = () => {
     if (!selectedConversation?.partnerId || isSafetySubmitting) return;
-    Alert.alert(
-      'Block User',
-      `Block ${selectedConversation.name}? They will no longer see your profile, message, or call you. You can manage blocked users in Settings.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: () => void performBlock(),
-        },
-      ],
-    );
+    setSafetyError(null);
+    setSafetyModalView('confirmBlock');
   };
 
   const handleSubmitReportFromChat = async () => {
@@ -760,18 +763,74 @@ export default function ChatScreen({
         reportDetails.trim() || 'Reported from chat conversation',
       );
       closeSafetyMenu();
-      Alert.alert(
-        'Report Submitted',
-        'Thank you. Our safety team will review this report.',
-      );
+      setSafetyFeedback({
+        title: t('chats.safetyMenu.reportSubmittedTitle'),
+        message: t('chats.safetyMenu.reportSubmittedMessage'),
+      });
     } catch (error) {
+      const localized = error
+        ? getLocalizedErrorMessage(error, t)
+        : t('chats.safetyMenu.reportFailed');
       setSafetyError(
-        error instanceof Error ? error.message : 'Unable to submit report right now.',
+        localized && localized !== t('errors.generalError')
+          ? localized
+          : t('chats.safetyMenu.reportFailed'),
       );
     } finally {
       setIsSafetySubmitting(false);
     }
   };
+
+  const safetyFeedbackModal = (
+    <Modal
+      visible={Boolean(safetyFeedback)}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setSafetyFeedback(null)}
+    >
+      <View
+        style={[
+          styles.safetyModalOverlay,
+          isDark && { backgroundColor: 'rgba(0, 0, 0, 0.72)' },
+        ]}
+      >
+        <View
+          style={[
+            styles.safetyModalCard,
+            isDark && {
+              backgroundColor: theme.modalBackground,
+              borderWidth: 1,
+              borderColor: theme.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.safetyModalTitle, isDark && { color: theme.text }]}>
+            {safetyFeedback?.title}
+          </Text>
+          <Text
+            style={[
+              styles.safetyModalSubtitle,
+              isDark && { color: theme.textSecondary },
+            ]}
+          >
+            {safetyFeedback?.message}
+          </Text>
+          <TouchableOpacity
+            style={[
+              styles.safetyCancelBtn,
+              { backgroundColor: theme.primaryButton },
+            ]}
+            onPress={() => setSafetyFeedback(null)}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.safetyCancelText, { color: '#000000' }]}>
+              {t('common.ok')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
 
   // RENDER DETAILED CHAT VIEW (WITH BACK NAVIGATION)
   if (selectedConversation) {
@@ -820,7 +879,7 @@ export default function ChatScreen({
                     onPress={() => void handleStartCall('audio')}
                     disabled={isCalling}
                   >
-                    <Ionicons name="call-outline" size={22} color="#111827" />
+                    <Ionicons name="call-outline" size={22} color={isDark ? '#FFFFFF' : '#111827'} />
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.headerActionBtn, isCalling && { opacity: 0.5 }]}
@@ -830,7 +889,7 @@ export default function ChatScreen({
                     onPress={() => void handleStartCall('video')}
                     disabled={isCalling}
                   >
-                    <Ionicons name="videocam-outline" size={24} color="#111827" />
+                    <Ionicons name="videocam-outline" size={24} color={isDark ? '#FFFFFF' : '#111827'} />
                   </TouchableOpacity>
                 </>
               ) : null}
@@ -845,7 +904,7 @@ export default function ChatScreen({
                   setShowSafetyMenu(true);
                 }}
               >
-                <Ionicons name="ellipsis-vertical" size={20} color="#111827" />
+                <Ionicons name="ellipsis-vertical" size={20}  color={isDark ? '#FFFFFF' : '#111827'} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1100,47 +1159,114 @@ export default function ChatScreen({
             animationType="fade"
             onRequestClose={closeSafetyMenu}
           >
-            <View style={styles.safetyModalOverlay}>
-              <View style={styles.safetyModalCard}>
+            <View
+              style={[
+                styles.safetyModalOverlay,
+                isDark && { backgroundColor: 'rgba(0, 0, 0, 0.72)' },
+              ]}
+            >
+              <View
+                style={[
+                  styles.safetyModalCard,
+                  isDark && {
+                    backgroundColor: theme.modalBackground,
+                    borderWidth: 1,
+                    borderColor: theme.cardBorder,
+                  },
+                ]}
+              >
                 {safetyModalView === 'menu' ? (
                   <>
-                    <Text style={styles.safetyModalTitle}>
-                      Manage Conversation
+                    <Text
+                      style={[
+                        styles.safetyModalTitle,
+                        isDark && { color: theme.text },
+                      ]}
+                    >
+                      {t('chats.safetyMenu.title')}
                     </Text>
-                    <Text style={styles.safetyModalSubtitle}>
-                      Choose an action for {selectedConversation.name}
+                    <Text
+                      style={[
+                        styles.safetyModalSubtitle,
+                        isDark && { color: theme.textSecondary },
+                      ]}
+                    >
+                      {t('chats.safetyMenu.subtitle', {
+                        name: selectedConversation.name,
+                      })}
                     </Text>
 
                     {safetyError ? (
-                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                      <Text
+                        style={[
+                          styles.safetyErrorText,
+                          isDark && { color: '#F87171' },
+                        ]}
+                      >
+                        {safetyError}
+                      </Text>
                     ) : null}
 
                     {selectedConversation.isMatched && selectedConversation.matchId ? (
                       <TouchableOpacity
-                        style={styles.safetyMenuBtn}
+                        style={[
+                          styles.safetyMenuBtn,
+                          isDark && {
+                            backgroundColor: theme.cardSecondary,
+                            borderColor: theme.cardBorder,
+                          },
+                        ]}
                         onPress={handleUnmatchFromChat}
                         disabled={isSafetySubmitting}
                         activeOpacity={0.75}
                       >
                         <Ionicons name="heart-dislike-outline" size={20} color="#F59E0B" />
-                        <Text style={styles.safetyMenuBtnText}>Unmatch</Text>
+                        <Text
+                          style={[
+                            styles.safetyMenuBtnText,
+                            isDark && { color: theme.text },
+                          ]}
+                        >
+                          {t('chats.safetyMenu.unmatch')}
+                        </Text>
                       </TouchableOpacity>
                     ) : null}
 
                     <TouchableOpacity
-                      style={styles.safetyMenuBtn}
+                      style={[
+                        styles.safetyMenuBtn,
+                        isDark && {
+                          backgroundColor: theme.cardSecondary,
+                          borderColor: theme.cardBorder,
+                        },
+                      ]}
                       onPress={handleBlockFromChat}
                       disabled={isSafetySubmitting}
                       activeOpacity={0.75}
                     >
-                      <Ionicons name="ban-outline" size={20} color="#DC2626" />
-                      <Text style={[styles.safetyMenuBtnText, { color: '#DC2626' }]}>
-                        Block User
+                      <Ionicons
+                        name="ban-outline"
+                        size={20}
+                        color={isDark ? '#F87171' : '#DC2626'}
+                      />
+                      <Text
+                        style={[
+                          styles.safetyMenuBtnText,
+                          { color: isDark ? '#F87171' : '#DC2626' },
+                        ]}
+                      >
+                        {t('chats.safetyMenu.blockUser')}
                       </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.safetyMenuBtn}
+                      style={[
+                        styles.safetyMenuBtn,
+                        isDark && {
+                          backgroundColor: theme.cardSecondary,
+                          borderColor: theme.cardBorder,
+                        },
+                      ]}
                       onPress={() => {
                         setSafetyError(null);
                         setSafetyModalView('report');
@@ -1148,35 +1274,168 @@ export default function ChatScreen({
                       disabled={isSafetySubmitting}
                       activeOpacity={0.75}
                     >
-                      <Ionicons name="flag-outline" size={20} color="#EF4444" />
-                      <Text style={[styles.safetyMenuBtnText, { color: '#EF4444' }]}>
-                        Report User
+                      <Ionicons
+                        name="flag-outline"
+                        size={20}
+                        color={isDark ? '#F87171' : '#EF4444'}
+                      />
+                      <Text
+                        style={[
+                          styles.safetyMenuBtnText,
+                          { color: isDark ? '#F87171' : '#EF4444' },
+                        ]}
+                      >
+                        {t('chats.safetyMenu.reportUser')}
                       </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.safetyCancelBtn}
+                      style={[
+                        styles.safetyCancelBtn,
+                        isDark && {
+                          backgroundColor: theme.cardSecondary,
+                          borderWidth: 1,
+                          borderColor: theme.cardBorder,
+                        },
+                      ]}
                       onPress={closeSafetyMenu}
                       disabled={isSafetySubmitting}
                       activeOpacity={0.75}
                     >
-                      <Text style={styles.safetyCancelText}>Cancel</Text>
+                      <Text
+                        style={[
+                          styles.safetyCancelText,
+                          isDark && { color: theme.text },
+                        ]}
+                      >
+                        {t('common.cancel')}
+                      </Text>
                     </TouchableOpacity>
+                  </>
+                ) : safetyModalView === 'confirmBlock' ||
+                  safetyModalView === 'confirmUnmatch' ? (
+                  <>
+                    <Text
+                      style={[
+                        styles.safetyModalTitle,
+                        isDark && { color: theme.text },
+                      ]}
+                    >
+                      {safetyModalView === 'confirmBlock'
+                        ? t('chats.safetyMenu.blockConfirmTitle')
+                        : t('chats.safetyMenu.unmatchConfirmTitle')}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.safetyModalSubtitle,
+                        isDark && { color: theme.textSecondary },
+                      ]}
+                    >
+                      {safetyModalView === 'confirmBlock'
+                        ? t('chats.safetyMenu.blockConfirmMessage', {
+                            name: selectedConversation.name,
+                          })
+                        : t('chats.safetyMenu.unmatchConfirmMessage', {
+                            name: selectedConversation.name,
+                          })}
+                    </Text>
+
+                    {safetyError ? (
+                      <Text
+                        style={[
+                          styles.safetyErrorText,
+                          isDark && { color: '#F87171' },
+                        ]}
+                      >
+                        {safetyError}
+                      </Text>
+                    ) : null}
+
+                    <View style={styles.reportActionsRow}>
+                      <TouchableOpacity
+                        style={[
+                          styles.reportBackBtn,
+                          isDark && {
+                            backgroundColor: theme.cardSecondary,
+                            borderWidth: 1,
+                            borderColor: theme.cardBorder,
+                          },
+                        ]}
+                        onPress={() => {
+                          setSafetyError(null);
+                          setSafetyModalView('menu');
+                        }}
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text
+                          style={[
+                            styles.safetyCancelText,
+                            isDark && { color: theme.text },
+                          ]}
+                        >
+                          {t('common.cancel')}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.reportSubmitBtn,
+                          isSafetySubmitting && { opacity: 0.6 },
+                        ]}
+                        onPress={() =>
+                          void (safetyModalView === 'confirmBlock'
+                            ? performBlock()
+                            : performUnmatch())
+                        }
+                        disabled={isSafetySubmitting}
+                      >
+                        <Text style={styles.reportSubmitText}>
+                          {isSafetySubmitting
+                            ? t('chats.safetyMenu.submitting')
+                            : safetyModalView === 'confirmBlock'
+                              ? t('chats.safetyMenu.blockAction')
+                              : t('chats.safetyMenu.unmatch')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </>
                 ) : (
                   <>
-                    <Text style={styles.safetyModalTitle}>
-                      Report {selectedConversation.name}
+                    <Text
+                      style={[
+                        styles.safetyModalTitle,
+                        isDark && { color: theme.text },
+                      ]}
+                    >
+                      {t('chats.safetyMenu.reportTitle', {
+                        name: selectedConversation.name,
+                      })}
                     </Text>
-                    <Text style={styles.safetyModalSubtitle}>
-                      Select a reason and share optional details with our safety team.
+                    <Text
+                      style={[
+                        styles.safetyModalSubtitle,
+                        isDark && { color: theme.textSecondary },
+                      ]}
+                    >
+                      {t('chats.safetyMenu.reportSubtitle')}
                     </Text>
 
                     {[
-                      { value: 'harassment', label: 'Harassment or abusive behavior' },
-                      { value: 'inappropriate_content', label: 'Inappropriate content' },
-                      { value: 'fake_profile', label: 'Fake profile or scam' },
-                      { value: 'spam', label: 'Spam or solicitation' },
+                      {
+                        value: 'harassment',
+                        label: t('chats.safetyMenu.reasons.harassment'),
+                      },
+                      {
+                        value: 'inappropriate_content',
+                        label: t('chats.safetyMenu.reasons.inappropriateContent'),
+                      },
+                      {
+                        value: 'fake_profile',
+                        label: t('chats.safetyMenu.reasons.fakeProfile'),
+                      },
+                      {
+                        value: 'spam',
+                        label: t('chats.safetyMenu.reasons.spam'),
+                      },
                     ].map((opt) => {
                       const active = reportReason === opt.value;
                       return (
@@ -1184,7 +1443,16 @@ export default function ChatScreen({
                           key={opt.value}
                           style={[
                             styles.reportReasonOption,
+                            isDark && {
+                              backgroundColor: theme.cardSecondary,
+                              borderColor: theme.cardBorder,
+                            },
                             active && styles.reportReasonOptionActive,
+                            active &&
+                              isDark && {
+                                backgroundColor: '#0F292B',
+                                borderColor: '#2DD4BF',
+                              },
                           ]}
                           onPress={() => setReportReason(opt.value)}
                           activeOpacity={0.75}
@@ -1192,12 +1460,22 @@ export default function ChatScreen({
                           <Ionicons
                             name={active ? 'radio-button-on' : 'radio-button-off'}
                             size={18}
-                            color={active ? '#0D7A74' : '#9CA3AF'}
+                            color={
+                              active
+                                ? isDark
+                                  ? '#2DD4BF'
+                                  : '#0D7A74'
+                                : '#9CA3AF'
+                            }
                           />
                           <Text
                             style={[
                               styles.reportReasonText,
-                              active && { color: '#0F172A', fontWeight: '600' },
+                              isDark && { color: theme.textSecondary },
+                              active && {
+                                color: isDark ? '#FFFFFF' : '#0F172A',
+                                fontWeight: '600',
+                              },
                             ]}
                           >
                             {opt.label}
@@ -1207,8 +1485,15 @@ export default function ChatScreen({
                     })}
 
                     <TextInput
-                      style={styles.reportDetailsInput}
-                      placeholder="Optional details (what happened?)"
+                      style={[
+                        styles.reportDetailsInput,
+                        isDark && {
+                          backgroundColor: theme.inputBackground,
+                          borderColor: theme.inputBorder,
+                          color: theme.text,
+                        },
+                      ]}
+                      placeholder={t('chats.safetyMenu.reportDetailsPlaceholder')}
                       placeholderTextColor="#9CA3AF"
                       value={reportDetails}
                       onChangeText={setReportDetails}
@@ -1217,19 +1502,40 @@ export default function ChatScreen({
                     />
 
                     {safetyError ? (
-                      <Text style={styles.safetyErrorText}>{safetyError}</Text>
+                      <Text
+                        style={[
+                          styles.safetyErrorText,
+                          isDark && { color: '#F87171' },
+                        ]}
+                      >
+                        {safetyError}
+                      </Text>
                     ) : null}
 
                     <View style={styles.reportActionsRow}>
                       <TouchableOpacity
-                        style={styles.reportBackBtn}
+                        style={[
+                          styles.reportBackBtn,
+                          isDark && {
+                            backgroundColor: theme.cardSecondary,
+                            borderWidth: 1,
+                            borderColor: theme.cardBorder,
+                          },
+                        ]}
                         onPress={() => {
                           setSafetyError(null);
                           setSafetyModalView('menu');
                         }}
                         disabled={isSafetySubmitting}
                       >
-                        <Text style={styles.safetyCancelText}>Back</Text>
+                        <Text
+                          style={[
+                            styles.safetyCancelText,
+                            isDark && { color: theme.text },
+                          ]}
+                        >
+                          {t('common.back')}
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[
@@ -1240,7 +1546,9 @@ export default function ChatScreen({
                         disabled={isSafetySubmitting}
                       >
                         <Text style={styles.reportSubmitText}>
-                          {isSafetySubmitting ? 'Submitting...' : 'Submit Report'}
+                          {isSafetySubmitting
+                            ? t('chats.safetyMenu.submitting')
+                            : t('chats.safetyMenu.submitReport')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -1249,6 +1557,7 @@ export default function ChatScreen({
               </View>
             </View>
           </Modal>
+          {safetyFeedbackModal}
         </View>
       </SafeAreaView>
     );
@@ -1597,6 +1906,7 @@ export default function ChatScreen({
         )}
 
         {showTabBar && <CustomTabBar />}
+        {safetyFeedbackModal}
       </View>
     </SafeAreaView>
   );

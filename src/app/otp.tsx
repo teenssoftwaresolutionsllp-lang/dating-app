@@ -266,7 +266,7 @@ export default function OtpScreen() {
   const handleVerify = async () => {
     if (isVerifying) return;
     if (!complete) {
-      setError(t("auth.otp.invalidOtp"));
+      setError(t("auth.otp.otpRequired"));
       triggerShake();
       return;
     }

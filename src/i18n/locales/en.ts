@@ -179,7 +179,8 @@ export const en = {
       "title": "Breaking up before the first date? 🥺",
       "message": "We haven't even introduced you to anyone yet! Walking out now wipes your profile completely. Give love one more minute?",
       "stay": "Stay",
-      "leave": "Leave"
+      "leave": "Leave",
+      "leaveFailed": "Unable to delete your setup right now. Please try again."
     },
     "languageSelection": {
       "title": "Set Your Display Language",
@@ -392,7 +393,8 @@ export const en = {
         "interestsTitle": "Partner Interests",
         "interestsError": "Please select at least one interest",
         "selectReligionTitle": "Select Partner Religion / Community",
-        "anywhere": "Any Where"
+        "anywhere": "Any Where",
+        "preferredDistance": "Maximum Distance: {{value}}"
       },
       "verification": {
         "title": "Selfie Verification",
@@ -523,7 +525,11 @@ export const en = {
       "resendOtp": "Resend OTP",
       "sentTo": "We have sent OTP to {{phone}}",
       "verifyButton": "Verify",
-      "invalidOtp": "Invalid OTP",
+      "invalidOtp": "Invalid OTP.",
+      "otpRequired": "Please enter the OTP.",
+      "attemptsExceeded": "OTP attempts exceeded. Please request a new OTP.",
+      "expired": "OTP expired. Please request a new OTP.",
+      "cooldownWait": "Please wait {{seconds}} seconds before requesting another OTP.",
       "missingPhone": "Phone number is missing",
       "resendFailed": "Failed to resend OTP. Please try again.",
       "resendSuccess": "OTP has been resent successfully.",
@@ -624,7 +630,40 @@ export const en = {
     "callFailed": "Call Failed",
     "audioCall": "Audio Call",
     "videoCallAction": "Video Call",
-    "today": "Today"
+    "today": "Today",
+    "safetyMenu": {
+      "title": "Manage Conversation",
+      "subtitle": "Choose an action for {{name}}",
+      "unmatch": "Unmatch",
+      "blockUser": "Block User",
+      "reportUser": "Report User",
+      "reportTitle": "Report {{name}}",
+      "reportSubtitle": "Select a reason and share optional details with our safety team.",
+      "reasons": {
+        "harassment": "Harassment or abusive behavior",
+        "inappropriateContent": "Inappropriate content",
+        "fakeProfile": "Fake profile or scam",
+        "spam": "Spam or solicitation"
+      },
+      "reportDetailsPlaceholder": "Optional details (what happened?)",
+      "submitting": "Submitting...",
+      "submitReport": "Submit Report",
+      "unmatchConfirmTitle": "Unmatch User",
+      "unmatchConfirmMessage": "Are you sure you want to unmatch with {{name}}? This conversation will be removed.",
+      "unmatchedTitle": "Unmatched",
+      "unmatchedMessage": "You have unmatched with {{name}}.",
+      "unmatchFailed": "Unable to unmatch right now.",
+      "blockConfirmTitle": "Block User",
+      "blockConfirmMessage": "Block {{name}}? They will no longer see your profile, message, or call you. You can manage blocked users in Settings.",
+      "blockAction": "Block",
+      "blockedTitle": "User Blocked",
+      "blockedMessage": "{{name}} has been blocked and can no longer contact you.",
+      "blockFailed": "Unable to block user right now.",
+      "reportSubmittedTitle": "Report Submitted",
+      "reportSubmittedMessage": "Thank you. Our safety team will review this report.",
+      "reportFailed": "Unable to submit report right now.",
+      "thisUser": "this user"
+    }
   },
   "likes": {
     "title": "Likes",
@@ -674,6 +713,9 @@ export const en = {
     "ageRange": "Age Range",
     "maxDistance": "Maximum Distance",
     "withinDistance": "Within {{distance}} km",
+    "distanceKm": "{{distance}} km",
+    "distancePlusKm": "50+ km",
+    "distanceAnywhere": "50+ km (Anywhere)",
     "religionPreference": "Religion Preference",
     "openToAll": "Open to all",
     "preferredInterests": "Preferred Partner Interests",
@@ -1058,7 +1100,10 @@ export const en = {
     "atLeastOnePhoto": "Please add at least 1 profile photo to continue.",
     "phoneInvalid": "Please enter a valid 10-digit mobile number.",
     "otpSendFailed": "Failed to send OTP. Please try again.",
-    "invalidOtp": "Invalid OTP. Please enter the correct code.",
+    "invalidOtp": "Invalid OTP.",
+    "otpAttemptsExceeded": "OTP attempts exceeded. Please request a new OTP.",
+    "otpExpired": "OTP expired. Please request a new OTP.",
+    "otpCooldownWait": "Please wait {{seconds}} seconds before requesting another OTP.",
     "otpResendFailed": "Failed to resend OTP. Please try again.",
     "callFailed": "Could not initiate call. Please try again.",
     "callFailedTitle": "Call Failed",

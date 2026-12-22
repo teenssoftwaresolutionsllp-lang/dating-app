@@ -502,14 +502,37 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   if (typeof err === "string") {
     msg = err;
   } else if (err && typeof err === "object") {
-    code = (err as any).code || (err as any)?.response?.data?.code || "";
-    msg = (err as any).message || (err as any)?.response?.data?.message || "";
+    code =
+      (err as any).code ||
+      (err as any)?.data?.code ||
+      (err as any)?.response?.data?.code ||
+      "";
+    msg =
+      (err as any).rawMessage ||
+      (err as any).message ||
+      (err as any)?.data?.message ||
+      (err as any)?.response?.data?.message ||
+      "";
   }
 
   const trimmed = msg.trim();
   const lower = trimmed.toLowerCase();
+  const extractCooldownSeconds = () => {
+    const rawSec =
+      (err as any)?.remainingSeconds ??
+      (err as any)?.data?.remainingSeconds ??
+      (err as any)?.data?.errors?.remainingSeconds ??
+      trimmed.match(/(\d+)\s*second/i)?.[1];
+    return rawSec !== undefined && rawSec !== null ? String(rawSec) : "30";
+  };
 
   // 1. Direct Error Codes (from AI validator / backend)
+  if (code === "INVALID_OTP") return activeT("errors.invalidOtp");
+  if (code === "OTP_MAX_ATTEMPTS_EXCEEDED") return activeT("errors.otpAttemptsExceeded");
+  if (code === "OTP_EXPIRED" || code === "OTP_NOT_FOUND") return activeT("errors.otpExpired");
+  if (code === "OTP_COOLDOWN_ACTIVE") {
+    return activeT("errors.otpCooldownWait", { seconds: extractCooldownSeconds() });
+  }
   if (code === "NO_FACE_DETECTED") return activeT("errors.noFaceDetected");
   if (code === "FACE_MISMATCH" || code === "MAIN_PROFILE_MISMATCH") return activeT("errors.faceMismatch");
   if (code === "GROUP_PHOTO_NOT_ALLOWED") return activeT("errors.groupPhotoNotAllowed");
@@ -762,6 +785,25 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   }
   if (lower.includes("phone") && lower.includes("missing")) {
     return activeT("auth.otp.missingPhone");
+  }
+  if (
+    lower.includes("maximum otp attempts") ||
+    lower.includes("otp attempts exceeded") ||
+    (lower.includes("otp") && lower.includes("attempt") && (lower.includes("exceeded") || lower.includes("limit")))
+  ) {
+    return activeT("errors.otpAttemptsExceeded");
+  }
+  if (
+    (lower.includes("otp") && lower.includes("expired")) ||
+    lower.includes("no active otp")
+  ) {
+    return activeT("errors.otpExpired");
+  }
+  if (
+    lower.includes("before requesting another otp") ||
+    lower.includes("before requesting a new otp")
+  ) {
+    return activeT("errors.otpCooldownWait", { seconds: extractCooldownSeconds() });
   }
   if (lower.includes("invalid otp") || lower.includes("4 digits required") || lower.includes("otp format")) {
     return activeT("errors.invalidOtp");
