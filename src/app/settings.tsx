@@ -204,7 +204,7 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={[styles.cardItem, { backgroundColor: isDark ? '#16191E' : '#FFFFFF', borderColor: isDark ? '#262A32' : '#EFF2F5' }]}
             activeOpacity={0.75}
-            onPress={() => setShowHelpModal(true)}
+            onPress={() => router.push("/help-center")}
           >
             <View style={styles.cardLeft}>
               <View style={styles.iconContainer}>
