@@ -22,11 +22,6 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
-import {
-  getNearbyUsers,
-  getMyProfile,
-  updateDatingPreferences,
-} from "@/services/profileApi";
 
 interface SectionImageItem {
   id: string;
@@ -36,7 +31,6 @@ interface SectionImageItem {
   subtitle?: string;
   badgeText?: string;
   badgeType?: "active" | "distance" | "match" | "interest";
-  isOnline?: boolean;
 }
 
 export default function ViewAllScreen() {
@@ -51,8 +45,6 @@ export default function ViewAllScreen() {
   );
   const [items, setItems] = useState<SectionImageItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [radiusKm, setRadiusKm] = useState(50);
-  const [isRadiusSaving, setIsRadiusSaving] = useState(false);
 
   React.useEffect(() => {
     let isMounted = true;
@@ -65,37 +57,13 @@ export default function ViewAllScreen() {
       recently_active: "recentlyActive",
     };
 
-    const loadItems = async () => {
-      if (sectionId === "near_you") {
-        const profile = await getMyProfile();
-        const savedRadius = Number(profile?.datingPreferences?.maxDistanceKm);
-        const nextRadius = [1, 5, 10, 25, 50].includes(savedRadius)
-          ? savedRadius
-          : 50;
-        setRadiusKm(nextRadius);
-        const users = await getNearbyUsers(nextRadius);
+    void getPeopleCategories()
+      .then((categories) => {
         if (!isMounted) return;
+        const categoryKey = sectionKeys[sectionId] ?? "active";
+        const users = categories?.[categoryKey] ?? [];
         setItems(
-          users.map((user) => ({
-            id: user.userId,
-            name: user.name,
-            age: user.age,
-            image: user.image,
-            subtitle: user.city || undefined,
-            badgeText: user.distanceLabel,
-            badgeType: "distance",
-            isOnline: user.isOnline,
-          })),
-        );
-        return;
-      }
-
-      const categories = await getPeopleCategories();
-      if (!isMounted) return;
-      const categoryKey = sectionKeys[sectionId] ?? "active";
-      const users = categories?.[categoryKey] ?? [];
-      setItems(
-        users.map((user: CategoryUser) => {
+          users.map((user: CategoryUser) => {
             let subtitle: string | undefined;
             let badgeText: string | undefined;
             let badgeType: SectionImageItem["badgeType"];
@@ -123,22 +91,17 @@ export default function ViewAllScreen() {
               subtitle = user.timeAgo || undefined;
             }
 
-          return {
-            id: user.id,
-            name: user.name,
-            age: user.age,
-            image: user.image,
-            subtitle,
-            badgeText,
-            badgeType,
-          };
-        }),
-      );
-    };
-
-    void loadItems()
-      .catch(() => {
-        if (isMounted) setItems([]);
+            return {
+              id: user.id,
+              name: user.name,
+              age: user.age,
+              image: user.image,
+              subtitle,
+              badgeText,
+              badgeType,
+            };
+          }),
+        );
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -147,7 +110,7 @@ export default function ViewAllScreen() {
     return () => {
       isMounted = false;
     };
-  }, [sectionId, radiusKm]);
+  }, [sectionId]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
@@ -169,48 +132,6 @@ export default function ViewAllScreen() {
           </View>
           <View style={{ width: 40 }} />
         </View>
-
-        {sectionId === "near_you" && (
-          <View style={styles.radiusRow}>
-            <Text style={[styles.radiusLabel, { color: theme.subtext }]}>Distance</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.radiusChips}
-            >
-              {[1, 5, 10, 25, 50].map((option) => {
-                const active = radiusKm === option;
-                return (
-                  <TouchableOpacity
-                    key={option}
-                    style={[
-                      styles.radiusChip,
-                      { borderColor: isDark ? "#475569" : "#D8F3F7" },
-                      active && styles.radiusChipActive,
-                    ]}
-                    disabled={isRadiusSaving}
-                    onPress={() => {
-                      if (option === radiusKm) return;
-                      setRadiusKm(option);
-                      setIsRadiusSaving(true);
-                      void updateDatingPreferences({ maxDistanceKm: option })
-                        .finally(() => setIsRadiusSaving(false));
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.radiusChipText,
-                        { color: active ? "#FFFFFF" : theme.text },
-                      ]}
-                    >
-                      {option} km
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
 
         {/* Section Images Grid */}
         <ScrollView
@@ -345,37 +266,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#6B7280",
     marginTop: 2,
-  },
-  radiusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 10,
-  },
-  radiusLabel: {
-    fontFamily: "DM_Sans_600SemiBold",
-    fontSize: 12,
-    marginRight: 8,
-  },
-  radiusChips: {
-    gap: 6,
-  },
-  radiusChip: {
-    height: 32,
-    minWidth: 54,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radiusChipActive: {
-    backgroundColor: "#00A9BE",
-    borderColor: "#00A9BE",
-  },
-  radiusChipText: {
-    fontFamily: "DM_Sans_600SemiBold",
-    fontSize: 12,
   },
   gridContainer: {
     paddingHorizontal: 16,
