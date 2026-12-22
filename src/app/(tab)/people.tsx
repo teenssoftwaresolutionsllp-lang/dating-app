@@ -1,4 +1,5 @@
 import React from "react";
+import * as Location from "expo-location";
 import {
   View,
   Text,
@@ -10,6 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { HeaderStatusBar } from "@/components/HeaderStatusBar";
+import { useTranslation } from "react-i18next";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { formatApiImageUrl } from "@/services/api";
 import {
@@ -20,6 +22,23 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
+import { useTheme } from "@/hooks/use-theme";
+import {
+  getProfessionLabel,
+  getReligionLabel,
+  formatInterestsListLabel,
+  formatTimeAgoLabel,
+  formatDistanceBadgeLabel,
+} from "@/utils/localizationHelpers";
+import {
+  getCurrentLocationStatus,
+  getNearbyUsers,
+  setLocationSharing,
+  updateCurrentLocation,
+  type NearbyUser,
+  getMyProfile,
+  updateDatingPreferences,
+} from "@/services/profileApi";
 
 interface PeopleScreenProps {
   showTabBar?: boolean;
@@ -30,17 +49,25 @@ export default function PeopleScreen({
   showTabBar = true,
   showHeaderBar = true,
 }: PeopleScreenProps = {}) {
+  const theme = useTheme();
+  const isDark = theme.isDark;
+  const { t } = useTranslation();
   const [categories, setCategories] =
     React.useState<PeopleCategoriesResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [selectedProfile, setSelectedProfile] =
     React.useState<PeopleProfilePreview | null>(null);
+  const [nearbyUsers, setNearbyUsers] = React.useState<NearbyUser[]>([]);
+  const [locationEnabled, setLocationEnabled] = React.useState(false);
+  const [isLocationLoading, setIsLocationLoading] = React.useState(false);
+  const [radiusKm, setRadiusKm] = React.useState(50);
+  const [isRadiusLoading, setIsRadiusLoading] = React.useState(false);
 
   const openProfile = (
     user: {
       id: string;
       name: string;
-      age: number;
+      age: number | null;
       image?: { uri: string };
     },
     subtitle?: string,
@@ -60,7 +87,70 @@ export default function PeopleScreen({
         setCategories(res);
       })
       .finally(() => setIsLoading(false));
+
+    Promise.all([
+      getCurrentLocationStatus(),
+      getMyProfile(),
+    ])
+      .then(([status, profile]) => {
+        const savedRadius = Number(profile?.datingPreferences?.maxDistanceKm);
+        const nextRadius = [1, 5, 10, 25, 50].includes(savedRadius)
+          ? savedRadius
+          : 50;
+        setRadiusKm(nextRadius);
+        setLocationEnabled(status.sharingEnabled && status.isFresh);
+        if (status.sharingEnabled && status.isFresh) {
+          getNearbyUsers(nextRadius).then(setNearbyUsers).catch(() => setNearbyUsers([]));
+        }
+      })
+      .catch(() => setLocationEnabled(false));
   }, []);
+
+  const enableLocation = async () => {
+    setIsLocationLoading(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        setLocationEnabled(false);
+        await setLocationSharing(false);
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      await updateCurrentLocation(
+        position.coords.latitude,
+        position.coords.longitude,
+        position.coords.accuracy ?? undefined,
+      );
+      setLocationEnabled(true);
+      const users = await getNearbyUsers(radiusKm);
+      setNearbyUsers(users);
+    } catch {
+      setLocationEnabled(false);
+      await setLocationSharing(false).catch(() => undefined);
+    } finally {
+      setIsLocationLoading(false);
+    }
+  };
+
+  const changeRadius = async (nextRadius: number) => {
+    if (isRadiusLoading || nextRadius === radiusKm) return;
+    setRadiusKm(nextRadius);
+    setIsRadiusLoading(true);
+    try {
+      await updateDatingPreferences({ maxDistanceKm: nextRadius });
+      if (locationEnabled) {
+        const users = await getNearbyUsers(nextRadius);
+        setNearbyUsers(users);
+      }
+    } catch {
+      // Keep the selected radius visible for the current screen even if saving fails.
+    } finally {
+      setIsRadiusLoading(false);
+    }
+  };
 
   const navigateToViewAll = (sectionId: string, title: string) => {
     router.push({
@@ -70,13 +160,13 @@ export default function PeopleScreen({
   };
 
   const emptyMessage = isLoading
-    ? "Loading people..."
+    ? t('people.loadingPeople')
     : categories
-      ? "No matching people right now"
-      : "People could not be loaded";
+      ? t('people.noMatchingPeople')
+      : t('people.noMatchingPeople');
   const renderEmptyMessage = (users: unknown[]) =>
     users.length === 0 ? (
-      <Text style={styles.emptyListText}>{emptyMessage}</Text>
+      <Text style={[styles.emptyListText, { color: theme.subtext }]}>{emptyMessage}</Text>
     ) : null;
 
   const activeUsers = (categories?.active ?? []).map((u) => ({
@@ -87,14 +177,17 @@ export default function PeopleScreen({
     isOnline: u.isOnline,
   }));
 
-  const nearYouUsers = (categories?.nearYou ?? []).map((u) => ({
-    id: u.id,
-    name: u.name,
-    age: u.age,
-    location: u.city || u.location,
-    distance: u.distance,
-    image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
-  }));
+  const nearYouUsers = locationEnabled
+    ? nearbyUsers.map((u) => ({
+        id: u.userId,
+        name: u.name,
+        age: u.age,
+        location: u.city || u.distanceLabel,
+        distance: u.distanceLabel,
+        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
+        isOnline: u.isOnline,
+      }))
+    : [];
 
   const youMayLikeUsers = (categories?.youMayLike ?? []).map((u) => ({
     id: u.id,
@@ -130,9 +223,9 @@ export default function PeopleScreen({
   }));
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.mainContainer}>
-        {showHeaderBar && <HeaderStatusBar title="People" />}
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <View style={[styles.mainContainer, { backgroundColor: theme.background }]}>
+        {showHeaderBar && <HeaderStatusBar title={t('people.title')} />}
 
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -140,12 +233,12 @@ export default function PeopleScreen({
         >
           {/* Section 1: Active */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Active</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.active')}</Text>
             <TouchableOpacity
-              onPress={() => navigateToViewAll("active", "Active")}
+              onPress={() => navigateToViewAll("active", t('people.active'))}
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -160,12 +253,12 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.activeUserItem}
                 activeOpacity={0.8}
-                onPress={() => openProfile(user, "Active now")}
+                onPress={() => openProfile(user, t('people.activeNow'))}
               >
                 <View style={styles.avatarBorderRing}>
                   <Image source={user.image} style={styles.activeAvatarImage} />
                 </View>
-                <Text style={styles.userNameText}>
+                <Text style={[styles.userNameText, { color: theme.text }]}>
                   {user.name}, {user.age}
                 </Text>
               </TouchableOpacity>
@@ -174,14 +267,94 @@ export default function PeopleScreen({
 
           {/* Section 2: People Near You */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>People Near You</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.peopleNearYou')}</Text>
             <TouchableOpacity
-              onPress={() => navigateToViewAll("near_you", "People Near You")}
+              onPress={() => navigateToViewAll("near_you", t('people.peopleNearYou'))}
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
+
+          <View style={styles.radiusRow}>
+              <Text style={[styles.radiusLabel, { color: theme.subtext }]}>Distance</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.radiusChips}
+              >
+                {[1, 5, 10, 25, 50].map((option) => {
+                  const active = radiusKm === option;
+                  return (
+                    <TouchableOpacity
+                      key={option}
+                      style={[
+                        styles.radiusChip,
+                        { borderColor: isDark ? "#475569" : "#D8F3F7" },
+                        active && styles.radiusChipActive,
+                      ]}
+                      onPress={() => void changeRadius(option)}
+                      activeOpacity={0.75}
+                      disabled={isRadiusLoading}
+                    >
+                      <Text
+                        style={[
+                          styles.radiusChipText,
+                          { color: active ? "#FFFFFF" : theme.text },
+                        ]}
+                      >
+                        {option} km
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+          </View>
+
+          {!locationEnabled && (
+            <TouchableOpacity
+              style={[
+                styles.locationBanner,
+                {
+                  backgroundColor: isDark ? "#17232B" : "#EAFBFD",
+                  borderColor: isDark ? "#334155" : "#D8F3F7",
+                },
+              ]}
+              activeOpacity={0.85}
+              onPress={enableLocation}
+              disabled={isLocationLoading}
+            >
+              <View style={styles.locationBannerIcon}>
+                <Text style={styles.locationBannerIconText}>⌖</Text>
+              </View>
+              <View style={styles.locationBannerTextWrap}>
+                <Text
+                  style={[
+                    styles.locationBannerTitle,
+                    { color: isDark ? "#F8FAFC" : theme.text },
+                  ]}
+                >
+                  {isLocationLoading ? "Getting your location..." : "Turn on location"}
+                </Text>
+                <Text
+                  style={[
+                    styles.locationBannerSubtitle,
+                    { color: isDark ? "#CBD5E1" : theme.subtext },
+                  ]}
+                >
+                  Allow location access to find people near you
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.locationBannerAction,
+                  { color: isDark ? "#67E8F9" : "#00A9BE" },
+                ]}
+              >
+                Enable
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <ScrollView
             horizontal
@@ -198,19 +371,22 @@ export default function PeopleScreen({
                   openProfile(user, user.location || undefined)
                 }
               >
-                <View style={styles.cardImageContainer}>
+                <View style={[styles.cardImageContainer, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.cardImage} />
+                  {user.isOnline && (
+                    <View style={styles.onlineStatusDot} />
+                  )}
                   <View style={styles.distanceBadge}>
                     <Text style={styles.distanceBadgeText}>
-                      {user.distance}
+                      {formatDistanceBadgeLabel(user.distance)}
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.cardNameText}>
-                  {user.name}, {user.age}
+                <Text style={[styles.cardNameText, { color: theme.text }]}>
+                  {user.name}{typeof user.age === "number" && user.age > 0 ? `, ${user.age}` : ""}
                 </Text>
                 {user.location ? (
-                  <Text style={styles.cardSubtitleText}>{user.location}</Text>
+                  <Text style={[styles.cardSubtitleText, { color: theme.subtext }]}>{user.location}</Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -218,12 +394,12 @@ export default function PeopleScreen({
 
           {/* Section 3: You May Like */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>You May Like</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.youMayLike')}</Text>
             <TouchableOpacity
-              onPress={() => navigateToViewAll("you_may_like", "You May Like")}
+              onPress={() => navigateToViewAll("you_may_like", t('people.youMayLike'))}
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -238,22 +414,29 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.cardItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.profession)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.profession ? getProfessionLabel(user.profession, t) : undefined,
+                  )
+                }
               >
-                <View style={styles.cardImageContainer}>
+                <View style={[styles.cardImageContainer, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.cardImage} />
                   <View style={styles.matchBadge}>
                     <Text style={styles.matchPercentageText}>
                       {user.matchPercentage}%
                     </Text>
-                    <Text style={styles.matchLabelText}>Match</Text>
+                    <Text style={styles.matchLabelText}>{t('common.match')}</Text>
                   </View>
                 </View>
-                <Text style={styles.cardNameText}>
+                <Text style={[styles.cardNameText, { color: theme.text }]}>
                   {user.name}, {user.age}
                 </Text>
                 {user.profession ? (
-                  <Text style={styles.cardSubtitleText}>{user.profession}</Text>
+                  <Text style={[styles.cardSubtitleText, { color: theme.subtext }]}>
+                    {getProfessionLabel(user.profession, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -261,14 +444,14 @@ export default function PeopleScreen({
 
           {/* Section 4: Similar Interest */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Similar Interest</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.similarInterests')}</Text>
             <TouchableOpacity
               onPress={() =>
-                navigateToViewAll("similar_interest", "Similar Interest")
+                navigateToViewAll("similar_interest", t('people.similarInterests'))
               }
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -283,16 +466,23 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.interest)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.interest ? formatInterestsListLabel(user.interest, t) : undefined,
+                  )
+                }
               >
-                <View style={styles.circleAvatarWrapper}>
+                <View style={[styles.circleAvatarWrapper, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
                 </View>
-                <Text style={styles.userNameText}>
+                <Text style={[styles.userNameText, { color: theme.text }]}>
                   {user.name}, {user.age}
                 </Text>
                 {user.interest ? (
-                  <Text style={styles.circleSubtitleText}>{user.interest}</Text>
+                  <Text style={[styles.circleSubtitleText, { color: theme.subtext }]}>
+                    {formatInterestsListLabel(user.interest, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -300,14 +490,14 @@ export default function PeopleScreen({
 
           {/* Section 5: Same Religion */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Same Religion</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.sameReligion')}</Text>
             <TouchableOpacity
               onPress={() =>
-                navigateToViewAll("same_religion", "Same Religion")
+                navigateToViewAll("same_religion", t('people.sameReligion'))
               }
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -322,16 +512,23 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.religion)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.religion ? getReligionLabel(user.religion, t) : undefined,
+                  )
+                }
               >
-                <View style={styles.circleAvatarWrapper}>
+                <View style={[styles.circleAvatarWrapper, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
                 </View>
-                <Text style={styles.userNameText}>
+                <Text style={[styles.userNameText, { color: theme.text }]}>
                   {user.name}, {user.age}
                 </Text>
                 {user.religion ? (
-                  <Text style={styles.circleSubtitleText}>{user.religion}</Text>
+                  <Text style={[styles.circleSubtitleText, { color: theme.subtext }]}>
+                    {getReligionLabel(user.religion, t)}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -339,14 +536,14 @@ export default function PeopleScreen({
 
           {/* Section 6: Recently Active */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recently Active</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.recentlyActive')}</Text>
             <TouchableOpacity
               onPress={() =>
-                navigateToViewAll("recently_active", "Recently Active")
+                navigateToViewAll("recently_active", t('people.recentlyActive'))
               }
               activeOpacity={0.7}
             >
-              <Text style={styles.viewAllText}>View all</Text>
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -361,15 +558,22 @@ export default function PeopleScreen({
                 key={user.id}
                 style={styles.circleUserItem}
                 activeOpacity={0.85}
-                onPress={() => openProfile(user, user.timeAgo)}
+                onPress={() =>
+                  openProfile(
+                    user,
+                    user.timeAgo ? formatTimeAgoLabel(user.timeAgo, t) : undefined,
+                  )
+                }
               >
-                <View style={styles.circleAvatarWrapper}>
+                <View style={[styles.circleAvatarWrapper, isDark && { backgroundColor: '#1E2024' }]}>
                   <Image source={user.image} style={styles.circleAvatarImage} />
                 </View>
-                <Text style={styles.userNameText}>
+                <Text style={[styles.userNameText, { color: theme.text }]}>
                   {user.name}, {user.age}
                 </Text>
-                <Text style={styles.circleSubtitleText}>{user.timeAgo}</Text>
+                <Text style={[styles.circleSubtitleText, { color: theme.subtext }]}>
+                  {formatTimeAgoLabel(user.timeAgo, t)}
+                </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -418,6 +622,38 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#00BCD4",
   },
+  radiusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginBottom: 4,
+  },
+  radiusLabel: {
+    fontFamily: "DM_Sans_600SemiBold",
+    fontSize: 12,
+    marginRight: 8,
+  },
+  radiusChips: {
+    gap: 6,
+  },
+  radiusChip: {
+    height: 32,
+    minWidth: 54,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radiusChipActive: {
+    backgroundColor: "#00A9BE",
+    borderColor: "#00A9BE",
+  },
+  radiusChipText: {
+    fontFamily: "DM_Sans_600SemiBold",
+    fontSize: 12,
+  },
   horizontalList: {
     paddingHorizontal: 16,
     paddingBottom: 6,
@@ -428,6 +664,48 @@ const styles = StyleSheet.create({
     color: "#8E8E93",
     paddingHorizontal: 4,
     paddingVertical: 12,
+  },
+  locationBanner: {
+    marginHorizontal: 20,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: "#EAFBFD",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  locationBannerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#00BCD4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  locationBannerIconText: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  locationBannerTextWrap: {
+    flex: 1,
+    marginHorizontal: 10,
+  },
+  locationBannerTitle: {
+    fontFamily: "DM_Sans_700Bold",
+    fontSize: 14,
+  },
+  locationBannerSubtitle: {
+    fontFamily: "DM_Sans_400Regular",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  locationBannerAction: {
+    color: "#00A9BE",
+    fontFamily: "DM_Sans_700Bold",
+    fontSize: 13,
   },
   /* Active Users Section Styles */
   activeUserItem: {
@@ -518,6 +796,17 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#FFFFFF",
     fontWeight: "600",
+  },
+  onlineStatusDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#00E676",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
   matchBadge: {
     position: "absolute",
