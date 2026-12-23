@@ -27,6 +27,7 @@ import {
 } from "@/components/onboarding";
 import { useTheme } from "@/hooks/use-theme";
 import { resendOtp, verifyOtp, updateUserLanguage } from "@/utils/api";
+import { setOtpCooldown } from "@/utils/otpCooldown";
 import { getAuthState, setUserLoggedIn } from "@/utils/authPersistence";
 import { registerForPushNotifications } from "@/services/notificationService";
 import { classifyError } from "@/utils/errorHandler";
@@ -43,9 +44,23 @@ const RESEND_SECONDS = 30;
 export default function OtpScreen() {
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
-  const { phone } = useLocalSearchParams<{ phone?: string }>();
+  const { phone, remainingCooldown } = useLocalSearchParams<{
+    phone?: string;
+    remainingCooldown?: string;
+  }>();
+  const initialCooldown = (() => {
+    const parsed = Number(remainingCooldown);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : RESEND_SECONDS;
+  })();
   const [code, setCode] = useState<string[]>(Array(OTP_LENGTH).fill(""));
-  const [seconds, setSeconds] = useState(RESEND_SECONDS);
+  const [seconds, setSeconds] = useState(initialCooldown);
+
+  useEffect(() => {
+    const parsed = Number(remainingCooldown);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setSeconds(Math.ceil(parsed));
+    }
+  }, [phone, remainingCooldown]);
   const [error, setError] = useState("");
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -250,8 +265,15 @@ export default function OtpScreen() {
     }
 
     try {
-      await resendOtp(digits, "+91", language);
+      const res = await resendOtp(digits, "+91", language);
+      if (res.data?.resendCooldown) {
+        setSeconds(res.data.resendCooldown);
+      }
     } catch (err: any) {
+      if (typeof err?.remainingSeconds === "number" && err.remainingSeconds > 0) {
+        setSeconds(err.remainingSeconds);
+        setOtpCooldown(digits, err.remainingSeconds);
+      }
       setError(getLocalizedErrorMessage(err, t));
       triggerShake();
     }
@@ -563,7 +585,7 @@ export default function OtpScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      
+
     </View>
   );
 }

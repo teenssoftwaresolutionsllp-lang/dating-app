@@ -182,6 +182,7 @@ export function IncomingCallOverlay() {
           appId: res.appId,
           uid: String(res.uid),
           callType: res.callType,
+          partnerId: callData.callerId || res.callerId || '',
           matchName: callData.callerName,
           matchAvatar: callData.callerAvatar ?? undefined,
           isCaller: 'false',

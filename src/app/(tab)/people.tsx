@@ -13,6 +13,7 @@ import { HeaderStatusBar } from "@/components/HeaderStatusBar";
 import { useTranslation } from "react-i18next";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { formatApiImageUrl } from "@/services/api";
+import { socketService } from "@/services/socketService";
 import {
   getPeopleCategories,
   type PeopleCategoriesResponse,
@@ -67,11 +68,35 @@ export default function PeopleScreen({
   };
 
   React.useEffect(() => {
-    getPeopleCategories()
-      .then((res) => {
-        setCategories(res);
-      })
-      .finally(() => setIsLoading(false));
+    let active = true;
+    const refreshCategories = () => {
+      void getPeopleCategories()
+        .then((res) => {
+          if (active) setCategories(res);
+        })
+        .catch((error) => {
+          console.warn("Failed to refresh People after relationship change:", error);
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+    };
+
+    refreshCategories();
+    const unsubscribe = socketService.onRelationshipChanged(
+      ({ otherUserId, action }) => {
+        if (action === "blocked") {
+          setSelectedProfile((current) =>
+            current?.id === otherUserId ? null : current,
+          );
+        }
+        refreshCategories();
+      },
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const navigateToViewAll = (sectionId: string, title: string) => {

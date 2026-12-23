@@ -13,6 +13,8 @@ import {
   updateAuthTokens,
 } from "./authPersistence";
 import { classifyError } from "./errorHandler";
+import { getOrCreateDeviceId } from "./deviceId";
+import { setOtpCooldown } from "./otpCooldown";
 
 export const getBaseUrl = (): string => {
   // Always prefer an explicitly configured deployed/local backend URL.
@@ -119,9 +121,11 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+  const deviceId = await getOrCreateDeviceId();
 
   const headers: Record<string, string> = {
     "x-client-platform": "react-native",
+    "x-device-id": deviceId,
     ...(options.headers as Record<string, string>),
   };
 
@@ -163,12 +167,32 @@ export async function apiRequest<T>(
       json,
       `Request failed with status ${response.status}`,
     );
-    const classified = classifyError({ message: rawMessage, status: response.status });
+    const remainingSeconds =
+      typeof json?.errors?.remainingSeconds === "number"
+        ? json.errors.remainingSeconds
+        : typeof json?.errors?.retryAfterSeconds === "number"
+          ? json.errors.retryAfterSeconds
+          : undefined;
+    const remainingAttempts =
+      typeof json?.errors?.remainingAttempts === "number"
+        ? json.errors.remainingAttempts
+        : undefined;
+    const classified = classifyError({
+      message: rawMessage,
+      status: response.status,
+      remainingSeconds,
+    });
     const error: any = new Error(classified.userMessage);
     const backendCode =
       json?.code || json?.error?.code || json?.data?.code;
     if (backendCode) {
       error.code = backendCode;
+    }
+    if (remainingSeconds !== undefined) {
+      error.remainingSeconds = remainingSeconds;
+    }
+    if (remainingAttempts !== undefined) {
+      error.remainingAttempts = remainingAttempts;
     }
     error.rawMessage = rawMessage;
     error.status = response.status;
@@ -252,10 +276,12 @@ export async function sendOtp(
   preferredLanguage?: string,
 ): Promise<SendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
-  return apiRequest<SendOtpResponse>("/api/v1/auth/send-otp", {
+  const res = await apiRequest<SendOtpResponse>("/api/v1/auth/send-otp", {
     method: "POST",
     body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
+  setOtpCooldown(cleanedPhone, res.data?.resendCooldown ?? 30);
+  return res;
 }
 
 /**
@@ -267,10 +293,12 @@ export async function resendOtp(
   preferredLanguage?: string,
 ): Promise<ResendOtpResponse> {
   const cleanedPhone = phone.replace(/\D/g, "");
-  return apiRequest<ResendOtpResponse>("/api/v1/auth/resend-otp", {
+  const res = await apiRequest<ResendOtpResponse>("/api/v1/auth/resend-otp", {
     method: "POST",
     body: JSON.stringify({ phone: cleanedPhone, countryCode, preferredLanguage }),
   });
+  setOtpCooldown(cleanedPhone, res.data?.resendCooldown ?? 30);
+  return res;
 }
 
 /**

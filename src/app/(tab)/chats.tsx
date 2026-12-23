@@ -33,6 +33,7 @@ import { callApi, type IncomingCallData, type CallHistoryItem } from '@/services
 import { blockUser, reportUser, unmatchUser } from '@/services/matchApi';
 import { authStorage } from '@/services/authStorage';
 import { rtmChatService } from '@/services/rtmChatService';
+import { socketService } from '@/services/socketService';
 import { getLocalizedErrorMessage, getLocalizedErrorTitle } from '@/utils/localizationHelpers';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -62,6 +63,8 @@ interface SelectedConversation {
       callType?: 'audio' | 'video';
       status?: 'initiated' | 'ringing' | 'accepted' | 'rejected' | 'missed' | 'ended';
       durationSeconds?: number;
+      containsMaskedContact?: boolean;
+      maskReason?: string;
     } | null;
   }[];
 }
@@ -113,6 +116,7 @@ export default function ChatScreen({
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [isLikingPartner, setIsLikingPartner] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
+  const [safetyNotice, setSafetyNotice] = useState<string | null>(null);
   const [selectedCall, setSelectedCall] = useState<CallHistoryItem | null>(null);
   const [inputText, setInputText] = useState('');
   const [isCalling, setIsCalling] = useState(false);
@@ -174,6 +178,7 @@ export default function ChatScreen({
           appId: res.appId,
           uid: String(res.uid),
           callType: type,
+          partnerId,
           matchName:
             targetPartnerName ||
             selectedConversation?.name ||
@@ -277,6 +282,34 @@ export default function ChatScreen({
       setIsLoadingCalls(false);
     }
   }, []);
+
+  useEffect(
+    () =>
+      socketService.onRelationshipChanged(({ otherUserId, action }) => {
+        if (action === 'blocked') {
+          setChats((current) =>
+            current.filter((chat) => chat.partnerId !== otherUserId),
+          );
+          setCalls((current) =>
+            current.filter((call) => call.partnerId !== otherUserId),
+          );
+          setSelectedConversation((current) =>
+            current?.partnerId === otherUserId ? null : current,
+          );
+          setSelectedCall((current) =>
+            current?.partnerId === otherUserId ? null : current,
+          );
+          if (activePartnerIdRef.current === otherUserId) {
+            activePartnerIdRef.current = null;
+            badgeService.setActiveConversation(null, null);
+          }
+        } else {
+          void Promise.all([loadChats(), loadCalls()]);
+        }
+        void badgeService.refresh();
+      }),
+    [loadCalls, loadChats],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -479,9 +512,49 @@ export default function ChatScreen({
 
     void setupRtm();
 
+    const unsubscribeUpdates = rtmChatService.onMessagesUpdated((payload) => {
+      const updates = payload?.updates || [];
+      if (updates.length === 0) return;
+      const updateMap = new Map(updates.map((item) => [item.id, item]));
+
+      setSelectedConversation((current) => {
+        if (!current) return current;
+        let changed = false;
+        const nextMessages = current.messages.map((msg) => {
+          const update = updateMap.get(msg.id);
+          if (!update) return msg;
+          changed = true;
+          return {
+            ...msg,
+            text: update.content,
+            metadata: {
+              ...(msg.metadata || {}),
+              ...(update.metadata || {}),
+            },
+          };
+        });
+        return changed ? { ...current, messages: nextMessages } : current;
+      });
+
+      setChats((prevChats) =>
+        prevChats.map((chat) => {
+          if (payload.conversationId && chat.id !== payload.conversationId) {
+            return chat;
+          }
+          const latestUpdate = updates[updates.length - 1];
+          if (!latestUpdate) return chat;
+          return {
+            ...chat,
+            lastMessage: latestUpdate.content || chat.lastMessage,
+          };
+        }),
+      );
+    });
+
     return () => {
       isMounted = false;
       if (unsubscribe) unsubscribe();
+      unsubscribeUpdates();
     };
   }, []);
 
@@ -518,6 +591,7 @@ export default function ChatScreen({
     });
     setIsLoadingMessages(true);
     setMessageError(null);
+    setSafetyNotice(null);
     void markConversationAsRead(chat.partnerId)
       .then(() => void badgeService.refresh())
       .catch(() => { });
@@ -588,6 +662,16 @@ export default function ChatScreen({
         receiverId: selectedConversation.partnerId,
         content: text.trim(),
       });
+      const redactedMap = new Map(
+        (result.redactedMessages || []).map((item) => [item.id, item]),
+      );
+      if (
+        result.wasMasked ||
+        (result.redactedMessages && result.redactedMessages.length > 0) ||
+        result.message.metadata?.containsMaskedContact
+      ) {
+        setSafetyNotice('For your safety, phone numbers are hidden in chat.');
+      }
       setSelectedConversation((current) =>
         current?.partnerId === selectedConversation.partnerId
           ? {
@@ -595,7 +679,18 @@ export default function ChatScreen({
             isMatched: result.isMatched,
             messagesRemaining: result.messagesRemaining,
             messages: [
-              ...current.messages,
+              ...current.messages.map((msg) => {
+                const update = redactedMap.get(msg.id);
+                if (!update) return msg;
+                return {
+                  ...msg,
+                  text: update.content,
+                  metadata: {
+                    ...(msg.metadata || {}),
+                    ...(update.metadata || {}),
+                  },
+                };
+              }),
               {
                 id: result.message.id,
                 sender: 'user',
@@ -604,6 +699,8 @@ export default function ChatScreen({
                   hour: '2-digit',
                   minute: '2-digit',
                 }),
+                messageType: (result.message.messageType as any) || 'text',
+                metadata: result.message.metadata,
               },
             ],
           }
@@ -1107,6 +1204,32 @@ export default function ChatScreen({
               </TouchableOpacity>
             </ScrollView>
           </View>
+
+          {safetyNotice ? (
+            <View
+              style={[
+                styles.safetyNoticeBanner,
+                isDark && { backgroundColor: '#132A27', borderColor: '#1F5148' },
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={14} color="#00B49F" />
+              <Text
+                style={[
+                  styles.safetyNoticeText,
+                  isDark && { color: '#99F6E4' },
+                ]}
+              >
+                {safetyNotice}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setSafetyNotice(null)}
+                hitSlop={8}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={14} color={isDark ? '#99F6E4' : '#0F766E'} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           {messageError ? (
             <Text style={styles.messageErrorText}>{messageError}</Text>
@@ -2162,6 +2285,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
+  },
+  safetyNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+  },
+  safetyNoticeText: {
+    flex: 1,
+    color: '#0F766E',
+    fontSize: 12,
+    fontWeight: '500',
   },
   messageErrorText: {
     marginHorizontal: 16,

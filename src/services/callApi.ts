@@ -7,6 +7,8 @@ export interface InitiateCallResponse {
   token: string;
   uid: number;
   callType: 'audio' | 'video';
+  callerId?: string;
+  receiverId?: string;
   receiverName?: string;
   receiverAvatar?: string | null;
   callerName?: string;
@@ -133,8 +135,20 @@ export const callApi = {
    */
   async getCallStatus(
     callId: string
-  ): Promise<{ id: string; status: string; durationSeconds: number } | null> {
-    const res = await apiRequest<{ id: string; status: string; durationSeconds: number } | null>(
+  ): Promise<{
+    id: string;
+    status: string;
+    durationSeconds: number;
+    callerId?: string;
+    receiverId?: string;
+  } | null> {
+    const res = await apiRequest<{
+      id: string;
+      status: string;
+      durationSeconds: number;
+      callerId?: string;
+      receiverId?: string;
+    } | null>(
       `/api/v1/calls/${callId}/status`,
       {
         method: 'GET',
@@ -142,7 +156,13 @@ export const callApi = {
     );
     const data = (res as any)?.data ?? res;
     if (data && typeof data === 'object' && 'id' in data) {
-      return data as { id: string; status: string; durationSeconds: number };
+      return data as {
+        id: string;
+        status: string;
+        durationSeconds: number;
+        callerId?: string;
+        receiverId?: string;
+      };
     }
     return null;
   },

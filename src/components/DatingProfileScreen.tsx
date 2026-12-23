@@ -23,6 +23,7 @@ import { MatchFilterModal } from './MatchFilterModal';
 import { useTranslation } from 'react-i18next';
 import { formatApiImageUrl } from '@/services/api';
 import { viewerService } from '@/services/viewerService';
+import { socketService } from '@/services/socketService';
 import { useTheme } from '@/hooks/use-theme';
 import {
   getInterestLabel,
@@ -372,6 +373,33 @@ export default function DatingProfileScreen() {
       })
       .finally(() => setIsLoading(false));
   }, [mapFeedToCards]);
+
+  React.useEffect(() => {
+    return socketService.onRelationshipChanged(({ otherUserId, action }) => {
+      if (action === 'unblocked') {
+        void loadProfiles();
+        return;
+      }
+
+      const removedIndex = cardsRef.current.findIndex(
+        (card) => card.userId === otherUserId || card.id === otherUserId,
+      );
+      if (removedIndex < 0) return;
+
+      const nextCards = cardsRef.current.filter(
+        (card) => card.userId !== otherUserId && card.id !== otherUserId,
+      );
+      cardsRef.current = nextCards;
+      setCards(nextCards);
+      setCurrentProfileIndex((index) =>
+        Math.min(
+          Math.max(0, index - (removedIndex < index ? 1 : 0)),
+          Math.max(0, nextCards.length - 1),
+        ),
+      );
+      setCurrentImageIndex(0);
+    });
+  }, [loadProfiles]);
 
   useFocusEffect(
     React.useCallback(() => {

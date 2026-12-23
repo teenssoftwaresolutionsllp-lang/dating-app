@@ -1,18 +1,21 @@
 {
   "expo": {
-    "name": "CrushZo",
-    "slug": "CrushZo",
+    "name": "Crushzo",
+    "slug": "dating-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/Logo/crushzo2.png",
     "scheme": "datingapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.munagasravani.datingapp",
+      "bundleIdentifier": "com.crushzo.app",
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
         "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -33,7 +36,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "package": "com.lavanyagali.datingapp",
+      "package": "com.crushzo.app",
       "googleServicesFile": "./google-services.json"
     },
     "web": {
@@ -72,7 +75,7 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
+            "usesCleartextTraffic": false,
             "buildArchs": [
               "arm64-v8a"
             ],
@@ -94,9 +97,9 @@
       "router": {},
       "apiUrl": "https://dating-be-p9nx.onrender.com",
       "eas": {
-        "projectId": "22452a08-6583-47a2-bfe8-af70dfbd84bd"
+        "projectId": "a5128713-816b-4d3f-afe6-d6fe58c553d0"
       }
     },
-    "owner": "sravanimunaga"
+    "owner": "lavanyagali"
   }
 }

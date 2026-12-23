@@ -21,6 +21,10 @@ import { useLanguage } from '@/context/LanguageContext';
 import { PrimaryButton, RelationshipArtwork } from '@/components/onboarding';
 import { useTheme } from '@/hooks/use-theme';
 import { sendOtp } from '@/utils/api';
+import {
+  getRemainingOtpCooldownSeconds,
+  setOtpCooldown,
+} from '@/utils/otpCooldown';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
 import { useNavigationSubmitLock } from '@/utils/navigationGuard';
@@ -114,15 +118,46 @@ export default function LoginScreen() {
     }
     if (!navLock.tryAcquire()) return;
     setError('');
+
+    const activeCooldown = getRemainingOtpCooldownSeconds(digits);
+    if (activeCooldown > 0) {
+      router.push({
+        pathname: '/otp' as any,
+        params: { phone: digits, remainingCooldown: String(activeCooldown) },
+      });
+      navLock.releaseAfterTransition();
+      return;
+    }
+
     setIsSubmitting(true);
     let didNavigate = false;
     try {
-      await sendOtp(digits, '+91', language);
-      router.push({ pathname: '/otp' as any, params: { phone: digits } });
+      const res = await sendOtp(digits, '+91', language);
+      const cooldownSec = res.data?.resendCooldown ?? 30;
+      router.push({
+        pathname: '/otp' as any,
+        params: { phone: digits, remainingCooldown: String(cooldownSec) },
+      });
       didNavigate = true;
     } catch (err: any) {
-      setError(getLocalizedErrorMessage(err, t));
-      triggerShake();
+      if (
+        err?.code === 'OTP_COOLDOWN_ACTIVE' &&
+        typeof err?.remainingSeconds === 'number' &&
+        err.remainingSeconds > 0
+      ) {
+        setOtpCooldown(digits, err.remainingSeconds);
+        router.push({
+          pathname: '/otp' as any,
+          params: {
+            phone: digits,
+            remainingCooldown: String(err.remainingSeconds),
+          },
+        });
+        didNavigate = true;
+      } else {
+        setError(getLocalizedErrorMessage(err, t));
+        triggerShake();
+      }
     } finally {
       setIsSubmitting(false);
       if (didNavigate) {

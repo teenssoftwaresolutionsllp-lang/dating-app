@@ -13,6 +13,7 @@ import { useLocalSearchParams, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { formatApiImageUrl } from "@/services/api";
+import { socketService } from "@/services/socketService";
 import {
   getPeopleCategories,
   type CategoryUser,
@@ -57,58 +58,80 @@ export default function ViewAllScreen() {
       recently_active: "recentlyActive",
     };
 
-    void getPeopleCategories()
-      .then((categories) => {
-        if (!isMounted) return;
-        const categoryKey = sectionKeys[sectionId] ?? "active";
-        const users = categories?.[categoryKey] ?? [];
-        setItems(
-          users.map((user: CategoryUser) => {
-            let subtitle: string | undefined;
-            let badgeText: string | undefined;
-            let badgeType: SectionImageItem["badgeType"];
+    const refreshItems = () => {
+      void getPeopleCategories()
+        .then((categories) => {
+          if (!isMounted) return;
+          const categoryKey = sectionKeys[sectionId] ?? "active";
+          const users = categories?.[categoryKey] ?? [];
+          setItems(
+            users.map((user: CategoryUser) => {
+              let subtitle: string | undefined;
+              let badgeText: string | undefined;
+              let badgeType: SectionImageItem["badgeType"];
 
-            if (categoryKey === "active") {
-              subtitle = "Active now";
-              badgeType = "active";
-            } else if (categoryKey === "nearYou") {
-              subtitle = user.city || user.location || undefined;
-              badgeText = user.distance || undefined;
-              badgeType = "distance";
-            } else if (categoryKey === "youMayLike") {
-              subtitle = user.profession || undefined;
-              badgeText = `${user.matchPercentage}% Match`;
-              badgeType = "match";
-            } else if (categoryKey === "similarInterest") {
-              subtitle = user.interest || undefined;
-              badgeText = subtitle;
-              badgeType = "interest";
-            } else if (categoryKey === "sameReligion") {
-              subtitle = user.religion || undefined;
-              badgeText = subtitle;
-              badgeType = "interest";
-            } else {
-              subtitle = user.timeAgo || undefined;
-            }
+              if (categoryKey === "active") {
+                subtitle = "Active now";
+                badgeType = "active";
+              } else if (categoryKey === "nearYou") {
+                subtitle = user.city || user.location || undefined;
+                badgeText = user.distance || undefined;
+                badgeType = "distance";
+              } else if (categoryKey === "youMayLike") {
+                subtitle = user.profession || undefined;
+                badgeText = `${user.matchPercentage}% Match`;
+                badgeType = "match";
+              } else if (categoryKey === "similarInterest") {
+                subtitle = user.interest || undefined;
+                badgeText = subtitle;
+                badgeType = "interest";
+              } else if (categoryKey === "sameReligion") {
+                subtitle = user.religion || undefined;
+                badgeText = subtitle;
+                badgeType = "interest";
+              } else {
+                subtitle = user.timeAgo || undefined;
+              }
 
-            return {
-              id: user.id,
-              name: user.name,
-              age: user.age,
-              image: user.image,
-              subtitle,
-              badgeText,
-              badgeType,
-            };
-          }),
-        );
-      })
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
-      });
+              return {
+                id: user.id,
+                name: user.name,
+                age: user.age,
+                image: user.image,
+                subtitle,
+                badgeText,
+                badgeType,
+              };
+            }),
+          );
+        })
+        .catch((error) => {
+          console.warn("Failed to refresh People list:", error);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    };
+
+    refreshItems();
+    const unsubscribe = socketService.onRelationshipChanged(
+      ({ otherUserId, action }) => {
+        if (action === "blocked") {
+          setItems((current) =>
+            current.filter((item) => item.id !== otherUserId),
+          );
+          setSelectedProfile((current) =>
+            current?.id === otherUserId ? null : current,
+          );
+        } else {
+          refreshItems();
+        }
+      },
+    );
 
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, [sectionId]);
 

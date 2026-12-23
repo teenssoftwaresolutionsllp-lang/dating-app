@@ -1,40 +1,21 @@
 {
   "project_info": {
-    "project_number": "804267087187",
-    "project_id": "dating-app-e96b0",
-    "storage_bucket": "dating-app-e96b0.firebasestorage.app"
+    "project_number": "21964693782",
+    "project_id": "crushzo",
+    "storage_bucket": "crushzo.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:804267087187:android:40aea2f8bbabc24315fda6",
+        "mobilesdk_app_id": "1:21964693782:android:2f142e03a1a92865f7b037",
         "android_client_info": {
-          "package_name": "com.lavanya1272.datingapp"
+          "package_name": "com.crushzo.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDr3_SmuXZYgWfkzFJ3Rd5zjm7isr2ge5M"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:804267087187:android:40aea2f8bbabc24315fda6",
-        "android_client_info": {
-          "package_name": "com.lavanyagali.datingapp"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDr3_SmuXZYgWfkzFJ3Rd5zjm7isr2ge5M"
+          "current_key": "AIzaSyDwwmoiiIjH4sG0j4yX0uHhq3N08WpG0Ag"
         }
       ],
       "services": {
