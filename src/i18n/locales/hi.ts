@@ -689,6 +689,7 @@ export const hi = {
     "activeNow": "अभी सक्रिय",
     "locationPermissionNeeded": "अपने आस-पास के लोग देखने के लिए लोकेशन सक्षम करें",
     "locationUnavailable": "आस-पास के लोगों की सूची रीफ्रेश नहीं हो सकी",
+    "locationServiceUnavailable": "इस बैकएंड पर लाइव लोकेशन सेवा उपलब्ध नहीं है",
     "updatingLocation": "आपके आस-पास के लोग खोजे जा रहे हैं...",
     "locationActive": "आपकी लाइव लोकेशन के आस-पास के लोग दिखाए जा रहे हैं",
     "openSettings": "सक्षम करें",

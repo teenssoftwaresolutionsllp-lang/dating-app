@@ -689,6 +689,7 @@ export const en = {
     "activeNow": "Active now",
     "locationPermissionNeeded": "Enable location to discover people near you",
     "locationUnavailable": "Nearby people could not be refreshed",
+    "locationServiceUnavailable": "Live location service is not available on this backend",
     "updatingLocation": "Finding people near you...",
     "locationActive": "Showing people near your live location",
     "openSettings": "Enable",

@@ -119,11 +119,14 @@ export default function PeopleScreen({
         type: "active",
         message: t("people.locationActive"),
       });
-    } catch {
+    } catch (error: any) {
       setLiveNearbyUsers([]);
       setLocationStatus({
         type: "error",
-        message: t("people.locationUnavailable"),
+        message:
+          error?.status === 404
+            ? t("people.locationServiceUnavailable")
+            : t("people.locationUnavailable"),
       });
     }
   }, [t]);
