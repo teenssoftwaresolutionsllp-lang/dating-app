@@ -5,6 +5,7 @@ import {
   Dimensions,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   NativeSyntheticEvent,
   Platform,
   Pressable,
@@ -36,7 +37,6 @@ import { getLocalizedErrorMessage } from "@/utils/localizationHelpers";
 import { getOnboardingStatus } from "@/services/profileApi";
 import { resolveOnboardingRoute } from "@/utils/onboardingRoute";
 import { useNavigationSubmitLock } from "@/utils/navigationGuard";
-import { LegalPolicyModal, type LegalPolicyTab } from "@/components/LegalPolicyModal";
 
 const OTP_LENGTH = 4;
 const RESEND_SECONDS = 30;
@@ -74,7 +74,6 @@ export default function OtpScreen() {
   const isDark = theme.text.toLowerCase() === "#ffffff";
   const complete = code.every(Boolean);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [legalModalTab, setLegalModalTab] = useState<LegalPolicyTab | null>(null);
   const canVerify = complete && agreedToTerms;
   const LEGAL_LINK_TOKEN = "__LEGAL_LINK__";
   const AGREEMENT_LINK_LABEL = "Terms & Privacy Policy";
@@ -549,7 +548,9 @@ export default function OtpScreen() {
                     >
                       {agreeBefore || null}
                       <Text
-                        onPress={() => setLegalModalTab("terms")}
+                        onPress={() => {
+                          Linking.openURL("https://crushzo.com/privacy-policy");
+                        }}
                         style={[
                           styles.agreementLink,
                           { color: isDark ? "#2DD4BF" : "#0D7A74" },
@@ -584,12 +585,7 @@ export default function OtpScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <LegalPolicyModal
-        visible={legalModalTab !== null}
-        activeTab={legalModalTab ?? "terms"}
-        onSelectTab={setLegalModalTab}
-        onClose={() => setLegalModalTab(null)}
-      />
+      
     </View>
   );
 }
