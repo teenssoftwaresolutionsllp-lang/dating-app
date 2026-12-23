@@ -63,7 +63,7 @@ export const getBaseUrl = (): string => {
   }
 
   // 5. Default physical device fallback
-  return "http://192.168.29.150:5000";
+  return "http://192.168.1.24:5000";
 };
 
 function extractErrorMessage(errData: any, fallbackMessage: string): string {

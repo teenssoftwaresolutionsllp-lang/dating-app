@@ -4,7 +4,7 @@
     "slug": "dating-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/Logo/crushzo2.png",
     "scheme": "datingapp",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -13,23 +13,19 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
         "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
-        "NSLocationWhenInUseUsageDescription": "Allow Dating App to find people near you.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
+      "icon": "./assets/images/Logo/crushzo2.png",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/images/Logo/crushzo2.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
@@ -69,12 +65,6 @@
         "expo-camera",
         {
           "cameraPermission": "Allow Dating App to access your camera for live KYC selfie verification and video calls."
-        }
-      ],
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "Allow Dating App to find people near you."
         }
       ],
       "./plugins/withScreenProtection",

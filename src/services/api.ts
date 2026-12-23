@@ -3,7 +3,6 @@ import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
-import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 export const getBaseUrl = (): string => {
   // Always prefer an explicitly configured deployed/local backend URL.
@@ -56,7 +55,7 @@ export const getBaseUrl = (): string => {
   }
 
   // 5. Default physical device fallback
-  return 'http://192.168.29.150:5000';
+  return 'http://192.168.1.24:5000';
 };
 
 export const API_BASE_URL = getBaseUrl();
@@ -104,20 +103,6 @@ async function tryRefreshToken(): Promise<string | null> {
       });
 
       if (!res.ok) {
-        let payload: any = null;
-        try {
-          payload = await res.json();
-        } catch {
-          payload = null;
-        }
-
-        if (
-          res.status === 401 ||
-          payload?.code === 'SESSION_EXPIRED' ||
-          payload?.code === 'INVALID_REFRESH_TOKEN'
-        ) {
-          await completeSignOutAndResetToLogin();
-        }
         return null;
       }
 

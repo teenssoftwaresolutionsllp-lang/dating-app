@@ -6,8 +6,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { OnboardingExitModal } from '@/components/OnboardingExitModal';
 import { abandonIncompleteOnboarding } from '@/services/accountApi';
+import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 interface OnboardingExitContextValue {
@@ -28,6 +30,7 @@ export function OnboardingExitProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   const [isExitModalVisible, setIsExitModalVisible] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
@@ -61,15 +64,18 @@ export function OnboardingExitProvider({
       await completeSignOutAndResetToLogin();
     } catch (error) {
       allowExitRef.current = false;
+      const localized = error
+        ? getLocalizedErrorMessage(error, t)
+        : t('onboarding.exitModal.leaveFailed');
       setLeaveError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to delete your setup right now. Please try again.',
+        localized && localized !== t('errors.generalError')
+          ? localized
+          : t('onboarding.exitModal.leaveFailed'),
       );
     } finally {
       setIsLeaving(false);
     }
-  }, [isLeaving]);
+  }, [isLeaving, t]);
 
   const value = useMemo<OnboardingExitContextValue>(
     () => ({

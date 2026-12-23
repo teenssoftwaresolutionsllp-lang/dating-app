@@ -106,6 +106,17 @@ export function DatePicker({
 
   const handleSelectYear = (year: number) => {
     setViewDate((prev) => new Date(year, prev.getMonth(), 1));
+
+    setSelectedDate((prev) => {
+      const month = prev.getMonth();
+      const day = prev.getDate();
+
+      // Get the last valid day of the selected month in the new year
+      const lastDay = new Date(year, month + 1, 0).getDate();
+
+      return new Date(year, month, Math.min(day, lastDay));
+    });
+
     setShowYearDropdown(false);
   };
 

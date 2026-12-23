@@ -1,9 +1,8 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -18,16 +17,22 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from 'react-i18next';
 import { OnboardingHeader } from '@/components/onboarding-header';
 import { OnboardingFooter } from '@/components/onboarding-footer';
+import { SmoothSingleSlider } from '@/components/PreferenceSliders';
 import {
   getOnboardingPartnerDraft,
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
 import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
 import {
-  DISTANCE_OPTIONS,
+  ANYWHERE_DISTANCE_LABEL,
+  DISTANCE_SLIDER_MAX,
+  DISTANCE_SLIDER_MIN,
   RELIGION_OPTIONS,
-  formatDistanceOptionLabel,
+  UNLIMITED_DISTANCE_KM,
+  formatDistanceSliderLabel,
+  fromDistanceSliderValue,
   parseDistanceOptionKm,
+  toDistanceSliderValue,
 } from '@/constants/matchFilters';
 import { useNavigationSubmitLock } from '@/utils/navigationGuard';
 import {
@@ -58,11 +63,12 @@ export default function IdealMatchScreen() {
   const insets = useSafeAreaInsets();
 
   const initialPartnerDraft = getOnboardingPartnerDraft();
-  const initialDistance = initialPartnerDraft.maxDistanceLabel
-    ? initialPartnerDraft.maxDistanceLabel
-    : typeof initialPartnerDraft.maxDistanceKm === 'number'
-      ? formatDistanceOptionLabel(initialPartnerDraft.maxDistanceKm)
-      : null;
+  const initialDistanceKm =
+    typeof initialPartnerDraft.maxDistanceKm === 'number'
+      ? initialPartnerDraft.maxDistanceKm
+      : initialPartnerDraft.maxDistanceLabel
+        ? parseDistanceOptionKm(initialPartnerDraft.maxDistanceLabel)
+        : null;
   const initialReligion =
     Array.isArray(initialPartnerDraft.religionPreferences) &&
       initialPartnerDraft.religionPreferences[0]
@@ -80,13 +86,23 @@ export default function IdealMatchScreen() {
       ? initialPartnerDraft.maxAge
       : 35,
   );
-  const [trackWidth, setTrackWidth] = useState(240);
+  const maxAgeRef = useRef(maxAge);
+  maxAgeRef.current = maxAge;
 
-  // Distance state
-  const distanceOptions = DISTANCE_OPTIONS;
-  const [selectedDistance, setSelectedDistance] = useState<string | null>(
-    initialDistance,
+  // Distance state (5 km to 50+ km / Anywhere)
+  const [distanceSliderVal, setDistanceSliderVal] = useState<number>(() =>
+    toDistanceSliderValue(initialDistanceKm, 50),
   );
+  const distanceSliderValRef = useRef(distanceSliderVal);
+  distanceSliderValRef.current = distanceSliderVal;
+
+  const idealScrollViewRef = useRef<ScrollView>(null);
+  const handleSliderDragStart = useCallback(() => {
+    idealScrollViewRef.current?.setNativeProps({ scrollEnabled: false });
+  }, []);
+  const handleSliderDragEnd = useCallback(() => {
+    idealScrollViewRef.current?.setNativeProps({ scrollEnabled: true });
+  }, []);
 
   // Partner Religion state
   const religionOptions = RELIGION_OPTIONS;
@@ -97,13 +113,6 @@ export default function IdealMatchScreen() {
 
   const getReligionLabel = (rel: string) => {
     return getLocalizedReligion(rel, t);
-  };
-
-  const getDistanceLabel = (dist: string) => {
-    if (dist && dist.toLowerCase().replace(/\s+/g, '') === 'anywhere') {
-      return t('onboarding.steps.idealMatch.anywhere');
-    }
-    return dist;
   };
 
   const [interestsCatalog, setInterestsCatalog] = useState<CatalogItem[]>([]);
@@ -175,43 +184,38 @@ export default function IdealMatchScreen() {
     }
   };
 
-  const handleSliderTouch = (touchX: number) => {
-    if (trackWidth <= 0) return;
-    const clampedX = Math.max(0, Math.min(touchX, trackWidth));
-    const ratio = clampedX / trackWidth;
-    const calculatedAge = Math.round(18 + ratio * (55 - 18));
-    const finalAge = Math.max(18, Math.min(55, calculatedAge));
+  const handleAgeLiveChange = useCallback((finalAge: number) => {
+    maxAgeRef.current = finalAge;
+  }, []);
+
+  const handleAgeCommit = useCallback((finalAge: number) => {
+    maxAgeRef.current = finalAge;
     setMaxAge(finalAge);
     updateOnboardingPartnerDraft({ maxAge: finalAge });
-  };
+  }, []);
 
-  // Slider pan responder for age
-  const [panResponder] = useState(() =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (evt) => {
-        handleSliderTouch(evt.nativeEvent.locationX);
-      },
-      onPanResponderMove: (evt) => {
-        handleSliderTouch(evt.nativeEvent.locationX);
-      },
-    }),
-  );
+  const handleDistanceLiveChange = useCallback((nextVal: number) => {
+    distanceSliderValRef.current = nextVal;
+  }, []);
 
-  const isComplete = Boolean(
-    selectedDistance && selectedReligion && selectedInterests.length > 0,
-  );
+  const handleDistanceCommit = useCallback((nextVal: number) => {
+    distanceSliderValRef.current = nextVal;
+    setDistanceSliderVal(nextVal);
+    const nextKm = fromDistanceSliderValue(nextVal);
+    updateOnboardingPartnerDraft({
+      maxDistanceKm: nextKm,
+      maxDistanceLabel:
+        nextKm >= UNLIMITED_DISTANCE_KM ? ANYWHERE_DISTANCE_LABEL : `${nextKm} km`,
+    });
+    setError((prev) => (prev === 'distance' ? null : prev));
+  }, []);
+
+  const isComplete = Boolean(selectedReligion && selectedInterests.length > 0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navLock = useNavigationSubmitLock();
 
   const handleNext = async () => {
-    if (!selectedDistance) {
-      setError('distance');
-      triggerShake();
-      return;
-    }
     if (!selectedReligion) {
       setError('religion');
       triggerShake();
@@ -228,13 +232,18 @@ export default function IdealMatchScreen() {
     let didNavigate = false;
 
     try {
-      const distanceNum = parseDistanceOptionKm(selectedDistance);
+      const currentMaxAge = maxAgeRef.current || 35;
+      const distanceNum = fromDistanceSliderValue(distanceSliderValRef.current);
+      const distanceLabel =
+        distanceNum >= UNLIMITED_DISTANCE_KM
+          ? ANYWHERE_DISTANCE_LABEL
+          : `${distanceNum} km`;
 
       updateOnboardingPartnerDraft({
         minAge: 18,
-        maxAge: maxAge || 35,
+        maxAge: currentMaxAge,
         maxDistanceKm: distanceNum,
-        maxDistanceLabel: selectedDistance,
+        maxDistanceLabel: distanceLabel,
         religionPreferences: selectedReligion
           ? [selectedReligion]
           : ['Open to all'],
@@ -251,7 +260,7 @@ export default function IdealMatchScreen() {
         .filter((id): id is number => typeof id === 'number');
 
       await updateDatingPreferences({
-        maxAge: maxAge || 35,
+        maxAge: currentMaxAge,
         minAge: 18,
         maxDistanceKm: distanceNum,
         religionPreferences: selectedReligion
@@ -290,9 +299,6 @@ export default function IdealMatchScreen() {
     }
   };
 
-  // Slider progress ratio
-  const sliderProgress = (maxAge - 18) / (55 - 18);
-
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.background }]}
@@ -302,6 +308,7 @@ export default function IdealMatchScreen() {
         <OnboardingHeader progress={0.85} />
 
         <ScrollView
+          ref={idealScrollViewRef}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
@@ -318,125 +325,79 @@ export default function IdealMatchScreen() {
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               {t('onboarding.steps.idealMatch.ageTitle')}
             </Text>
-            <Text
-              style={[styles.preferredAgeLabel, { color: theme.textSecondary }]}
-            >
-              {t('onboarding.steps.idealMatch.preferredAge', { age: maxAge })}
-            </Text>
-
-            <View style={styles.sliderRow}>
-              <Text style={[styles.sliderLimitText, { color: theme.text }]}>
-                18
-              </Text>
-              <View
-                style={[
-                  styles.sliderTrackWrapper,
-                  Platform.OS === "web" && ({ cursor: "pointer" } as any),
-                ]}
-                onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-                {...panResponder.panHandlers}
-              >
-                <View
-                  style={[
-                    styles.sliderTrackBg,
-                    { backgroundColor: isDark ? "#333333" : "#E0E0E0" },
-                  ]}
+            <SmoothSingleSlider
+              min={18}
+              max={55}
+              value={maxAge}
+              trackBgColor={isDark ? "#333333" : "#E0E0E0"}
+              trackFillColor={theme.primaryButton}
+              thumbColor={theme.primaryButton}
+              thumbBorderColor={isDark ? "#000000" : "#FFFFFF"}
+              thumbSize={22}
+              thumbBorderWidth={2.5}
+              onDragStart={handleSliderDragStart}
+              onDragEnd={handleSliderDragEnd}
+              onLiveChange={handleAgeLiveChange}
+              onChangeComplete={handleAgeCommit}
+              renderHeader={(val) => (
+                <Text
+                  style={[styles.preferredAgeLabel, { color: theme.textSecondary }]}
                 >
-                  <View
-                    style={[
-                      styles.sliderTrackFill,
-                      {
-                        width: `${sliderProgress * 100}%`,
-                        backgroundColor: theme.primaryButton,
-                      },
-                    ]}
-                  />
-                </View>
-                {/* Slider Thumb Handle */}
-                <View
-                  style={[
-                    styles.sliderThumb,
-                    {
-                      left: `${sliderProgress * 100}%`,
-                      backgroundColor: theme.primaryButton,
-                      borderColor: isDark ? "#000000" : "#FFFFFF",
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={[styles.sliderLimitText, { color: theme.text }]}>
-                55
-              </Text>
-            </View>
+                  {t('onboarding.steps.idealMatch.preferredAge', { age: val })}
+                </Text>
+              )}
+              renderLeftLabel={() => (
+                <Text style={[styles.sliderLimitText, { color: theme.text }]}>
+                  18
+                </Text>
+              )}
+              renderRightLabel={() => (
+                <Text style={[styles.sliderLimitText, { color: theme.text }]}>
+                  55
+                </Text>
+              )}
+            />
           </View>
 
           {/* 2. Distance Section */}
           <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                {t('onboarding.steps.idealMatch.distanceTitle')}
-              </Text>
-              {error === 'distance' && (
-                <Animated.Text
-                  style={[
-                    styles.errorMessage,
-                    {
-                      transform: [{ translateX: shakeAnim }],
-                    },
-                  ]}
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              {t('onboarding.steps.idealMatch.distanceTitle')}
+            </Text>
+            <SmoothSingleSlider
+              min={DISTANCE_SLIDER_MIN}
+              max={DISTANCE_SLIDER_MAX}
+              value={distanceSliderVal}
+              trackBgColor={isDark ? "#333333" : "#E0E0E0"}
+              trackFillColor={theme.primaryButton}
+              thumbColor={theme.primaryButton}
+              thumbBorderColor={isDark ? "#000000" : "#FFFFFF"}
+              thumbSize={22}
+              thumbBorderWidth={2.5}
+              onDragStart={handleSliderDragStart}
+              onDragEnd={handleSliderDragEnd}
+              onLiveChange={handleDistanceLiveChange}
+              onChangeComplete={handleDistanceCommit}
+              renderHeader={(val) => (
+                <Text
+                  style={[styles.preferredAgeLabel, { color: theme.textSecondary }]}
                 >
-                  {t('onboarding.steps.idealMatch.distanceError')}
-                </Animated.Text>
+                  {t('onboarding.steps.idealMatch.preferredDistance', {
+                    value: formatDistanceSliderLabel(val, true, t),
+                  })}
+                </Text>
               )}
-            </View>
-            <View style={styles.distanceList}>
-              {distanceOptions.map((dist) => {
-                const isSelected = selectedDistance === dist;
-                return (
-                  <Pressable
-                    key={dist}
-                    onPress={() => {
-                      setSelectedDistance(dist);
-                      const distanceNum = parseDistanceOptionKm(dist);
-                      updateOnboardingPartnerDraft({
-                        maxDistanceKm: distanceNum,
-                        maxDistanceLabel: dist,
-                      });
-                      if (error === 'distance') setError(null);
-                    }}
-                    style={[
-                      styles.radioContainer,
-                      Platform.OS === "web" && ({ cursor: "pointer" } as any),
-                    ]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: isSelected }}
-                  >
-                    <View
-                      style={[
-                        styles.radioCircle,
-                        {
-                          borderColor: isSelected
-                            ? theme.primaryButton
-                            : theme.border,
-                        },
-                      ]}
-                    >
-                      {isSelected && (
-                        <View
-                          style={[
-                            styles.radioInnerCircle,
-                            { backgroundColor: theme.primaryButton },
-                          ]}
-                        />
-                      )}
-                    </View>
-                    <Text style={[styles.optionText, { color: theme.text }]}>
-                      {getDistanceLabel(dist)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+              renderLeftLabel={() => (
+                <Text style={[styles.distanceLimitText, { color: theme.text }]}>
+                  {t('profile.distanceKm', { distance: DISTANCE_SLIDER_MIN })}
+                </Text>
+              )}
+              renderRightLabel={() => (
+                <Text style={[styles.distanceLimitText, { color: theme.text }]}>
+                  {t('profile.distancePlusKm')}
+                </Text>
+              )}
+            />
           </View>
 
           {/* 3. Partner Religion / Community Section */}
@@ -738,6 +699,12 @@ const styles = StyleSheet.create({
     fontFamily: "DM_Sans_500Medium",
     fontSize: 14,
     width: 20,
+    textAlign: "center",
+  },
+  distanceLimitText: {
+    fontFamily: "DM_Sans_500Medium",
+    fontSize: 13,
+    minWidth: 54,
     textAlign: "center",
   },
   sliderTrackWrapper: {
