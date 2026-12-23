@@ -688,7 +688,11 @@ export const hi = {
     "noMatchingPeople": "अभी कोई मेल खाते लोग नहीं हैं",
     "activeNow": "अभी सक्रिय",
     "locationPermissionNeeded": "आपके आस-पास के लोग देखने के लिए लोकेशन अनुमति दें।",
-    "locationUnavailable": "आपकी लाइव लोकेशन अपडेट नहीं हो सकी।"
+    "locationUnavailable": "आपकी लाइव लोकेशन अपडेट नहीं हो सकी।",
+    "updatingLocation": "आपकी लाइव लोकेशन अपडेट हो रही है...",
+    "locationActive": "लाइव लोकेशन सक्रिय है",
+    "openSettings": "सक्षम करें",
+    "retry": "दोबारा करें"
   },
   "profile": {
     "title": "मेरी प्रोफाइल",

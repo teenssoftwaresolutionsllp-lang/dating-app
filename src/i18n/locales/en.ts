@@ -688,7 +688,11 @@ export const en = {
     "noMatchingPeople": "No matching people right now",
     "activeNow": "Active now",
     "locationPermissionNeeded": "Allow location access to see people near you.",
-    "locationUnavailable": "Your live location could not be updated."
+    "locationUnavailable": "Your live location could not be updated.",
+    "updatingLocation": "Updating your live location...",
+    "locationActive": "Live location is active",
+    "openSettings": "Enable",
+    "retry": "Retry"
   },
   "profile": {
     "title": "My Profile",

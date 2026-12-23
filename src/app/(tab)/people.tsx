@@ -7,8 +7,10 @@ import {
   TouchableOpacity,
   Image,
   AppState,
+  Linking,
 } from "react-native";
 import * as Location from "expo-location";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { HeaderStatusBar } from "@/components/HeaderStatusBar";
@@ -57,8 +59,11 @@ export default function PeopleScreen({
     React.useState<PeopleProfilePreview | null>(null);
   const [liveNearbyUsers, setLiveNearbyUsers] =
     React.useState<NearbyUser[] | null>(null);
-  const [locationStatusMessage, setLocationStatusMessage] =
-    React.useState<string | null>(null);
+  const [locationStatus, setLocationStatus] =
+    React.useState<{
+      type: "loading" | "active" | "permission" | "error";
+      message: string;
+    } | null>({ type: "loading", message: t("people.updatingLocation") });
 
   const openProfile = (
     user: {
@@ -78,44 +83,50 @@ export default function PeopleScreen({
     });
   };
 
+  const refreshLiveLocation = React.useCallback(async () => {
+    setLocationStatus({
+      type: "loading",
+      message: t("people.updatingLocation"),
+    });
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setLocationStatus({
+          type: "permission",
+          message: t("people.locationPermissionNeeded"),
+        });
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      await updateCurrentLocation(
+        position.coords.latitude,
+        position.coords.longitude,
+        position.coords.accuracy ?? undefined,
+      );
+
+      const partnerPreferences = getStoredPartnerPreferences();
+      const requestedRadius = partnerPreferences.maxDistanceKm >= 50
+        ? 50
+        : partnerPreferences.maxDistanceKm;
+      const nearby = await getNearbyUsers(requestedRadius, 1, 30);
+      setLiveNearbyUsers(nearby);
+      setLocationStatus({
+        type: "active",
+        message: t("people.locationActive"),
+      });
+    } catch {
+      setLocationStatus({
+        type: "error",
+        message: t("people.locationUnavailable"),
+      });
+    }
+  }, [t]);
+
   React.useEffect(() => {
     let isMounted = true;
-
-    const refreshLiveLocation = async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") {
-          if (isMounted) {
-            setLocationStatusMessage(t("people.locationPermissionNeeded"));
-          }
-          return;
-        }
-
-        const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        await updateCurrentLocation(
-          position.coords.latitude,
-          position.coords.longitude,
-          position.coords.accuracy ?? undefined,
-        );
-
-        const partnerPreferences = getStoredPartnerPreferences();
-        const requestedRadius = partnerPreferences.maxDistanceKm >= 50
-          ? 50
-          : partnerPreferences.maxDistanceKm;
-        const nearby = await getNearbyUsers(requestedRadius, 1, 30);
-
-        if (isMounted) {
-          setLiveNearbyUsers(nearby);
-          setLocationStatusMessage(null);
-        }
-      } catch {
-        if (isMounted) {
-          setLocationStatusMessage(t("people.locationUnavailable"));
-        }
-      }
-    };
 
     getPeopleCategories()
       .then((res) => {
@@ -125,7 +136,9 @@ export default function PeopleScreen({
         if (isMounted) setIsLoading(false);
       });
 
-    void refreshLiveLocation();
+    const initialLocationTimer = setTimeout(() => {
+      void refreshLiveLocation();
+    }, 0);
     const interval = setInterval(() => {
       if (AppState.currentState === "active") void refreshLiveLocation();
     }, 5 * 60 * 1000);
@@ -135,10 +148,11 @@ export default function PeopleScreen({
 
     return () => {
       isMounted = false;
+      clearTimeout(initialLocationTimer);
       clearInterval(interval);
       appStateSubscription.remove();
     };
-  }, [t]);
+  }, [refreshLiveLocation]);
 
   const navigateToViewAll = (sectionId: string, title: string) => {
     router.push({
@@ -225,6 +239,94 @@ export default function PeopleScreen({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
+          {locationStatus ? (
+            <View
+              style={[
+                styles.locationBanner,
+                {
+                  backgroundColor:
+                    locationStatus.type === "active"
+                      ? isDark ? "#12352E" : "#ECFDF5"
+                      : locationStatus.type === "permission"
+                        ? isDark ? "#3A2A12" : "#FFF7ED"
+                        : isDark ? "#282E38" : "#F1F5F9",
+                  borderColor:
+                    locationStatus.type === "active"
+                      ? "#34C759"
+                      : locationStatus.type === "permission"
+                        ? "#F59E0B"
+                        : isDark ? "#3B4252" : "#D8DEE9",
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.locationBannerIcon,
+                  {
+                    backgroundColor:
+                      locationStatus.type === "active"
+                        ? "#DCFCE7"
+                        : locationStatus.type === "permission"
+                          ? "#FFEDD5"
+                          : "#E2E8F0",
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={
+                    locationStatus.type === "active"
+                      ? "location"
+                      : locationStatus.type === "loading"
+                        ? "locate"
+                        : "location-outline"
+                  }
+                  size={18}
+                  color={
+                    locationStatus.type === "active"
+                      ? "#16A34A"
+                      : locationStatus.type === "permission"
+                        ? "#EA580C"
+                        : "#64748B"
+                  }
+                />
+              </View>
+              <Text
+                numberOfLines={2}
+                style={[
+                  styles.locationBannerText,
+                  { color: theme.text },
+                ]}
+              >
+                {locationStatus.message}
+              </Text>
+              {locationStatus.type === "permission" ? (
+                <TouchableOpacity
+                  style={styles.locationBannerAction}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    void Linking.openSettings();
+                  }}
+                >
+                  <Text style={styles.locationBannerActionText}>
+                    {t("people.openSettings")}
+                  </Text>
+                </TouchableOpacity>
+              ) : locationStatus.type === "error" ? (
+                <TouchableOpacity
+                  style={styles.locationBannerAction}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    void refreshLiveLocation();
+                  }}
+                >
+                  <Text style={styles.locationBannerActionText}>
+                    {t("people.retry")}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Section 1: Active */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.active')}</Text>
@@ -269,11 +371,6 @@ export default function PeopleScreen({
               <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
-          {locationStatusMessage ? (
-            <Text style={[styles.locationStatusText, { color: theme.subtext }]}>
-              {locationStatusMessage}
-            </Text>
-          ) : null}
 
           <ScrollView
             horizontal
@@ -549,11 +646,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 12,
   },
-  locationStatusText: {
-    fontFamily: "DM_Sans_400Regular",
+  locationBanner: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 2,
+    minHeight: 58,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  locationBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  locationBannerText: {
+    flex: 1,
+    fontFamily: "DM_Sans_500Medium",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  locationBannerAction: {
+    marginLeft: 8,
+    borderRadius: 10,
+    backgroundColor: "#00BCD4",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  locationBannerActionText: {
+    fontFamily: "DM_Sans_700Bold",
     fontSize: 12,
-    paddingHorizontal: 20,
-    marginBottom: 8,
+    color: "#FFFFFF",
   },
   /* Active Users Section Styles */
   activeUserItem: {
