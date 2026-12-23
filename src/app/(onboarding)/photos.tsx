@@ -26,7 +26,7 @@ import {
   getOnboardingProfileDraft,
   updateOnboardingProfileDraft,
 } from '@/constants/userProfile';
-import { compressImageForUpload } from '@/utils/imageCompression';
+import { preparePhotoForUpload } from '@/utils/imageCompression';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { useNavigationSubmitLock } from '@/utils/navigationGuard';
@@ -41,11 +41,11 @@ export default function AddPhotosScreen() {
   const initialDraft = getOnboardingProfileDraft();
   const initialPhotos: (string | null)[] = Array.isArray(initialDraft.photos)
     ? [
-        initialDraft.photos[0] ?? null,
-        initialDraft.photos[1] ?? null,
-        initialDraft.photos[2] ?? null,
-        initialDraft.photos[3] ?? null,
-      ]
+      initialDraft.photos[0] ?? null,
+      initialDraft.photos[1] ?? null,
+      initialDraft.photos[2] ?? null,
+      initialDraft.photos[3] ?? null,
+    ]
     : [initialDraft.avatarUri ?? null, null, null, null];
 
   // photo state (index 0 is main profile photo, 1..3 are additional photos)
@@ -84,41 +84,49 @@ export default function AddPhotosScreen() {
     });
   };
 
-  const verifyAndSetSlot = async (slotIndex: number, uri: string, webFile?: File) => {
-    if (slotIndex !== 0) {
-      // Remaining photos (Slots 1, 2, 3): compress before storing for fast final upload
-      const compressedUri = webFile
-        ? uri
-        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.72 });
-      updatePhotoSlot(slotIndex, compressedUri);
-      return;
-    }
-
-    // Main Profile Photo (Slot 0): Enforce solo face presence & KYC selfie matching
-    setValidatingSlot(0);
+  const verifyAndSetSlot = async (
+    slotIndex: number,
+    uri: string,
+    webFile?: File,
+    meta?: { fileSize?: number | null; mimeType?: string | null; fileName?: string | null },
+  ) => {
+    // Validate ALL 4 slots (Slot 0 Main + Slots 1..3 Gallery) immediately on selection
+    setValidatingSlot(slotIndex);
     setErrorMessage(null);
 
     try {
-      const compressedUri = webFile
-        ? uri
-        : await compressImageForUpload(uri, { maxWidth: 1080, compress: 0.74 });
+      const prepared = webFile
+        ? {
+          uri,
+          mimeType: webFile.type || 'image/jpeg',
+        }
+        : await preparePhotoForUpload(uri, {
+          fileSize: meta?.fileSize,
+          mimeType: meta?.mimeType,
+          fileName: meta?.fileName,
+          maxWidth: 1080,
+          compress: 0.78,
+        });
+
       const formData = new FormData();
-      formData.append('isPrimary', 'true');
+      formData.append('isPrimary', slotIndex === 0 ? 'true' : 'false');
 
       if (Platform.OS === 'web') {
         if (webFile) {
-          formData.append('photo', webFile);
+          formData.append('photo', webFile, webFile.name || `photo_${slotIndex}.jpg`);
         } else {
-          const res = await fetch(compressedUri);
+          const res = await fetch(prepared.uri);
           const blob = await res.blob();
-          formData.append('photo', blob, 'main_profile.jpg');
+          formData.append('photo', blob, `photo_${slotIndex}.jpg`);
         }
       } else {
-        const cleanUri = compressedUri;
-        const rawFilename = cleanUri.split('/').pop() || 'main_profile.jpg';
-        const filename = rawFilename.includes('.') ? rawFilename : 'main_profile.jpg';
+        const cleanUri = prepared.uri;
+        const rawFilename =
+          meta?.fileName || cleanUri.split('/').pop() || `photo_${slotIndex}.jpg`;
+        const filename = rawFilename.includes('.') ? rawFilename : `photo_${slotIndex}.jpg`;
         const extMatch = filename.split('.').pop()?.toLowerCase() || 'jpg';
-        const type = `image/${extMatch === 'jpg' ? 'jpeg' : extMatch}`;
+        const fallbackType = `image/${extMatch === 'jpg' ? 'jpeg' : extMatch}`;
+        const type = prepared.mimeType || fallbackType;
 
         formData.append('photo', {
           uri: cleanUri,
@@ -129,11 +137,11 @@ export default function AddPhotosScreen() {
 
       await validatePhotoApi(formData);
 
-      // Successfully verified solo face & selfie match!
-      updatePhotoSlot(0, compressedUri);
+      // Keep the exact validated URI so final upload hits the backend SHA-256 validation cache
+      updatePhotoSlot(slotIndex, prepared.uri);
     } catch (err: any) {
-      console.warn('Slot 0 selfie verification error:', err);
-      updatePhotoSlot(0, null);
+      console.warn(`Slot ${slotIndex} photo validation error:`, err);
+      updatePhotoSlot(slotIndex, null);
       setErrorMessage(getLocalizedErrorMessage(err, t));
       triggerShake();
     } finally {
@@ -188,14 +196,18 @@ export default function AddPhotosScreen() {
 
         const result = await ImagePicker.launchCameraAsync({
           mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 5],
-          quality: 0.8,
+          allowsEditing: false,
+          exif: true,
+          quality: 0.85,
         });
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
-          const uri = result.assets[0].uri;
-          verifyAndSetSlot(slotIndex, uri);
+          const asset = result.assets[0];
+          verifyAndSetSlot(slotIndex, asset.uri, undefined, {
+            fileSize: asset.fileSize,
+            mimeType: asset.mimeType,
+            fileName: asset.fileName,
+          });
         }
       } else {
         const libraryPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -207,14 +219,18 @@ export default function AddPhotosScreen() {
 
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 5],
-          quality: 0.8,
+          allowsEditing: false,
+          exif: true,
+          quality: 0.85,
         });
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
-          const uri = result.assets[0].uri;
-          verifyAndSetSlot(slotIndex, uri);
+          const asset = result.assets[0];
+          verifyAndSetSlot(slotIndex, asset.uri, undefined, {
+            fileSize: asset.fileSize,
+            mimeType: asset.mimeType,
+            fileName: asset.fileName,
+          });
         }
       }
     } catch (err: any) {
@@ -245,7 +261,7 @@ export default function AddPhotosScreen() {
       return;
     }
 
-    if (isUploading || !navLock.tryAcquire()) return;
+    if (validatingSlot !== null || isUploading || !navLock.tryAcquire()) return;
     setIsUploading(true);
     setErrorMessage(null);
     let didNavigate = false;
@@ -290,9 +306,9 @@ export default function AddPhotosScreen() {
       const uploadedList = await uploadPhotos(formData);
       const sortedUploaded = Array.isArray(uploadedList)
         ? [...uploadedList].sort((a, b) => {
-            if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
-            return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
-          })
+          if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+          return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+        })
         : [];
       const primaryRemoteUrl =
         sortedUploaded.find((item) => item.isPrimary)?.url ||
@@ -412,10 +428,17 @@ export default function AddPhotosScreen() {
                       isDark && { backgroundColor: '#112926' },
                       photoUri ? styles.photoCardFilled : styles.dashedCardBorder,
                     ]}
-                    onPress={() => handleSlotPress(slotIndex)}
+                    onPress={() => validatingSlot === null && handleSlotPress(slotIndex)}
                     activeOpacity={0.8}
                   >
-                    {photoUri ? (
+                    {validatingSlot === slotIndex ? (
+                      <View style={styles.cardInnerContent}>
+                        <ActivityIndicator size="small" color="#00B49F" />
+                        <Text style={[styles.subCardText, { marginTop: 6, color: '#00B49F', textAlign: 'center' }]}>
+                          {t('onboarding.steps.photos.verifyingPhoto')}
+                        </Text>
+                      </View>
+                    ) : photoUri ? (
                       <View style={styles.imageWrapper}>
                         <Image source={{ uri: photoUri }} style={styles.photoImage} />
                         <TouchableOpacity
@@ -468,11 +491,18 @@ export default function AddPhotosScreen() {
           showBack
           onBack={handleBack}
           onNext={handleNext}
-          nextText={isUploading ? t('onboarding.steps.photos.uploading') : t('common.next')}
+          nextText={
+            isUploading
+              ? t('onboarding.steps.photos.uploading')
+              : validatingSlot !== null
+                ? t('onboarding.steps.photos.verifyingPhoto')
+                : t('common.next')
+          }
           nextButtonStyle={{
-            backgroundColor: isPhotosComplete && !isUploading
-              ? theme.primaryButton
-              : '#BDFFF9',
+            backgroundColor:
+              isPhotosComplete && !isUploading && validatingSlot === null
+                ? theme.primaryButton
+                : '#BDFFF9',
           }}
         />
       </View>

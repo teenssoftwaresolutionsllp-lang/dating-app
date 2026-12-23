@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "dating-app",
+    "name": "Crushzo",
     "slug": "dating-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,8 +11,13 @@
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
-        "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls."
-      }
+        "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "bundleIdentifier": "com.crushzo.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -32,7 +37,7 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "package": "com.lavanyagali.datingapp",
+      "package": "com.crushzo.app",
       "googleServicesFile": "./google-services.json"
     },
     "web": {
@@ -71,7 +76,7 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
+            "usesCleartextTraffic": false,
             "buildArchs": [
               "arm64-v8a"
             ],

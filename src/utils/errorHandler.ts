@@ -9,6 +9,19 @@ export interface AppErrorDetails {
   statusCode?: number;
 }
 
+export function formatWaitDuration(totalSeconds: number): string {
+  const safeSeconds = Math.max(1, Math.ceil(totalSeconds));
+  if (safeSeconds < 60) {
+    return `${safeSeconds} ${safeSeconds === 1 ? 'second' : 'seconds'}`;
+  }
+  if (safeSeconds < 3600) {
+    const mins = Math.ceil(safeSeconds / 60);
+    return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+  }
+  const hours = Math.ceil(safeSeconds / 3600);
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
 export function classifyError(
   error: unknown,
   fallbackMessage = 'Something went wrong. Please try again.'
@@ -20,8 +33,16 @@ export function classifyError(
     };
   }
 
-  const rawString = String((error as any)?.message || error || '').toLowerCase();
+  const originalMessage =
+    typeof (error as any)?.message === 'string' ? (error as any).message.trim() : '';
+  const rawString = String(originalMessage || error || '').toLowerCase();
   const statusCode = (error as any)?.status || (error as any)?.statusCode;
+  const remainingSecondsRaw =
+    (error as any)?.remainingSeconds ?? (error as any)?.retryAfterSeconds;
+  const remainingSeconds =
+    typeof remainingSecondsRaw === 'number' && remainingSecondsRaw > 0
+      ? remainingSecondsRaw
+      : undefined;
 
   // 1. Network disconnection / Host resolution failures / Java NativeRequest drops
   if (
@@ -50,10 +71,30 @@ export function classifyError(
     };
   }
 
-  // 3. Rate limiting / Too many OTP requests
+  // 3. Rate limiting / Cooldown / Too many OTP requests
   if (statusCode === 429 || rawString.includes('too many') || rawString.includes('rate limit')) {
+    const hasExplicitWait =
+      /\b\d+\s*(second|seconds|sec|minute|minutes|min|hour|hours|hr)\b/i.test(originalMessage) &&
+      !originalMessage.includes('NativeRequest');
+
+    if (hasExplicitWait) {
+      return {
+        userMessage: originalMessage,
+        category: 'RATE_LIMITED',
+        statusCode: 429,
+      };
+    }
+
+    if (remainingSeconds) {
+      return {
+        userMessage: `Please wait ${formatWaitDuration(remainingSeconds)} before trying again.`,
+        category: 'RATE_LIMITED',
+        statusCode: 429,
+      };
+    }
+
     return {
-      userMessage: 'Too many attempts. Please wait a moment before trying again.',
+      userMessage: 'Too many attempts. Please wait a few minutes before trying again.',
       category: 'RATE_LIMITED',
       statusCode: 429,
     };
@@ -69,17 +110,15 @@ export function classifyError(
   }
 
   // 5. Clean validation message from backend (e.g. "Invalid OTP", "Phone number already registered")
-  const originalMessage = (error as any)?.message;
   if (
     originalMessage &&
-    typeof originalMessage === 'string' &&
     !originalMessage.includes('NativeRequest') &&
     !originalMessage.includes('java.') &&
     !originalMessage.includes('http://') &&
     !originalMessage.includes('https://')
   ) {
     return {
-      userMessage: originalMessage.trim(),
+      userMessage: originalMessage,
       category: 'VALIDATION',
       statusCode,
     };

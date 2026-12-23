@@ -14,10 +14,16 @@ import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '@/hooks/use-theme';
 
+export interface SelectedPhotoMeta {
+  fileSize?: number | null;
+  mimeType?: string | null;
+  fileName?: string | null;
+}
+
 interface PhotoActionSheetModalProps {
   visible: boolean;
   onClose: () => void;
-  onPhotoSelected: (uri: string) => void;
+  onPhotoSelected: (uri: string, meta?: SelectedPhotoMeta) => void;
   title?: string;
   subtitle?: string;
   aspect?: [number, number];
@@ -49,13 +55,18 @@ export function PhotoActionSheetModal({
       }
 
       const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        aspect,
+        allowsEditing: false,
+        exif: true,
         quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        onPhotoSelected(result.assets[0].uri);
+        const asset = result.assets[0];
+        onPhotoSelected(asset.uri, {
+          fileSize: asset.fileSize,
+          mimeType: asset.mimeType,
+          fileName: asset.fileName,
+        });
         onClose();
       }
     } catch (error) {
@@ -79,13 +90,18 @@ export function PhotoActionSheetModal({
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect,
+        allowsEditing: false,
+        exif: true,
         quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        onPhotoSelected(result.assets[0].uri);
+        const asset = result.assets[0];
+        onPhotoSelected(asset.uri, {
+          fileSize: asset.fileSize,
+          mimeType: asset.mimeType,
+          fileName: asset.fileName,
+        });
         onClose();
       }
     } catch (error) {

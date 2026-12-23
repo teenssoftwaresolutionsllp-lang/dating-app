@@ -15,6 +15,7 @@ import { HeaderStatusBar } from "@/components/HeaderStatusBar";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { formatApiImageUrl } from "@/services/api";
 import { badgeService } from "@/services/badgeService";
+import { socketService } from "@/services/socketService";
 import {
   getLikesReceived,
   getSentLikes,
@@ -41,6 +42,26 @@ export default function LikesScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedProfile, setSelectedProfile] =
     useState<PeopleProfilePreview | null>(null);
+
+  React.useEffect(
+    () =>
+      socketService.onRelationshipChanged(({ otherUserId, action }) => {
+        if (action !== "blocked") return;
+        setLiveLikesReceived((current) =>
+          current.filter(
+            (item) => (item.user?.userId || item.userId) !== otherUserId,
+          ),
+        );
+        setLiveSentLikes((current) =>
+          current.filter((item) => item.userId !== otherUserId),
+        );
+        setSelectedProfile((current) =>
+          current?.id === otherUserId ? null : current,
+        );
+        void badgeService.refresh();
+      }),
+    [],
+  );
 
   const openReceivedProfile = (item: LikeReceivedItem) => {
     const id = item.user?.userId || item.userId;

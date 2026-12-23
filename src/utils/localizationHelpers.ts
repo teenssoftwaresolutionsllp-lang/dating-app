@@ -511,7 +511,12 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
 
   // 1. Direct Error Codes (from AI validator / backend)
   if (code === "NO_FACE_DETECTED") return activeT("errors.noFaceDetected");
-  if (code === "FACE_MISMATCH") return activeT("errors.faceMismatch");
+  if (code === "FACE_MISMATCH" || code === "MAIN_PROFILE_MISMATCH") return activeT("errors.faceMismatch");
+  if (code === "GROUP_PHOTO_NOT_ALLOWED") return activeT("errors.groupPhotoNotAllowed");
+  if (code === "AI_EDITED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiEditedNotAllowed");
+  if (code === "AI_GENERATED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiGeneratedNotAllowed");
+  if (code === "UNSAFE_CONTENT_DETECTED") return activeT("errors.unsafePhotoNotAllowed");
+  if (code === "AI_DETECTOR_UNAVAILABLE") return activeT("errors.aiDetectorUnavailable");
   if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") return activeT("errors.invalidGovId");
   if (code === "INVALID_SELFIE") return activeT("errors.invalidSelfie");
   if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") return activeT("errors.lowQualityPhoto");
@@ -570,6 +575,24 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
       return activeT(key, { expected, detected });
     }
     return activeT("onboarding.steps.verification.genderMismatchFallback");
+  }
+  if (
+    lower.includes("ai-edited") ||
+    lower.includes("face-altered")
+  ) {
+    return activeT("errors.aiEditedNotAllowed");
+  }
+  if (
+    lower.includes("ai-generated") ||
+    lower.includes("synthetic images")
+  ) {
+    return activeT("errors.aiGeneratedNotAllowed");
+  }
+  if (lower.includes("group photo detected")) {
+    return activeT("errors.groupPhotoNotAllowed");
+  }
+  if (lower.includes("violates our safety guidelines")) {
+    return activeT("errors.unsafePhotoNotAllowed");
   }
   if (
     lower.includes("face mismatch") ||
@@ -723,7 +746,67 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   if (lower.includes("phone") && lower.includes("missing")) {
     return activeT("auth.otp.missingPhone");
   }
+  const waitMatch = trimmed.match(
+    /\b(\d+)\s*(second|seconds|minute|minutes|hour|hours)\b/i,
+  );
+  if (waitMatch && (lower.includes("wait") || lower.includes("otp") || lower.includes("too many"))) {
+    if (isEn) {
+      return trimmed;
+    }
+    const count = waitMatch[1];
+    const unitRaw = waitMatch[2].toLowerCase();
+    if (currentLang.startsWith("te")) {
+      const unitTe = unitRaw.startsWith("second")
+        ? "సెకన్లు"
+        : unitRaw.startsWith("minute")
+          ? "నిమిషాలు"
+          : "గంటలు";
+      return `కొత్త OTP కోసం దయచేసి ${count} ${unitTe} వేచి ఉండండి.`;
+    }
+    if (currentLang.startsWith("hi")) {
+      const unitHi = unitRaw.startsWith("second")
+        ? "सेकंड"
+        : unitRaw.startsWith("minute")
+          ? "मिनट"
+          : "घंटे";
+      return `नया OTP पाने के लिए कृपया ${count} ${unitHi} प्रतीक्षा करें।`;
+    }
+  }
+  if (lower.includes("maximum otp attempts") || lower.includes("max_attempts")) {
+    if (isEn) return trimmed;
+    if (currentLang.startsWith("te")) {
+      return "OTP ప్రయత్నాల పరిమితి పూర్తయింది. దయచేసి కొత్త OTP పొందండి.";
+    }
+    if (currentLang.startsWith("hi")) {
+      return "अधिकतम OTP प्रयास पूरे हो गए हैं। कृपया नया OTP मांगें।";
+    }
+  }
+  if (lower.includes("otp has expired") || lower.includes("expired")) {
+    if (isEn && lower.includes("otp")) return trimmed;
+    if (lower.includes("otp")) {
+      if (currentLang.startsWith("te")) {
+        return "OTP గడువు ముగిసింది. దయచేసి కొత్త OTP పొందండి.";
+      }
+      if (currentLang.startsWith("hi")) {
+        return "OTP की समय-सीमा समाप्त हो गई है। कृपया नया OTP मांगें।";
+      }
+    }
+  }
   if (lower.includes("invalid otp") || lower.includes("4 digits required") || lower.includes("otp format")) {
+    const attemptMatch = trimmed.match(/(\d+)\s*attempt\(s\)\s*remaining/i);
+    if (attemptMatch) {
+      if (isEn) return trimmed;
+      const rem = attemptMatch[1];
+      if (currentLang.startsWith("te")) {
+        return `చెల్లని OTP. ఇంకా ${rem} ప్రయత్నం(లు) మిగిలి ఉన్నాయి.`;
+      }
+      if (currentLang.startsWith("hi")) {
+        return `अमान्य OTP। ${rem} प्रयास शेष हैं।`;
+      }
+    }
+    if (isEn && lower.includes("request a new otp")) {
+      return trimmed;
+    }
     return activeT("errors.invalidOtp");
   }
   if (lower.includes("send otp") || lower.includes("failed to send otp")) {
