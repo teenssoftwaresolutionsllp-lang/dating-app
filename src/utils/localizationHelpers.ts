@@ -502,27 +502,52 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   if (typeof err === "string") {
     msg = err;
   } else if (err && typeof err === "object") {
-    code = (err as any).code || (err as any)?.response?.data?.code || "";
-    msg = (err as any).message || (err as any)?.response?.data?.message || "";
+    code =
+      (err as any).code ||
+      (err as any)?.data?.code ||
+      (err as any)?.response?.data?.code ||
+      "";
+    msg =
+      (err as any).rawMessage ||
+      (err as any).message ||
+      (err as any)?.data?.message ||
+      (err as any)?.response?.data?.message ||
+      "";
   }
 
   const trimmed = msg.trim();
   const lower = trimmed.toLowerCase();
+  const extractCooldownSeconds = () => {
+    const rawSec =
+      (err as any)?.remainingSeconds ??
+      (err as any)?.data?.remainingSeconds ??
+      (err as any)?.data?.errors?.remainingSeconds ??
+      trimmed.match(/(\d+)\s*second/i)?.[1];
+    return rawSec !== undefined && rawSec !== null ? String(rawSec) : "30";
+  };
 
   // 1. Direct Error Codes (from AI validator / backend)
+  if (code === "INVALID_OTP") return activeT("errors.invalidOtp");
+  if (code === "OTP_MAX_ATTEMPTS_EXCEEDED") return activeT("errors.otpAttemptsExceeded");
+  if (code === "OTP_EXPIRED" || code === "OTP_NOT_FOUND") return activeT("errors.otpExpired");
+  if (code === "OTP_COOLDOWN_ACTIVE") {
+    return activeT("errors.otpCooldownWait", { seconds: extractCooldownSeconds() });
+  }
   if (code === "NO_FACE_DETECTED") return activeT("errors.noFaceDetected");
   if (code === "FACE_MISMATCH" || code === "MAIN_PROFILE_MISMATCH") return activeT("errors.faceMismatch");
   if (code === "GROUP_PHOTO_NOT_ALLOWED") return activeT("errors.groupPhotoNotAllowed");
   if (code === "AI_EDITED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiEditedNotAllowed");
-  if (code === "AI_GENERATED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiGeneratedNotAllowed");
+  if (code === "AI_GENERATED_IMAGE_NOT_SUPPORTED") return activeT("errors.aiGeneratedNotSupported");
   if (code === "UNSAFE_CONTENT_DETECTED") return activeT("errors.unsafePhotoNotAllowed");
   if (code === "AI_DETECTOR_UNAVAILABLE") return activeT("errors.aiDetectorUnavailable");
+  if (code === "INVALID_PRIMARY_PHOTO") return activeT("errors.soloPhotoRequired");
   if (code === "NOT_A_GOVERNMENT_ID" || code === "INVALID_KYC_DOCUMENT") return activeT("errors.invalidGovId");
   if (code === "INVALID_SELFIE") return activeT("errors.invalidSelfie");
-  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY") return activeT("errors.lowQualityPhoto");
+  if (code === "INVALID_SELFIE_QUALITY" || code === "INVALID_PHOTO_QUALITY" || code === "INVALID_PROFILE_PHOTO" || code === "INVALID_PHOTO") return activeT("errors.lowQualityPhoto");
   if (code === "INVALID_KYC_RESOLUTION") return activeT("errors.lowResolutionGovId");
   if (code === "FILE_TOO_LARGE") return activeT("errors.fileTooLarge");
-  if (code === "INVALID_IMAGE_FORMAT") return activeT("errors.invalidFormat");
+  if (code === "INVALID_IMAGE_FORMAT" || code === "UNSUPPORTED_FILE_TYPE" || code === "UNSUPPORTED_FORMAT") return activeT("errors.invalidFormat");
+  if (code === "GALLERY_LIMIT_EXCEEDED") return activeT("profile.gallery.limitReachedMessage");
   if (code === "DIMENSIONS_TOO_SMALL") return activeT("errors.lowResolutionGovId");
   if (code === "INVALID_DOC_TYPE") return activeT("errors.docTypeMismatch");
   if (code === "DOCUMENT_PHOTO_REQUIRED") return activeT("errors.govIdRequired");
@@ -552,6 +577,27 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   }
 
   // AI Image Validation & Selfie Verification
+  if (code === "KYC_DOB_MISMATCH" || lower.includes("date of birth mismatch")) {
+    const fullMatch = trimmed.match(
+      /profile date of birth\s*\(([^)]+)\)\s*does not match the date of birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (fullMatch) {
+      return activeT("onboarding.steps.verification.dobMismatchFull", {
+        profileDob: fullMatch[1].trim(),
+        docDob: fullMatch[2].trim(),
+      });
+    }
+    const yearMatch = trimmed.match(
+      /profile birth year\s*\(([^)]+)\)\s*does not match the Year of Birth on your Government ID\s*\(([^)]+)\)/i,
+    );
+    if (yearMatch) {
+      return activeT("onboarding.steps.verification.dobMismatchYear", {
+        profileDob: yearMatch[1].trim(),
+        docDob: yearMatch[2].trim(),
+      });
+    }
+    return activeT("onboarding.steps.verification.dobMismatchFallback");
+  }
   if (lower.includes("gender mismatch")) {
     const gmMatch = trimmed.match(
       /You selected\s+([A-Za-z]+)\s+in your profile,\s*but uploaded a\s+([A-Za-z]+)\s+(?:live\s+)?(selfie|Government ID)/i,
@@ -576,23 +622,24 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
     }
     return activeT("onboarding.steps.verification.genderMismatchFallback");
   }
-  if (
-    lower.includes("ai-edited") ||
-    lower.includes("face-altered")
-  ) {
+  if (lower.includes("ai-edited") || lower.includes("face-altered")) {
     return activeT("errors.aiEditedNotAllowed");
   }
   if (
     lower.includes("ai-generated") ||
-    lower.includes("synthetic images")
+    lower.includes("ai generated") ||
+    lower.includes("synthetic image")
   ) {
-    return activeT("errors.aiGeneratedNotAllowed");
+    return activeT("errors.aiGeneratedNotSupported");
   }
-  if (lower.includes("group photo detected")) {
+  if (lower.includes("group photo")) {
     return activeT("errors.groupPhotoNotAllowed");
   }
   if (lower.includes("violates our safety guidelines")) {
     return activeT("errors.unsafePhotoNotAllowed");
+  }
+  if (lower.includes("clear solo photo")) {
+    return activeT("errors.soloPhotoRequired");
   }
   if (
     lower.includes("face mismatch") ||
@@ -673,6 +720,8 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   if (
     lower.includes("invalid file format") ||
     lower.includes("invalid image format") ||
+    lower.includes("only image files") ||
+    lower.includes("unsupported") ||
     lower.includes("jpeg, png") ||
     lower.includes("jpeg or png") ||
     lower.includes("webp")
@@ -749,10 +798,11 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
   const waitMatch = trimmed.match(
     /\b(\d+)\s*(second|seconds|minute|minutes|hour|hours)\b/i,
   );
-  if (waitMatch && (lower.includes("wait") || lower.includes("otp") || lower.includes("too many"))) {
-    if (isEn) {
-      return trimmed;
-    }
+  if (
+    waitMatch &&
+    (lower.includes("wait") || lower.includes("otp") || lower.includes("too many"))
+  ) {
+    if (isEn) return trimmed;
     const count = waitMatch[1];
     const unitRaw = waitMatch[2].toLowerCase();
     if (currentLang.startsWith("te")) {
@@ -791,6 +841,27 @@ export function getLocalizedErrorMessage(err: unknown, customT?: TranslationFn):
         return "OTP की समय-सीमा समाप्त हो गई है। कृपया नया OTP मांगें।";
       }
     }
+  }
+  if (
+    lower.includes("maximum otp attempts") ||
+    lower.includes("otp attempts exceeded") ||
+    (lower.includes("otp") && lower.includes("attempt") && (lower.includes("exceeded") || lower.includes("limit")))
+  ) {
+    return activeT("errors.otpAttemptsExceeded");
+  }
+  if (
+    (lower.includes("otp") && lower.includes("expired")) ||
+    lower.includes("no active otp")
+  ) {
+    return activeT("errors.otpExpired");
+  }
+  if (
+    lower.includes("before requesting another otp") ||
+    lower.includes("before requesting a new otp") ||
+    (waitMatch &&
+      (lower.includes("wait") || lower.includes("otp") || lower.includes("too many")))
+  ) {
+    return activeT("errors.otpCooldownWait", { seconds: extractCooldownSeconds() });
   }
   if (lower.includes("invalid otp") || lower.includes("4 digits required") || lower.includes("otp format")) {
     const attemptMatch = trimmed.match(/(\d+)\s*attempt\(s\)\s*remaining/i);

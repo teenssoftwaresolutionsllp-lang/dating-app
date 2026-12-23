@@ -4,10 +4,11 @@
     "slug": "dating-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/Logo/crushzo2.png",
     "scheme": "datingapp",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.crushzo.app",
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
@@ -16,15 +17,13 @@
           "audio"
         ],
         "ITSAppUsesNonExemptEncryption": false
-      },
-      "bundleIdentifier": "com.crushzo.app"
+      }
     },
     "android": {
+      "icon": "./assets/images/Logo/crushzo2.png",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/images/Logo/crushzo2.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [

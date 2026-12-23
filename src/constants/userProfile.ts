@@ -46,6 +46,7 @@ export interface UserProfile {
   govIdMethod?: "upload" | "camera" | null;
   selfieVerified?: boolean;
   selfieUri?: string | null;
+  kycCompleted?: boolean;
   photos?: (string | null)[];
   selectedPlan?: "monthly" | "yearly";
 }

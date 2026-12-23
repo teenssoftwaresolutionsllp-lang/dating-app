@@ -109,6 +109,12 @@ export default function WelcomeScreen() {
         <SafeAreaView style={styles.overlayContainer} edges={['top', 'bottom']}>
           {/* Header Text Section */}
           <View style={styles.headerSection}>
+            <Image
+              source={require('@/assets/images/Logo/crushzooooooo.png')}
+              style={styles.brandLogo}
+              contentFit="contain"
+              priority="high"
+            />
             <Text style={[styles.titleLine1, { color: '#000000' }]}>{t('onboarding.findMatch.titleLine1')}</Text>
             <Text style={styles.titleLine2}>
               <Text style={styles.pinkText}>{t('onboarding.findMatch.titleLine2Pink')}</Text>
@@ -164,9 +170,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   headerSection: {
-    paddingTop: 20,
+    paddingTop: 0,
     paddingHorizontal: 4,
-    transform: [{ translateY: 170 }],
+    transform: [{ translateY: -2 }],
+  },
+  brandLogo: {
+    width: 350,
+    height: 200,
+    marginBottom: 10,
+    marginLeft: -20,
   },
   titleLine1: {
     fontFamily: 'DM_Sans_700Bold',

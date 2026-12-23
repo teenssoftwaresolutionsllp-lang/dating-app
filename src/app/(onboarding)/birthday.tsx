@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -97,6 +98,12 @@ export default function BirthdayScreen() {
   const feetInputRef = useRef<TextInput>(null);
   const inchesInputRef = useRef<TextInput>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      Keyboard.dismiss();
+    }, []),
+  );
+
   const feetNum = parseInt(heightFeet, 10) || 0;
   const inchesNum = parseInt(heightInches, 10) || 0;
   const isFeetValid = feetNum >= 4 && feetNum <= 7;
@@ -164,22 +171,6 @@ export default function BirthdayScreen() {
     });
   };
 
-  const handleFeetChange = (val: string) => {
-    const numVal = parseInt(val, 10);
-    if (val === '' || (val.length <= 2 && numVal >= 1 && numVal <= 7)) {
-      setHeightFeet(val);
-      persistHeight(val, heightInches);
-    }
-  };
-
-  const handleInchesChange = (val: string) => {
-    const numVal = parseInt(val, 10);
-    if (val === '' || (val.length <= 2 && numVal >= 0 && numVal <= 11)) {
-      setHeightInches(val);
-      persistHeight(heightFeet, val);
-    }
-  };
-
   const incrementFeet = () => {
     const current = parseInt(heightFeet, 10) || 1;
     if (current < 7) {
@@ -228,9 +219,7 @@ export default function BirthdayScreen() {
     const dobString = `${y}-${m}-${d}`;
 
     if (!isAtLeastAge(dobString, 18)) {
-      setDobError(
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
-      );
+      setDobError(t('onboarding.steps.birthday.underageError'));
       triggerDobShake();
       return;
     }
@@ -257,9 +246,13 @@ export default function BirthdayScreen() {
       router.push('/location');
       didNavigate = true;
     } catch (err: any) {
+      const rawMsg = String(err?.rawMessage || err?.message || '').toLowerCase();
+      const isUnderageErr =
+        err?.code === 'UNDERAGE_RESTRICTED' || rawMsg.includes('restricted for you');
       setDobError(
-        err?.message ||
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
+        isUnderageErr
+          ? t('onboarding.steps.birthday.underageError')
+          : err?.message || t('onboarding.steps.birthday.underageError'),
       );
       triggerDobShake();
     } finally {
@@ -281,6 +274,7 @@ export default function BirthdayScreen() {
   };
 
   const handleDatePicked = (selectedDate: Date) => {
+    Keyboard.dismiss();
     setDobError(null);
     setPickerDate(selectedDate);
     const d = String(selectedDate.getDate()).padStart(2, '0');
@@ -294,15 +288,10 @@ export default function BirthdayScreen() {
       dateOfBirth: dobString,
     });
     if (!isAtLeastAge(dobString, 18)) {
-      setDobError(
-        'This app is restricted for you. You must be 18 years or older to use Crushzo.',
-      );
+      setDobError(t('onboarding.steps.birthday.underageError'));
       triggerDobShake();
       return;
     }
-    setTimeout(() => {
-      feetInputRef.current?.focus();
-    }, 150);
   };
 
   return (
@@ -338,9 +327,6 @@ export default function BirthdayScreen() {
               <DatePicker
                 value={pickerDate}
                 onChange={handleDatePicked}
-                onNextField={() => {
-                  feetInputRef.current?.focus();
-                }}
                 placeholder={t('onboarding.steps.birthday.dobPlaceholder')}
                 hasError={Boolean(dobError)}
               />
@@ -370,9 +356,9 @@ export default function BirthdayScreen() {
                     ref={feetInputRef}
                     style={[styles.spinnerInput, { color: theme.text }]}
                     value={heightFeet}
-                    onChangeText={handleFeetChange}
-                    keyboardType="number-pad"
-                    maxLength={2}
+                    editable={false}
+                    showSoftInputOnFocus={false}
+                    caretHidden
                     selectionColor="#00E4E8"
                   />
 
@@ -393,9 +379,9 @@ export default function BirthdayScreen() {
                     ref={inchesInputRef}
                     style={[styles.spinnerInput, { color: theme.text }]}
                     value={heightInches}
-                    onChangeText={handleInchesChange}
-                    keyboardType="number-pad"
-                    maxLength={2}
+                    editable={false}
+                    showSoftInputOnFocus={false}
+                    caretHidden
                     selectionColor="#00E4E8"
                   />
 

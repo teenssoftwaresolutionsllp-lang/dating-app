@@ -53,8 +53,7 @@ const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Years range for birthdate (e.g., 100 years back from 18 years ago)
 const currentYear = new Date().getFullYear();
-const YEAR_OPTIONS = Array.from({ length: 90 }, (_, i) => currentYear - 14 - i);
-
+const YEAR_OPTIONS = Array.from({ length: 90 }, (_, i) => currentYear - i);
 export function DatePicker({
   value,
   onChange,
@@ -107,6 +106,17 @@ export function DatePicker({
 
   const handleSelectYear = (year: number) => {
     setViewDate((prev) => new Date(year, prev.getMonth(), 1));
+
+    setSelectedDate((prev) => {
+      const month = prev.getMonth();
+      const day = prev.getDate();
+
+      // Get the last valid day of the selected month in the new year
+      const lastDay = new Date(year, month + 1, 0).getDate();
+
+      return new Date(year, month, Math.min(day, lastDay));
+    });
+
     setShowYearDropdown(false);
   };
 

@@ -64,7 +64,7 @@ export default function ConfirmDeleteScreen() {
         }
         setError(
           requestError instanceof Error
-            ? requestError.message
+            ? getLocalizedErrorMessage(requestError, t)
             : t("confirmDelete.generalError"),
         );
       })
