@@ -91,6 +91,7 @@ export default function PeopleScreen({
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
+        setLiveNearbyUsers([]);
         setLocationStatus({
           type: "permission",
           message: t("people.locationPermissionNeeded"),
@@ -100,6 +101,7 @@ export default function PeopleScreen({
 
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
+        mayShowUserSettingsDialog: true,
       });
       await updateCurrentLocation(
         position.coords.latitude,
@@ -118,6 +120,7 @@ export default function PeopleScreen({
         message: t("people.locationActive"),
       });
     } catch {
+      setLiveNearbyUsers([]);
       setLocationStatus({
         type: "error",
         message: t("people.locationUnavailable"),
@@ -179,23 +182,14 @@ export default function PeopleScreen({
     isOnline: u.isOnline,
   }));
 
-  const nearYouUsers = liveNearbyUsers !== null
-    ? liveNearbyUsers.map((u) => ({
-        id: u.userId,
-        name: u.name,
-        age: u.age ?? 0,
-        location: u.city || u.distanceLabel,
-        distance: u.distanceLabel,
-        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
-      }))
-    : (categories?.nearYou ?? []).map((u) => ({
-        id: u.id,
-        name: u.name,
-        age: u.age,
-        location: u.city || u.location,
-        distance: u.distance,
-        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
-      }));
+  const nearYouUsers = (liveNearbyUsers ?? []).map((u) => ({
+    id: u.userId,
+    name: u.name,
+    age: u.age ?? 0,
+    location: u.city || u.distanceLabel,
+    distance: u.distanceLabel,
+    image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
+  }));
 
   const youMayLikeUsers = (categories?.youMayLike ?? []).map((u) => ({
     id: u.id,
@@ -239,6 +233,51 @@ export default function PeopleScreen({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
+          {/* Section 1: Active */}
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.active')}</Text>
+            <TouchableOpacity
+              onPress={() => navigateToViewAll("active", t('people.active'))}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.horizontalList}
+          >
+            {renderEmptyMessage(activeUsers)}
+            {activeUsers.map((user) => (
+              <TouchableOpacity
+                key={user.id}
+                style={styles.activeUserItem}
+                activeOpacity={0.8}
+                onPress={() => openProfile(user, t('people.activeNow'))}
+              >
+                <View style={styles.avatarBorderRing}>
+                  <Image source={user.image} style={styles.activeAvatarImage} />
+                </View>
+                <Text style={[styles.userNameText, { color: theme.text }]}>
+                  {user.name}, {user.age}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Section 2: People Near You */}
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.peopleNearYou')}</Text>
+            <TouchableOpacity
+              onPress={() => navigateToViewAll("near_you", t('people.peopleNearYou'))}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
+            </TouchableOpacity>
+          </View>
+
           {locationStatus ? (
             <View
               style={[
@@ -290,87 +329,28 @@ export default function PeopleScreen({
                   }
                 />
               </View>
-              <Text
-                numberOfLines={2}
-                style={[
-                  styles.locationBannerText,
-                  { color: theme.text },
-                ]}
-              >
+              <Text numberOfLines={2} style={[styles.locationBannerText, { color: theme.text }]}>
                 {locationStatus.message}
               </Text>
               {locationStatus.type === "permission" ? (
                 <TouchableOpacity
                   style={styles.locationBannerAction}
                   activeOpacity={0.75}
-                  onPress={() => {
-                    void Linking.openSettings();
-                  }}
+                  onPress={() => void Linking.openSettings()}
                 >
-                  <Text style={styles.locationBannerActionText}>
-                    {t("people.openSettings")}
-                  </Text>
+                  <Text style={styles.locationBannerActionText}>{t("people.openSettings")}</Text>
                 </TouchableOpacity>
               ) : locationStatus.type === "error" ? (
                 <TouchableOpacity
                   style={styles.locationBannerAction}
                   activeOpacity={0.75}
-                  onPress={() => {
-                    void refreshLiveLocation();
-                  }}
+                  onPress={() => void refreshLiveLocation()}
                 >
-                  <Text style={styles.locationBannerActionText}>
-                    {t("people.retry")}
-                  </Text>
+                  <Text style={styles.locationBannerActionText}>{t("people.retry")}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
           ) : null}
-
-          {/* Section 1: Active */}
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.active')}</Text>
-            <TouchableOpacity
-              onPress={() => navigateToViewAll("active", t('people.active'))}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.horizontalList}
-          >
-            {renderEmptyMessage(activeUsers)}
-            {activeUsers.map((user) => (
-              <TouchableOpacity
-                key={user.id}
-                style={styles.activeUserItem}
-                activeOpacity={0.8}
-                onPress={() => openProfile(user, t('people.activeNow'))}
-              >
-                <View style={styles.avatarBorderRing}>
-                  <Image source={user.image} style={styles.activeAvatarImage} />
-                </View>
-                <Text style={[styles.userNameText, { color: theme.text }]}>
-                  {user.name}, {user.age}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Section 2: People Near You */}
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('people.peopleNearYou')}</Text>
-            <TouchableOpacity
-              onPress={() => navigateToViewAll("near_you", t('people.peopleNearYou'))}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
-            </TouchableOpacity>
-          </View>
 
           <ScrollView
             horizontal

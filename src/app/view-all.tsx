@@ -67,16 +67,18 @@ export default function ViewAllScreen() {
       if (sectionId === "near_you") {
         try {
           const permission = await Location.requestForegroundPermissionsAsync();
-          if (permission.status === "granted") {
-            const position = await Location.getCurrentPositionAsync({
-              accuracy: Location.Accuracy.Balanced,
-            });
-            await updateCurrentLocation(
-              position.coords.latitude,
-              position.coords.longitude,
-              position.coords.accuracy ?? undefined,
-            );
+          if (permission.status !== "granted") {
+            setItems([]);
+            return;
           }
+          const position = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          await updateCurrentLocation(
+            position.coords.latitude,
+            position.coords.longitude,
+            position.coords.accuracy ?? undefined,
+          );
 
           const partnerPreferences = getStoredPartnerPreferences();
           const radiusKm = partnerPreferences.maxDistanceKm >= 50
