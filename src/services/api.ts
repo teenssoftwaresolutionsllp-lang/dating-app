@@ -6,13 +6,23 @@ import { classifyError } from '@/utils/errorHandler';
 import { completeSignOutAndResetToLogin } from '@/utils/sessionNavigation';
 
 export const getBaseUrl = (): string => {
-  // Expo web development should use the locally running backend.
-  // Production web builds and native builds continue to use the configured URL.
+  // Always prefer an explicitly configured deployed/local backend URL.
+  if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
+    return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
+  }
+
+  // Explicit app.json extra config
+  const extraUrl = Constants.expoConfig?.extra?.apiUrl;
+  if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim().length > 0) {
+    return extraUrl.trim().replace(/\/+$/, '');
+  }
+
+  // Expo web development should use the locally running backend only when no URL is configured.
   if (__DEV__ && Platform.OS === 'web') {
     return 'http://localhost:5000';
   }
 
-  // 1. In Expo Go development, use the active Metro host instead of a stale LAN IP.
+  // In Expo Go development, use the active Metro host only when no URL is configured.
   if (__DEV__ && (Platform.OS === 'android' || Platform.OS === 'ios')) {
     const hostUri =
       Constants.expoConfig?.hostUri ||
@@ -27,18 +37,7 @@ export const getBaseUrl = (): string => {
     }
   }
 
-  // 2. Explicit environment variable
-  if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim().length > 0) {
-    return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
-  }
-
-  // 3. Explicit app.json extra config
-  const extraUrl = Constants.expoConfig?.extra?.apiUrl;
-  if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim().length > 0) {
-    return extraUrl.trim().replace(/\/+$/, '');
-  }
-
-  // 4. On Web, standard localhost
+  // On Web, standard localhost
   if (Platform.OS === 'web') {
     return 'http://localhost:5000';
   }
