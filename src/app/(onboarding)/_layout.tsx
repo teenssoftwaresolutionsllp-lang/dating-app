@@ -115,7 +115,6 @@ function OnboardingStackShell() {
       <Stack.Screen name="religion" />
       <Stack.Screen name="looking-for" />
       <Stack.Screen name="ideal-match" />
-      <Stack.Screen name="subscription" />
       <Stack.Screen name="ready" />
     </Stack>
   );

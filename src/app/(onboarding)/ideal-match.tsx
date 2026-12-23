@@ -22,7 +22,7 @@ import {
   getOnboardingPartnerDraft,
   updateOnboardingPartnerDraft,
 } from '@/constants/userProfile';
-import { updateDatingPreferences, getCurrentProfile, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
+import { updateDatingPreferences, CatalogItem, getInterestsCatalog } from '@/services/profileApi';
 import {
   ANYWHERE_DISTANCE_LABEL,
   DISTANCE_SLIDER_MAX,
@@ -269,14 +269,8 @@ export default function IdealMatchScreen() {
         ...(preferredInterestIds.length > 0 ? { preferredInterestIds } : {}),
       });
 
-      // Get gender from database
-      const profile = await getCurrentProfile();
-
-      if (profile?.gender?.toLowerCase() === 'male') {
-        router.push('/(onboarding)/subscription' as any);
-      } else {
-        router.push('/(onboarding)/ready' as any);
-      }
+      // Launch v1.0 as free-only: proceed directly to ready screen (skip placeholder subscription screen)
+      router.push('/(onboarding)/ready' as any);
       didNavigate = true;
 
     } catch (error) {
