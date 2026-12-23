@@ -285,16 +285,16 @@ export default function PeopleScreen({
                 {
                   backgroundColor:
                     locationStatus.type === "active"
-                      ? isDark ? "#12352E" : "#ECFDF5"
+                      ? isDark ? "#12352E" : "#F0FDF4"
                       : locationStatus.type === "permission"
                         ? isDark ? "#3A2A12" : "#FFF7ED"
-                        : isDark ? "#282E38" : "#F1F5F9",
+                        : isDark ? "#3A1F25" : "#FFF1F2",
                   borderColor:
                     locationStatus.type === "active"
-                      ? "#34C759"
+                      ? "#86EFAC"
                       : locationStatus.type === "permission"
                         ? "#F59E0B"
-                        : isDark ? "#3B4252" : "#D8DEE9",
+                        : "#FB7185",
                 },
               ]}
             >
