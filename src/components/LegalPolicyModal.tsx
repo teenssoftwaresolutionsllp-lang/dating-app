@@ -8,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/use-theme';
@@ -228,9 +229,10 @@ export function LegalPolicyModal({
             </Pressable>
 
             <Pressable
-              onPress={() => handleSelectTab('privacy')}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'privacy' }}
+              onPress={() => {
+                onClose();
+                Linking.openURL('https://crushzo.com/privacy-policy');
+              }}
               style={[
                 styles.tabButton,
                 activeTab === 'privacy' && {
