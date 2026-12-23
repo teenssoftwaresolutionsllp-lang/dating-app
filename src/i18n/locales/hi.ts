@@ -686,7 +686,9 @@ export const hi = {
     "viewAll": "सभी देखें",
     "loadingPeople": "लोग लोड हो रहे हैं...",
     "noMatchingPeople": "अभी कोई मेल खाते लोग नहीं हैं",
-    "activeNow": "अभी सक्रिय"
+    "activeNow": "अभी सक्रिय",
+    "locationPermissionNeeded": "आपके आस-पास के लोग देखने के लिए लोकेशन अनुमति दें।",
+    "locationUnavailable": "आपकी लाइव लोकेशन अपडेट नहीं हो सकी।"
   },
   "profile": {
     "title": "मेरी प्रोफाइल",

@@ -6,7 +6,9 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  AppState,
 } from "react-native";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { HeaderStatusBar } from "@/components/HeaderStatusBar";
@@ -29,6 +31,12 @@ import {
   formatTimeAgoLabel,
   formatDistanceBadgeLabel,
 } from "@/utils/localizationHelpers";
+import {
+  getNearbyUsers,
+  updateCurrentLocation,
+  type NearbyUser,
+} from "@/services/profileApi";
+import { getStoredPartnerPreferences } from "@/constants/userProfile";
 
 interface PeopleScreenProps {
   showTabBar?: boolean;
@@ -47,6 +55,10 @@ export default function PeopleScreen({
   const [isLoading, setIsLoading] = React.useState(true);
   const [selectedProfile, setSelectedProfile] =
     React.useState<PeopleProfilePreview | null>(null);
+  const [liveNearbyUsers, setLiveNearbyUsers] =
+    React.useState<NearbyUser[] | null>(null);
+  const [locationStatusMessage, setLocationStatusMessage] =
+    React.useState<string | null>(null);
 
   const openProfile = (
     user: {
@@ -67,12 +79,66 @@ export default function PeopleScreen({
   };
 
   React.useEffect(() => {
+    let isMounted = true;
+
+    const refreshLiveLocation = async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          if (isMounted) {
+            setLocationStatusMessage(t("people.locationPermissionNeeded"));
+          }
+          return;
+        }
+
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        await updateCurrentLocation(
+          position.coords.latitude,
+          position.coords.longitude,
+          position.coords.accuracy ?? undefined,
+        );
+
+        const partnerPreferences = getStoredPartnerPreferences();
+        const requestedRadius = partnerPreferences.maxDistanceKm >= 50
+          ? 50
+          : partnerPreferences.maxDistanceKm;
+        const nearby = await getNearbyUsers(requestedRadius, 1, 30);
+
+        if (isMounted) {
+          setLiveNearbyUsers(nearby);
+          setLocationStatusMessage(null);
+        }
+      } catch {
+        if (isMounted) {
+          setLocationStatusMessage(t("people.locationUnavailable"));
+        }
+      }
+    };
+
     getPeopleCategories()
       .then((res) => {
-        setCategories(res);
+        if (isMounted) setCategories(res);
       })
-      .finally(() => setIsLoading(false));
-  }, []);
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
+
+    void refreshLiveLocation();
+    const interval = setInterval(() => {
+      if (AppState.currentState === "active") void refreshLiveLocation();
+    }, 5 * 60 * 1000);
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshLiveLocation();
+    });
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      appStateSubscription.remove();
+    };
+  }, [t]);
 
   const navigateToViewAll = (sectionId: string, title: string) => {
     router.push({
@@ -99,14 +165,23 @@ export default function PeopleScreen({
     isOnline: u.isOnline,
   }));
 
-  const nearYouUsers = (categories?.nearYou ?? []).map((u) => ({
-    id: u.id,
-    name: u.name,
-    age: u.age,
-    location: u.city || u.location,
-    distance: u.distance,
-    image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
-  }));
+  const nearYouUsers = liveNearbyUsers !== null
+    ? liveNearbyUsers.map((u) => ({
+        id: u.userId,
+        name: u.name,
+        age: u.age ?? 0,
+        location: u.city || u.distanceLabel,
+        distance: u.distanceLabel,
+        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
+      }))
+    : (categories?.nearYou ?? []).map((u) => ({
+        id: u.id,
+        name: u.name,
+        age: u.age,
+        location: u.city || u.location,
+        distance: u.distance,
+        image: u.image ? { uri: formatApiImageUrl(u.image) } : undefined,
+      }));
 
   const youMayLikeUsers = (categories?.youMayLike ?? []).map((u) => ({
     id: u.id,
@@ -194,6 +269,11 @@ export default function PeopleScreen({
               <Text style={styles.viewAllText}>{t('people.viewAll')}</Text>
             </TouchableOpacity>
           </View>
+          {locationStatusMessage ? (
+            <Text style={[styles.locationStatusText, { color: theme.subtext }]}>
+              {locationStatusMessage}
+            </Text>
+          ) : null}
 
           <ScrollView
             horizontal
@@ -468,6 +548,12 @@ const styles = StyleSheet.create({
     color: "#8E8E93",
     paddingHorizontal: 4,
     paddingVertical: 12,
+  },
+  locationStatusText: {
+    fontFamily: "DM_Sans_400Regular",
+    fontSize: 12,
+    paddingHorizontal: 20,
+    marginBottom: 8,
   },
   /* Active Users Section Styles */
   activeUserItem: {

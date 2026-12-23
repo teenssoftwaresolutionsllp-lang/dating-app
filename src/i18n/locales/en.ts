@@ -686,7 +686,9 @@ export const en = {
     "viewAll": "View all",
     "loadingPeople": "Loading people...",
     "noMatchingPeople": "No matching people right now",
-    "activeNow": "Active now"
+    "activeNow": "Active now",
+    "locationPermissionNeeded": "Allow location access to see people near you.",
+    "locationUnavailable": "Your live location could not be updated."
   },
   "profile": {
     "title": "My Profile",

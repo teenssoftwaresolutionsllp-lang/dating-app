@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
 } from "react-native";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -22,6 +23,11 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
+import {
+  getNearbyUsers,
+  updateCurrentLocation,
+} from "@/services/profileApi";
+import { getStoredPartnerPreferences } from "@/constants/userProfile";
 
 interface SectionImageItem {
   id: string;
@@ -57,13 +63,50 @@ export default function ViewAllScreen() {
       recently_active: "recentlyActive",
     };
 
-    void getPeopleCategories()
-      .then((categories) => {
-        if (!isMounted) return;
-        const categoryKey = sectionKeys[sectionId] ?? "active";
-        const users = categories?.[categoryKey] ?? [];
-        setItems(
-          users.map((user: CategoryUser) => {
+    const loadItems = async () => {
+      if (sectionId === "near_you") {
+        try {
+          const permission = await Location.requestForegroundPermissionsAsync();
+          if (permission.status === "granted") {
+            const position = await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            });
+            await updateCurrentLocation(
+              position.coords.latitude,
+              position.coords.longitude,
+              position.coords.accuracy ?? undefined,
+            );
+          }
+
+          const partnerPreferences = getStoredPartnerPreferences();
+          const radiusKm = partnerPreferences.maxDistanceKm >= 50
+            ? 50
+            : partnerPreferences.maxDistanceKm;
+          const nearby = await getNearbyUsers(radiusKm, 1, 50);
+          if (!isMounted) return;
+          setItems(
+            nearby.map((user) => ({
+              id: user.userId,
+              name: user.name,
+              age: user.age,
+              image: user.image,
+              subtitle: user.city || user.distanceLabel || undefined,
+              badgeText: user.distanceLabel || undefined,
+              badgeType: "distance",
+            })),
+          );
+          return;
+        } catch {
+          // Fall through to the existing category response.
+        }
+      }
+
+      const categories = await getPeopleCategories();
+      if (!isMounted) return;
+      const categoryKey = sectionKeys[sectionId] ?? "active";
+      const users = categories?.[categoryKey] ?? [];
+      setItems(
+        users.map((user: CategoryUser) => {
             let subtitle: string | undefined;
             let badgeText: string | undefined;
             let badgeType: SectionImageItem["badgeType"];
@@ -91,18 +134,21 @@ export default function ViewAllScreen() {
               subtitle = user.timeAgo || undefined;
             }
 
-            return {
-              id: user.id,
-              name: user.name,
-              age: user.age,
-              image: user.image,
-              subtitle,
-              badgeText,
-              badgeType,
-            };
-          }),
-        );
-      })
+          return {
+            id: user.id,
+            name: user.name,
+            age: user.age,
+            image: user.image,
+            subtitle,
+            badgeText,
+            badgeType,
+          };
+        }),
+      );
+    };
+
+    void loadItems()
+      .catch(() => undefined)
       .finally(() => {
         if (isMounted) setIsLoading(false);
       });

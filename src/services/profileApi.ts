@@ -79,6 +79,71 @@ export interface LocationSuggestion {
   secondaryText: string;
 }
 
+export interface CurrentLocation {
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  sharingEnabled: boolean;
+  isFresh: boolean;
+  updatedAt: string | null;
+}
+
+export interface NearbyUser {
+  userId: string;
+  name: string;
+  age: number | null;
+  gender: string;
+  city: string | null;
+  image: string | null;
+  distanceKm: number | null;
+  distanceLabel: string;
+  locationStatus: "live" | "sharing_disabled" | "stale";
+  isOnline: boolean;
+}
+
+export async function updateCurrentLocation(
+  latitude: number,
+  longitude: number,
+  accuracy?: number,
+): Promise<CurrentLocation> {
+  return apiRequest<CurrentLocation>("/api/v1/location/current", {
+    method: "PATCH",
+    body: JSON.stringify({
+      latitude,
+      longitude,
+      ...(typeof accuracy === "number" ? { accuracy } : {}),
+    }),
+  });
+}
+
+export async function getCurrentLocation(): Promise<CurrentLocation | null> {
+  try {
+    return await apiRequest<CurrentLocation>("/api/v1/location/current");
+  } catch {
+    return null;
+  }
+}
+
+export async function setLocationSharing(enabled: boolean): Promise<{ sharingEnabled: boolean }> {
+  return apiRequest<{ sharingEnabled: boolean }>("/api/v1/location/sharing", {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export async function getNearbyUsers(
+  radiusKm: number = 25,
+  page: number = 1,
+  limit: number = 20,
+): Promise<NearbyUser[]> {
+  const allowedRadius = [1, 5, 10, 25, 50].includes(radiusKm)
+    ? radiusKm
+    : 25;
+  return apiRequest<NearbyUser[]>(
+    `/api/v1/nearby-users?radiusKm=${allowedRadius}&page=${page}&limit=${limit}`,
+  );
+}
+
 export async function getPopularLocations(): Promise<PopularLocationRecord[]> {
   try {
     return await apiRequest<PopularLocationRecord[]>(
