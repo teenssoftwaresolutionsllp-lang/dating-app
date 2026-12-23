@@ -585,7 +585,7 @@ export default function OtpScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      
+
     </View>
   );
 }
