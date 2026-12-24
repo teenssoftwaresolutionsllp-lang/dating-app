@@ -9,6 +9,9 @@
       "distribution": "internal",
       "cache": {
         "disabled": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.28:5000"
       }
     },
     "preview": {
