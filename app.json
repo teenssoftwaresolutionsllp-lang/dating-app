@@ -36,6 +36,10 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+        "android.permission.READ_MEDIA_IMAGES"
+      ],
       "package": "com.crushzo.app",
       "googleServicesFile": "./google-services.json"
     },
