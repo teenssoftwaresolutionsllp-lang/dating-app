@@ -78,8 +78,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
     let pushToken: string | null = null;
     const projectId =
       Constants?.expoConfig?.extra?.eas?.projectId ??
-      Constants?.easConfig?.projectId ??
-      'a5128713-816b-4d3f-afe6-d6fe58c553d0';
+      Constants?.easConfig?.projectId;
 
     try {
       const tokenData = await Notifications.getDevicePushTokenAsync();

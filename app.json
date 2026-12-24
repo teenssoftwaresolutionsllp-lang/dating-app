@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Crushzo",
-    "slug": "dating-app",
+    "slug": "crushzo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/Logo/crushzo2.png",
@@ -11,8 +11,8 @@
       "bundleIdentifier": "com.crushzo.app",
       "icon": "./assets/images/Logo/crushzo2.png",
       "infoPlist": {
-        "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
-        "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
+        "NSCameraUsageDescription": "Allow Crushzo to access your camera for live KYC selfie verification and video calls.",
+        "NSMicrophoneUsageDescription": "Allow Crushzo to access your microphone for voice calls.",
         "UIBackgroundModes": [
           "audio"
         ],
@@ -67,7 +67,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Dating App to access your camera for live KYC selfie verification and video calls."
+          "cameraPermission": "Allow Crushzo to access your camera for live KYC selfie verification and video calls."
         }
       ],
       "./plugins/withScreenProtection",
@@ -97,9 +97,9 @@
       "router": {},
       "apiUrl": "https://dating-be-p9nx.onrender.com",
       "eas": {
-        "projectId": "a5128713-816b-4d3f-afe6-d6fe58c553d0"
+        "projectId": "cda95622-5c4c-4360-b317-5a72f1284579"
       }
     },
-    "owner": "lavanyagali"
+    "owner": "crushzo"
   }
 }
