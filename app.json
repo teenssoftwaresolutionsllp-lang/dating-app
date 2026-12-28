@@ -101,7 +101,7 @@
     },
     "extra": {
       "router": {},
-      "apiUrl": "http://192.168.1.28:5000",
+      "apiUrl": "http://192.168.1.27:5000",
       "eas": {
         "projectId": "22452a08-6583-47a2-bfe8-af70dfbd84bd"
       }
