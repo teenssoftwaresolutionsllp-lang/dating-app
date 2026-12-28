@@ -20,7 +20,10 @@ import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { CustomTabBar } from "@/components/CustomTabBar";
-import { PhotoActionSheetModal } from "@/components/PhotoActionSheetModal";
+import {
+  PhotoActionSheetModal,
+  type SelectedPhotoMeta,
+} from "@/components/PhotoActionSheetModal";
 import {
   SmoothDualRangeSlider,
   SmoothSingleSlider,
@@ -63,7 +66,7 @@ import {
   type ProfilePhotoItem,
 } from "@/services/profileApi";
 import { formatApiImageUrl } from "@/services/api";
-import { compressImageForUpload } from "@/utils/imageCompression";
+import { preparePhotoForUpload } from "@/utils/imageCompression";
 import {
   getCachedGalleryPhotos,
   setCachedGalleryPhotos,
@@ -312,21 +315,28 @@ export default function MeScreen({
     }
   };
 
-  const buildPhotoFormData = async (uri: string, filename: string) => {
-    const uploadUri = await compressImageForUpload(uri, {
+  const buildPhotoFormData = async (
+    uri: string,
+    filename: string,
+    meta?: SelectedPhotoMeta,
+  ) => {
+    const prepared = await preparePhotoForUpload(uri, {
+      fileSize: meta?.fileSize,
+      mimeType: meta?.mimeType,
+      fileName: meta?.fileName,
       maxWidth: 1080,
-      compress: 0.74,
+      compress: 0.78,
     });
     const formData = new FormData();
     if (Platform.OS === "web") {
-      const res = await fetch(uploadUri);
+      const res = await fetch(prepared.uri);
       const blob = await res.blob();
       formData.append("photo", blob, filename);
     } else {
       formData.append("photo", {
-        uri: uploadUri,
-        name: filename,
-        type: "image/jpeg",
+        uri: prepared.uri,
+        name: meta?.fileName || filename,
+        type: prepared.mimeType,
       } as any);
     }
     return formData;
@@ -435,11 +445,11 @@ export default function MeScreen({
     return t(fallbackKey);
   };
 
-  const handlePhotoSelected = async (uri: string) => {
+  const handlePhotoSelected = async (uri: string, meta?: SelectedPhotoMeta) => {
     if (photoSheetMode === "add_gallery") {
       setGalleryBusyId("adding");
       try {
-        const formData = await buildPhotoFormData(uri, `gallery_${Date.now()}.jpg`);
+        const formData = await buildPhotoFormData(uri, `gallery_${Date.now()}.jpg`, meta);
         formData.append("isPrimary", "false");
         const uploaded = await uploadPhotos(formData);
         const latestPhotos =
@@ -466,7 +476,7 @@ export default function MeScreen({
       const targetId = selectedGalleryPhoto.id;
       setGalleryBusyId(targetId);
       try {
-        const formData = await buildPhotoFormData(uri, `gallery_${Date.now()}.jpg`);
+        const formData = await buildPhotoFormData(uri, `gallery_${Date.now()}.jpg`, meta);
         await replaceProfilePhoto(targetId, formData);
         const latestPhotos = await getMyPhotos().catch(() => []);
         if (latestPhotos.length > 0) {
@@ -496,7 +506,7 @@ export default function MeScreen({
     setEditForm((prev) => ({ ...prev, avatarUri: uri }));
 
     try {
-      const formData = await buildPhotoFormData(uri, "avatar.jpg");
+      const formData = await buildPhotoFormData(uri, "avatar.jpg", meta);
       formData.append("isPrimary", "true");
       const uploaded = await uploadPhotos(formData);
       const latestPhotos =

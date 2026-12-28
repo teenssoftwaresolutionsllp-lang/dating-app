@@ -41,6 +41,8 @@ export interface SingleChatMessage {
     callType?: 'audio' | 'video';
     status?: 'initiated' | 'ringing' | 'accepted' | 'rejected' | 'missed' | 'ended';
     durationSeconds?: number;
+    containsMaskedContact?: boolean;
+    maskReason?: string;
   } | null;
   mediaUrl?: string | null;
   createdAt: string;
@@ -85,11 +87,23 @@ export async function sendMessage(payload: {
   message: SingleChatMessage;
   isMatched: boolean;
   messagesRemaining: number | null;
+  wasMasked?: boolean;
+  redactedMessages?: Array<{
+    id: string;
+    content: string;
+    metadata?: Record<string, unknown>;
+  }>;
 }> {
   return apiRequest<{
     message: SingleChatMessage;
     isMatched: boolean;
     messagesRemaining: number | null;
+    wasMasked?: boolean;
+    redactedMessages?: Array<{
+      id: string;
+      content: string;
+      metadata?: Record<string, unknown>;
+    }>;
   }>('/api/v1/messages', {
     method: 'POST',
     body: JSON.stringify(payload),

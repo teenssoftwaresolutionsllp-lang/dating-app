@@ -14,6 +14,26 @@ export enum ClientRoleType {
   ClientRoleAudience = 2,
 }
 
+export enum RenderModeType {
+  RenderModeHidden = 1,
+  RenderModeFit = 2,
+  RenderModeAdaptive = 3,
+}
+
+export enum OrientationMode {
+  OrientationModeAdaptive = 0,
+  OrientationModeFixedLandscape = 1,
+  OrientationModeFixedPortrait = 2,
+}
+
+export enum RemoteVideoState {
+  RemoteVideoStateStopped = 0,
+  RemoteVideoStateStarting = 1,
+  RemoteVideoStateDecoding = 2,
+  RemoteVideoStateFrozen = 3,
+  RemoteVideoStateFailed = 4,
+}
+
 let agoraModule: any = null;
 let attempted = false;
 
@@ -85,6 +105,15 @@ export function getAgora(): any {
   }
 
   return agoraModule;
+}
+
+export function getAgoraVideoView(): any {
+  const agora = getAgora();
+  if (!agora) return null;
+  if (Platform.OS === 'android') {
+    return agora.RtcTextureView || agora.RtcSurfaceView || null;
+  }
+  return agora.RtcSurfaceView || null;
 }
 
 export function isAgoraSupported(): boolean {

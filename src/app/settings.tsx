@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Modal,
   StatusBar,
 } from "react-native";
@@ -377,32 +376,18 @@ export default function SettingsScreen() {
                 {t("settings.modals.subscription.title")}
               </Text>
               <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                {t("settings.modals.subscription.desc")}
+                All core Crushzo features are currently free. Premium plans are coming soon.
               </Text>
               <View style={[styles.planBadge, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}>
                 <Text style={[styles.planBadgeText, { color: brandIconColor }]}>
-                  {t("settings.modals.subscription.activePlan")}
+                  Free Plan • Coming Soon
                 </Text>
               </View>
               <TouchableOpacity
                 style={styles.modalPrimaryBtn}
-                onPress={() => {
-                  setShowSubscriptionModal(false);
-                  Alert.alert(
-                    t("settings.subscription"),
-                    t("settings.modals.subscription.flowOpened")
-                  );
-                }}
-              >
-                <Text style={styles.modalPrimaryBtnText}>
-                  {t("settings.modals.subscription.upgradeGold")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSecondaryBtn}
                 onPress={() => setShowSubscriptionModal(false)}
               >
-                <Text style={[styles.modalSecondaryBtnText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                <Text style={styles.modalPrimaryBtnText}>
                   {t("settings.modals.subscription.close")}
                 </Text>
               </TouchableOpacity>

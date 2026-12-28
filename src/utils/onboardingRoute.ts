@@ -20,7 +20,6 @@ export const ONBOARDING_ROUTE_ORDER = [
   'religion',
   'looking-for',
   'ideal-match',
-  'subscription',
   'ready',
 ] as const;
 
@@ -88,6 +87,11 @@ export function resolveOnboardingRoute(step?: string | null): string {
   const trimmed = step.trim();
   if (trimmed === 'completed' || trimmed === 'COMPLETED') {
     return '/(tab)/matches';
+  }
+
+  // Launch v1.0 as free-only: redirect legacy 'subscription' step directly to 'ready'
+  if (trimmed === 'subscription') {
+    return '/(onboarding)/ready';
   }
 
   if (VALID_ONBOARDING_ROUTES.has(trimmed)) {

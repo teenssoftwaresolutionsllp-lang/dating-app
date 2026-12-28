@@ -18,6 +18,15 @@ export type SocketMessagesReadCallback = (data: {
   conversationId?: string | null;
 }) => void;
 
+export type SocketMessagesUpdatedCallback = (data: {
+  conversationId?: string;
+  updates: Array<{
+    id: string;
+    content: string;
+    metadata?: Record<string, unknown>;
+  }>;
+}) => void;
+
 export type TypingCallback = (data: {
   userId: string;
   conversationId?: string;
@@ -56,6 +65,13 @@ export type SocketCallStatusCallback = (data: {
   responderId: string;
 }) => void;
 
+export interface SocketRelationshipEvent {
+  otherUserId: string;
+  action: 'blocked' | 'unblocked';
+}
+
+export type SocketRelationshipCallback = (data: SocketRelationshipEvent) => void;
+
 class SocketService {
   private socket: Socket | null = null;
   private currentUserId: string | null = null;
@@ -65,7 +81,9 @@ class SocketService {
   private matchListeners: Set<SocketMatchCallback> = new Set();
   private profileViewListeners: Set<SocketProfileViewCallback> = new Set();
   private callStatusListeners: Set<SocketCallStatusCallback> = new Set();
+  private relationshipListeners: Set<SocketRelationshipCallback> = new Set();
   private messagesReadListeners: Set<SocketMessagesReadCallback> = new Set();
+  private messagesUpdatedListeners: Set<SocketMessagesUpdatedCallback> = new Set();
   private isConnecting: boolean = false;
 
   /**
@@ -209,6 +227,17 @@ class SocketService {
         });
       });
 
+      this.socket.on('relationship_changed', (data: SocketRelationshipEvent) => {
+        if (!data || typeof data.otherUserId !== 'string') return;
+        this.relationshipListeners.forEach((listener) => {
+          try {
+            listener(data);
+          } catch (err) {
+            console.warn('[WebSocket] Relationship listener error:', err);
+          }
+        });
+      });
+
       // Handle conversation read synchronization
       this.socket.on('messages_read', (data: any) => {
         this.messagesReadListeners.forEach((listener) => {
@@ -216,6 +245,18 @@ class SocketService {
             listener(data || {});
           } catch (err) {
             console.warn('[WebSocket] Messages read listener error:', err);
+          }
+        });
+      });
+
+      // Handle live retroactive message redactions (split numbers / repeated templates)
+      this.socket.on('messages_updated', (data: any) => {
+        if (!data || !Array.isArray(data.updates)) return;
+        this.messagesUpdatedListeners.forEach((listener) => {
+          try {
+            listener(data);
+          } catch (err) {
+            console.warn('[WebSocket] Messages updated listener error:', err);
           }
         });
       });
@@ -334,10 +375,24 @@ class SocketService {
     };
   }
 
+  public onRelationshipChanged(callback: SocketRelationshipCallback): () => void {
+    this.relationshipListeners.add(callback);
+    return () => {
+      this.relationshipListeners.delete(callback);
+    };
+  }
+
   public onMessagesRead(callback: SocketMessagesReadCallback): () => void {
     this.messagesReadListeners.add(callback);
     return () => {
       this.messagesReadListeners.delete(callback);
+    };
+  }
+
+  public onMessagesUpdated(callback: SocketMessagesUpdatedCallback): () => void {
+    this.messagesUpdatedListeners.add(callback);
+    return () => {
+      this.messagesUpdatedListeners.delete(callback);
     };
   }
 
@@ -356,7 +411,9 @@ class SocketService {
     this.matchListeners.clear();
     this.profileViewListeners.clear();
     this.callStatusListeners.clear();
+    this.relationshipListeners.clear();
     this.messagesReadListeners.clear();
+    this.messagesUpdatedListeners.clear();
   }
 }
 

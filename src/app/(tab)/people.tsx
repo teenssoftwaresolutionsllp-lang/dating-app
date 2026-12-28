@@ -16,6 +16,7 @@ import { HeaderStatusBar } from "@/components/HeaderStatusBar";
 import { useTranslation } from "react-i18next";
 import { CustomTabBar } from "@/components/CustomTabBar";
 import { formatApiImageUrl } from "@/services/api";
+import { socketService } from "@/services/socketService";
 import {
   getPeopleCategories,
   type PeopleCategoriesResponse,

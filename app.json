@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "dating-app",
-    "slug": "dating-app",
+    "name": "Crushzo",
+    "slug": "crushzo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/Logo/crushzo2.png",
     "scheme": "datingapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.munagasravani.datingapp",
-      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.crushzo.app",
+      "icon": "./assets/images/Logo/crushzo2.png",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Dating App to access your camera for video calls.",
         "NSMicrophoneUsageDescription": "Allow Dating App to access your microphone for voice calls.",
@@ -36,7 +36,11 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "package": "com.lavanyagali.datingapp",
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+        "android.permission.READ_MEDIA_IMAGES"
+      ],
+      "package": "com.crushzo.app",
       "googleServicesFile": "./google-services.json"
     },
     "web": {
@@ -48,9 +52,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/images/Logo/crushzo2.png",
+          "imageWidth": 180
         }
       ],
       "expo-font",
@@ -73,7 +77,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Dating App to access your camera for live KYC selfie verification and video calls."
+          "cameraPermission": "Allow Crushzo to access your camera for live KYC selfie verification and video calls."
         }
       ],
       "./plugins/withScreenProtection",
@@ -81,7 +85,7 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
+            "usesCleartextTraffic": false,
             "buildArchs": [
               "arm64-v8a"
             ],
@@ -103,9 +107,9 @@
       "router": {},
       "apiUrl": "http://192.168.1.27:5000",
       "eas": {
-        "projectId": "22452a08-6583-47a2-bfe8-af70dfbd84bd"
+        "projectId": "cda95622-5c4c-4360-b317-5a72f1284579"
       }
     },
-    "owner": "sravanimunaga"
+    "owner": "crushzo"
   }
 }

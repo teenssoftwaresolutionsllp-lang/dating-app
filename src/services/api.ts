@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { authStorage } from './authStorage';
 import { getLocalizedErrorMessage } from '@/utils/localizationHelpers';
 import { classifyError } from '@/utils/errorHandler';
+import { getOrCreateDeviceId } from '@/utils/deviceId';
 
 export const getBaseUrl = (): string => {
   // Always prefer an explicitly configured deployed/local backend URL.
@@ -131,7 +132,10 @@ export async function uploadFormData<T>(
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
-  const token = await authStorage.getToken();
+  const [token, deviceId] = await Promise.all([
+    authStorage.getToken(),
+    getOrCreateDeviceId(),
+  ]);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -141,6 +145,7 @@ export async function uploadFormData<T>(
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
     xhr.setRequestHeader('x-client-platform', 'react-native');
+    xhr.setRequestHeader('x-device-id', deviceId);
     xhr.setRequestHeader('ngrok-skip-browser-warning', 'true');
     xhr.setRequestHeader('Bypass-Tunnel-Reminder', 'true');
 
@@ -224,9 +229,11 @@ export async function apiRequest<T>(
     );
   }
 
+  const deviceId = await getOrCreateDeviceId();
   const requestHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-client-platform': 'react-native',
+    'x-device-id': deviceId,
     'ngrok-skip-browser-warning': 'true',
     'Bypass-Tunnel-Reminder': 'true',
   };
@@ -290,10 +297,26 @@ export async function apiRequest<T>(
 
   if (!response.ok || payload.success === false) {
     const errorMsg = payload?.message || `Request failed with status ${response.status}`;
-    const classified = classifyError({ message: errorMsg, status: response.status });
+    const remainingSeconds =
+      typeof payload?.errors?.remainingSeconds === 'number'
+        ? payload.errors.remainingSeconds
+        : typeof payload?.errors?.retryAfterSeconds === 'number'
+          ? payload.errors.retryAfterSeconds
+          : undefined;
+    const remainingAttempts =
+      typeof payload?.errors?.remainingAttempts === 'number'
+        ? payload.errors.remainingAttempts
+        : undefined;
+    const classified = classifyError({
+      message: errorMsg,
+      status: response.status,
+      remainingSeconds,
+    });
     const err: any = new Error(classified.userMessage);
     err.rawMessage = errorMsg;
     if (payload?.code) err.code = payload.code;
+    if (remainingSeconds !== undefined) err.remainingSeconds = remainingSeconds;
+    if (remainingAttempts !== undefined) err.remainingAttempts = remainingAttempts;
     err.status = response.status;
     throw err;
   }

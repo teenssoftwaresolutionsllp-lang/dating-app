@@ -14,6 +14,7 @@ import { useLocalSearchParams, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/hooks/use-theme";
 import { formatApiImageUrl } from "@/services/api";
+import { socketService } from "@/services/socketService";
 import {
   getPeopleCategories,
   type CategoryUser,
@@ -113,28 +114,28 @@ export default function ViewAllScreen() {
             let badgeText: string | undefined;
             let badgeType: SectionImageItem["badgeType"];
 
-            if (categoryKey === "active") {
-              subtitle = "Active now";
-              badgeType = "active";
-            } else if (categoryKey === "nearYou") {
-              subtitle = user.city || user.location || undefined;
-              badgeText = user.distance || undefined;
-              badgeType = "distance";
-            } else if (categoryKey === "youMayLike") {
-              subtitle = user.profession || undefined;
-              badgeText = `${user.matchPercentage}% Match`;
-              badgeType = "match";
-            } else if (categoryKey === "similarInterest") {
-              subtitle = user.interest || undefined;
-              badgeText = subtitle;
-              badgeType = "interest";
-            } else if (categoryKey === "sameReligion") {
-              subtitle = user.religion || undefined;
-              badgeText = subtitle;
-              badgeType = "interest";
-            } else {
-              subtitle = user.timeAgo || undefined;
-            }
+              if (categoryKey === "active") {
+                subtitle = "Active now";
+                badgeType = "active";
+              } else if (categoryKey === "nearYou") {
+                subtitle = user.city || user.location || undefined;
+                badgeText = user.distance || undefined;
+                badgeType = "distance";
+              } else if (categoryKey === "youMayLike") {
+                subtitle = user.profession || undefined;
+                badgeText = `${user.matchPercentage}% Match`;
+                badgeType = "match";
+              } else if (categoryKey === "similarInterest") {
+                subtitle = user.interest || undefined;
+                badgeText = subtitle;
+                badgeType = "interest";
+              } else if (categoryKey === "sameReligion") {
+                subtitle = user.religion || undefined;
+                badgeText = subtitle;
+                badgeType = "interest";
+              } else {
+                subtitle = user.timeAgo || undefined;
+              }
 
           return {
             id: user.id,
@@ -157,6 +158,7 @@ export default function ViewAllScreen() {
 
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, [sectionId]);
 
