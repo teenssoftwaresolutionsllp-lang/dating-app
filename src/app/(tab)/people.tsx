@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
   Linking,
+  PanResponder,
 } from "react-native";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
@@ -69,12 +70,16 @@ export default function PeopleScreen({
       message: string;
     } | null>({ type: "loading", message: t("people.updatingLocation") });
   const storedPartnerPreferences = getStoredPartnerPreferences();
-  const [radiusKm, setRadiusKm] = React.useState(
+  const [minDistanceKm, setMinDistanceKm] = React.useState(1);
+  const [maxDistanceKm, setMaxDistanceKm] = React.useState(
     [1, 5, 10, 25, 50].includes(storedPartnerPreferences.maxDistanceKm)
       ? storedPartnerPreferences.maxDistanceKm
       : 50,
   );
   const [isRadiusLoading, setIsRadiusLoading] = React.useState(false);
+  const [rangeTrackWidth, setRangeTrackWidth] = React.useState(0);
+  const rangeTrackRef = React.useRef<View>(null);
+  const rangeTrackPageX = React.useRef(0);
 
   const openProfile = (
     user: {
@@ -100,12 +105,16 @@ export default function PeopleScreen({
       message: t("people.updatingLocation"),
     });
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      let permission = await Location.getForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        permission = await Location.requestForegroundPermissionsAsync();
+      }
+      const { status } = permission;
       if (status !== "granted") {
         setLiveNearbyUsers([]);
         setLocationStatus({
           type: "permission",
-          message: t("people.locationPermissionNeeded"),
+          message: "Allow location access to see nearby people",
         });
         return;
       }
@@ -120,13 +129,13 @@ export default function PeopleScreen({
         position.coords.accuracy ?? undefined,
       );
 
-      const partnerPreferences = getStoredPartnerPreferences();
-      const requestedRadius = [1, 5, 10, 25, 50].includes(
-        partnerPreferences.maxDistanceKm,
-      )
-        ? partnerPreferences.maxDistanceKm
-        : 50;
-      const nearby = await getNearbyUsers(requestedRadius, 1, 30);
+      const nearby = await getNearbyUsers(
+        maxDistanceKm,
+        1,
+        30,
+        minDistanceKm,
+        maxDistanceKm,
+      );
       setLiveNearbyUsers(nearby);
       setLocationStatus({
         type: "active",
@@ -134,6 +143,16 @@ export default function PeopleScreen({
       });
     } catch (error: any) {
       setLiveNearbyUsers([]);
+      const permission = await Location.getForegroundPermissionsAsync().catch(
+        () => null,
+      );
+      if (permission && permission.status !== "granted") {
+        setLocationStatus({
+          type: "permission",
+          message: "Allow location access to see nearby people",
+        });
+        return;
+      }
       setLocationStatus({
         type: "error",
         message:
@@ -142,16 +161,26 @@ export default function PeopleScreen({
             : t("people.locationUnavailable"),
       });
     }
-  }, [t]);
+  }, [t, minDistanceKm, maxDistanceKm]);
 
-  const changeRadius = async (nextRadius: number) => {
-    if (isRadiusLoading || nextRadius === radiusKm) return;
-    setRadiusKm(nextRadius);
+  const changeDistanceRange = async (
+    nextMin: number,
+    nextMax: number,
+  ) => {
+    if (isRadiusLoading) return;
+    setMinDistanceKm(nextMin);
+    setMaxDistanceKm(nextMax);
     setIsRadiusLoading(true);
-    updateStoredPartnerPreferences({ maxDistanceKm: nextRadius });
+    updateStoredPartnerPreferences({ maxDistanceKm: nextMax });
     try {
-      await updateDatingPreferences({ maxDistanceKm: nextRadius });
-      const nearby = await getNearbyUsers(nextRadius, 1, 30);
+      await updateDatingPreferences({ maxDistanceKm: nextMax });
+      const nearby = await getNearbyUsers(
+        nextMax,
+        1,
+        30,
+        nextMin,
+        nextMax,
+      );
       setLiveNearbyUsers(nearby);
     } catch {
       setLiveNearbyUsers([]);
@@ -159,6 +188,64 @@ export default function PeopleScreen({
       setIsRadiusLoading(false);
     }
   };
+
+  const persistDistanceRange = React.useCallback(async (
+    nextMin: number,
+    nextMax: number,
+  ) => {
+    await changeDistanceRange(nextMin, nextMax);
+  }, [changeDistanceRange]);
+
+  const createRangeResponder = (handle: "min" | "max") =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (event) => {
+        rangeTrackRef.current?.measure((_x, _y, _width, _height, pageX) => {
+          rangeTrackPageX.current = pageX;
+        });
+        const relativeX =
+          event.nativeEvent.pageX - rangeTrackPageX.current;
+        if (rangeTrackWidth > 0) {
+          const nextValue = Math.round(
+            1 + (relativeX / rangeTrackWidth) * 49,
+          );
+          if (handle === "min") {
+            setMinDistanceKm(Math.min(maxDistanceKm, Math.max(1, nextValue)));
+          } else {
+            setMaxDistanceKm(Math.max(minDistanceKm, Math.min(50, nextValue)));
+          }
+        }
+      },
+      onPanResponderMove: (event) => {
+        if (rangeTrackWidth <= 0) return;
+        const relativeX =
+          event.nativeEvent.pageX - rangeTrackPageX.current;
+        const nextValue = Math.round(
+          1 + (relativeX / rangeTrackWidth) * 49,
+        );
+        if (handle === "min") {
+          setMinDistanceKm(Math.min(maxDistanceKm, Math.max(1, nextValue)));
+        } else {
+          setMaxDistanceKm(Math.max(minDistanceKm, Math.min(50, nextValue)));
+        }
+      },
+      onPanResponderRelease: async () => {
+        await persistDistanceRange(
+          handle === "min" ? minDistanceKm : Math.min(minDistanceKm, maxDistanceKm),
+          handle === "max" ? maxDistanceKm : Math.max(minDistanceKm, maxDistanceKm),
+        );
+      },
+    });
+
+  const minRangeResponder = React.useMemo(
+    () => createRangeResponder("min"),
+    [rangeTrackWidth, minDistanceKm, maxDistanceKm, persistDistanceRange],
+  );
+  const maxRangeResponder = React.useMemo(
+    () => createRangeResponder("max"),
+    [rangeTrackWidth, minDistanceKm, maxDistanceKm, persistDistanceRange],
+  );
 
   React.useEffect(() => {
     let isMounted = true;
@@ -304,38 +391,46 @@ export default function PeopleScreen({
           </View>
 
           <View style={styles.radiusRow}>
-            <Text style={[styles.radiusLabel, { color: theme.subtext }]}>Distance</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.radiusChips}
+            <Text style={[styles.radiusLabel, { color: theme.subtext }]}>Distance range</Text>
+            <Text style={[styles.rangeValueText, { color: theme.text }]}>
+              {minDistanceKm} km - {maxDistanceKm} km
+            </Text>
+            <View
+              ref={rangeTrackRef}
+              style={styles.rangeTrack}
+              onLayout={(event) => setRangeTrackWidth(event.nativeEvent.layout.width)}
             >
-              {[1, 5, 10, 25, 50].map((option) => {
-                const active = radiusKm === option;
-                return (
-                  <TouchableOpacity
-                    key={option}
-                    style={[
-                      styles.radiusChip,
-                      { borderColor: isDark ? "#475569" : "#D8F3F7" },
-                      active && styles.radiusChipActive,
-                    ]}
-                    onPress={() => void changeRadius(option)}
-                    activeOpacity={0.75}
-                    disabled={isRadiusLoading}
-                  >
-                    <Text
-                      style={[
-                        styles.radiusChipText,
-                        { color: active ? "#FFFFFF" : theme.text },
-                      ]}
-                    >
-                      {option} km
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+              <View style={styles.rangeTrackBase} />
+              <View
+                style={[
+                  styles.rangeTrackFill,
+                  {
+                    left: `${((minDistanceKm - 1) / 49) * 100}%`,
+                    width: `${((maxDistanceKm - minDistanceKm) / 49) * 100}%`,
+                  },
+                ]}
+              />
+              <View
+                {...minRangeResponder.panHandlers}
+                style={[
+                  styles.rangeThumb,
+                  {
+                    left: `${((minDistanceKm - 1) / 49) * 100}%`,
+                    backgroundColor: isDark ? "#67E8F9" : "#00BCD4",
+                  },
+                ]}
+              />
+              <View
+                {...maxRangeResponder.panHandlers}
+                style={[
+                  styles.rangeThumb,
+                  {
+                    left: `${((maxDistanceKm - 1) / 49) * 100}%`,
+                    backgroundColor: isDark ? "#67E8F9" : "#00BCD4",
+                  },
+                ]}
+              />
+            </View>
           </View>
 
           {locationStatus && locationStatus.type !== "active" ? (
@@ -380,7 +475,9 @@ export default function PeopleScreen({
                 />
               </View>
               <Text numberOfLines={2} style={[styles.locationBannerText, { color: theme.text }]}>
-                {locationStatus.message}
+                {locationStatus.type === "permission"
+                  ? "Allow location access to see nearby people"
+                  : locationStatus.message}
               </Text>
               {locationStatus.type === "permission" ? (
                 <TouchableOpacity
@@ -388,7 +485,7 @@ export default function PeopleScreen({
                   activeOpacity={0.75}
                   onPress={() => void Linking.openSettings()}
                 >
-                  <Text style={styles.locationBannerActionText}>{t("people.openSettings")}</Text>
+                  <Text style={styles.locationBannerActionText}>Open Settings</Text>
                 </TouchableOpacity>
               ) : locationStatus.type === "error" ? (
                 <TouchableOpacity
@@ -718,8 +815,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   radiusRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "column",
     paddingHorizontal: 20,
     marginBottom: 4,
   },
@@ -727,14 +823,60 @@ const styles = StyleSheet.create({
     fontFamily: "DM_Sans_600SemiBold",
     fontSize: 12,
     marginRight: 8,
+    marginBottom: 6,
   },
-  radiusChips: {
-    gap: 6,
+  rangeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  rangeLabel: {
+    fontFamily: "DM_Sans_500Medium",
+    fontSize: 11,
+    width: 34,
+  },
+  rangeChipDisabled: {
+    opacity: 0.35,
+  },
+  rangeValueText: {
+    fontFamily: "DM_Sans_700Bold",
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  rangeTrack: {
+    width: "100%",
+    height: 44,
+    justifyContent: "center",
+  },
+  rangeTrackBase: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#CBD5E1",
+  },
+  rangeTrackFill: {
+    position: "absolute",
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#00BCD4",
+  },
+  rangeThumb: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    marginLeft: -9,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    elevation: 3,
   },
   radiusChip: {
     height: 32,
     minWidth: 54,
     paddingHorizontal: 10,
+    marginRight: 6,
     borderRadius: 16,
     borderWidth: 1,
     alignItems: "center",

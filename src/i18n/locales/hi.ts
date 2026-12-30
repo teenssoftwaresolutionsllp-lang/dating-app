@@ -688,12 +688,12 @@ export const hi = {
     "loadingPeople": "लोग लोड हो रहे हैं...",
     "noMatchingPeople": "अभी कोई मेल खाते लोग नहीं हैं",
     "activeNow": "अभी सक्रिय",
-    "locationPermissionNeeded": "अपने आस-पास के लोग देखने के लिए लोकेशन सक्षम करें",
+    "locationPermissionNeeded": "आस-पास के लोग देखने के लिए लोकेशन एक्सेस की अनुमति दें",
     "locationUnavailable": "आस-पास के लोगों की सूची रीफ्रेश नहीं हो सकी",
     "locationServiceUnavailable": "इस बैकएंड पर लाइव लोकेशन सेवा उपलब्ध नहीं है",
     "updatingLocation": "आपके आस-पास के लोग खोजे जा रहे हैं...",
     "locationActive": "आपकी लाइव लोकेशन के आस-पास के लोग दिखाए जा रहे हैं",
-    "openSettings": "सक्षम करें",
+    "openSettings": "सेटिंग खोलें",
     "retry": "दोबारा करें"
   },
   "profile": {

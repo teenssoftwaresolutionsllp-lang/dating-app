@@ -135,12 +135,25 @@ export async function getNearbyUsers(
   radiusKm: number = 25,
   page: number = 1,
   limit: number = 20,
+  minDistanceKm?: number,
+  maxDistanceKm?: number,
 ): Promise<NearbyUser[]> {
   const allowedRadius = [1, 5, 10, 25, 50].includes(radiusKm)
     ? radiusKm
     : 25;
+  const params = new URLSearchParams({
+    radiusKm: String(allowedRadius),
+    page: String(page),
+    limit: String(limit),
+  });
+  if (minDistanceKm !== undefined) {
+    params.set("minDistanceKm", String(minDistanceKm));
+  }
+  if (maxDistanceKm !== undefined) {
+    params.set("maxDistanceKm", String(maxDistanceKm));
+  }
   return apiRequest<NearbyUser[]>(
-    `/api/v1/nearby-users?radiusKm=${allowedRadius}&page=${page}&limit=${limit}`,
+    `/api/v1/nearby-users?${params.toString()}`,
   );
 }
 

@@ -158,7 +158,6 @@ export default function ViewAllScreen() {
 
     return () => {
       isMounted = false;
-      unsubscribe();
     };
   }, [sectionId]);
 
