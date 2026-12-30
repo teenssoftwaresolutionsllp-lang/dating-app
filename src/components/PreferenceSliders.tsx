@@ -60,6 +60,7 @@ export const SmoothSingleSlider = memo(function SmoothSingleSlider({
   const [displayValue, setDisplayValue] = useState(clampedInitial);
 
   const widthRef = useRef(240);
+  const [trackWidth, setTrackWidth] = useState(240);
   const grantXRef = useRef(0);
   const isDraggingRef = useRef(false);
   const currentIntRef = useRef(clampedInitial);
@@ -97,18 +98,34 @@ export const SmoothSingleSlider = memo(function SmoothSingleSlider({
 
   const applyTouchX = (rawTouchX: number) => {
     const width = widthRef.current;
-    if (width <= 0) return;
+    const radius = thumbSize / 2;
+    const usableWidth = Math.max(1, width - thumbSize);
+
+    if (width <= thumbSize) return;
+
     const {
       min: lo,
       max: hi,
       span: rangeSpan,
       onLiveChange: notifyLive,
     } = latestRef.current;
-    const clampedX = clampNumber(rawTouchX, 0, width);
-    const ratio = clampedX / width;
+
+    const clampedX = clampNumber(
+      rawTouchX - radius,
+      0,
+      usableWidth,
+    );
+
+    const ratio = clampedX / usableWidth;
+
     ratioAnim.setValue(ratio);
 
-    const nextInt = clampNumber(Math.round(lo + ratio * rangeSpan), lo, hi);
+    const nextInt = clampNumber(
+      Math.round(lo + ratio * rangeSpan),
+      lo,
+      hi,
+    );
+
     if (nextInt !== currentIntRef.current) {
       currentIntRef.current = nextInt;
       setDisplayValue(nextInt);
@@ -163,7 +180,10 @@ export const SmoothSingleSlider = memo(function SmoothSingleSlider({
 
   const percentRange = ratioAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ["0%", "100%"],
+    outputRange: [
+      thumbSize / 2,
+      Math.max(thumbSize / 2, trackWidth - thumbSize / 2),
+    ],
   });
 
   const thumbRadius = thumbSize / 2;
@@ -180,7 +200,9 @@ export const SmoothSingleSlider = memo(function SmoothSingleSlider({
             Platform.OS === "web" && ({ cursor: "pointer" } as any),
           ]}
           onLayout={(e) => {
-            widthRef.current = e.nativeEvent.layout.width;
+            const width = e.nativeEvent.layout.width;
+            widthRef.current = width;
+            setTrackWidth(width);
           }}
           {...panResponder.panHandlers}
         >
@@ -542,9 +564,10 @@ const styles = StyleSheet.create({
   trackBg: {
     height: 6,
     borderRadius: 3,
-    width: "100%",
+    position: "absolute",
+    left: 9,
+    right: 9,
     overflow: "hidden",
-    position: "relative",
   },
   trackFill: {
     position: "absolute",

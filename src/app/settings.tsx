@@ -376,11 +376,11 @@ export default function SettingsScreen() {
                 {t("settings.modals.subscription.title")}
               </Text>
               <Text style={[styles.modalDesc, { color: isDark ? '#94A3B8' : '#64748B' }]}>
-                All core Crushzo features are currently free. Premium plans are coming soon.
+                {t("settings.modals.subscription.freeDesc")}
               </Text>
               <View style={[styles.planBadge, { backgroundColor: isDark ? '#112926' : '#E6FFFA' }]}>
                 <Text style={[styles.planBadgeText, { color: brandIconColor }]}>
-                  Free Plan • Coming Soon
+                  {t("settings.modals.subscription.comingSoonBadge")}
                 </Text>
               </View>
               <TouchableOpacity

@@ -72,6 +72,7 @@ export function DatePicker({
   const [selectedDate, setSelectedDate] = useState<Date>(value || new Date(2000, 5, 15));
   const [viewDate, setViewDate] = useState<Date>(value || new Date(2000, 5, 15));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
+  const [showMonthDropdown, setShowMonthDropdown] = useState(false);
 
   const formattedDateString = value
     ? `${value.getDate()} ${shortMonths[value.getMonth()] || SHORT_MONTH_NAMES[value.getMonth()]} ${value.getFullYear()}`
@@ -79,9 +80,13 @@ export function DatePicker({
 
   const handleOpen = () => {
     const initial = value || new Date(2000, 5, 15);
+
     setSelectedDate(initial);
     setViewDate(initial);
+
     setShowYearDropdown(false);
+    setShowMonthDropdown(false);
+
     setModalVisible(true);
   };
 
@@ -117,6 +122,32 @@ export function DatePicker({
       return new Date(year, month, Math.min(day, lastDay));
     });
 
+    setShowYearDropdown(false);
+    setShowMonthDropdown(false);
+  };
+
+  const handleSelectMonth = (selectedMonth: number) => {
+    const selectedYear = viewDate.getFullYear();
+
+    setViewDate(new Date(selectedYear, selectedMonth, 1));
+
+    setSelectedDate((prev) => {
+      const day = prev.getDate();
+
+      const lastDay = new Date(
+        selectedYear,
+        selectedMonth + 1,
+        0
+      ).getDate();
+
+      return new Date(
+        selectedYear,
+        selectedMonth,
+        Math.min(day, lastDay)
+      );
+    });
+
+    setShowMonthDropdown(false);
     setShowYearDropdown(false);
   };
 
@@ -212,41 +243,129 @@ export function DatePicker({
 
             {/* Navigation Header (Month & Year selector) */}
             <View style={styles.navHeader}>
-              <TouchableOpacity
-                style={[styles.monthYearSelector, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}
-                onPress={() => setShowYearDropdown(!showYearDropdown)}
-              >
-                <Text style={[styles.monthYearText, { color: theme.text }]}>
-                  {months[month] || MONTH_NAMES[month]} {year}
-                </Text>
-                <Ionicons
-                  name={showYearDropdown ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={theme.text}
-                  style={{ marginLeft: 4 }}
-                />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
 
-              <View style={styles.navArrows}>
-                <TouchableOpacity onPress={handlePrevMonth} style={[styles.arrowButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}>
-                  <Ionicons name="chevron-back" size={20} color={isDark ? '#CBD5E1' : '#374151'} />
+                {/* Month Selector */}
+                <TouchableOpacity
+                  style={[
+                    styles.monthYearSelector,
+                    { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                  ]}
+                  onPress={() => {
+                    setShowMonthDropdown(!showMonthDropdown);
+                    setShowYearDropdown(false);
+                  }}
+                >
+                  <Text style={[styles.monthYearText, { color: theme.text }]}>
+                    {months[month] || MONTH_NAMES[month]}
+                  </Text>
+
+                  <Ionicons
+                    name={showMonthDropdown ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={theme.text}
+                  />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleNextMonth} style={[styles.arrowButton, { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' }]}>
-                  <Ionicons name="chevron-forward" size={20} color={isDark ? '#CBD5E1' : '#374151'} />
+
+                {/* Year Selector */}
+                <TouchableOpacity
+                  style={[
+                    styles.monthYearSelector,
+                    { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                  ]}
+                  onPress={() => {
+                    setShowYearDropdown(!showYearDropdown);
+                    setShowMonthDropdown(false);
+                  }}
+                >
+                  <Text style={[styles.monthYearText, { color: theme.text }]}>
+                    {year}
+                  </Text>
+
+                  <Ionicons
+                    name={showYearDropdown ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={theme.text}
+                  />
+                </TouchableOpacity>
+
+              </View>
+
+              {/* Previous / Next Month */}
+              <View style={styles.navArrows}>
+                <TouchableOpacity
+                  onPress={handlePrevMonth}
+                  style={[
+                    styles.arrowButton,
+                    { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={20}
+                    color={isDark ? '#CBD5E1' : '#374151'}
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleNextMonth}
+                  style={[
+                    styles.arrowButton,
+                    { backgroundColor: isDark ? '#1E232B' : '#F3F4F6' },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={isDark ? '#CBD5E1' : '#374151'}
+                  />
                 </TouchableOpacity>
               </View>
             </View>
 
-            {/* Year Selector Dropdown View */}
-            {showYearDropdown ? (
-              <ScrollView style={styles.yearList} showsVerticalScrollIndicator>
+            {/* Month Selector Dropdown */}
+            {showMonthDropdown ? (
+              <View style={styles.yearGrid}>
+                {months.map((m, index) => (
+                  <TouchableOpacity
+                    key={index}
+                    style={[
+                      styles.yearItem,
+                      {
+                        backgroundColor: isDark ? '#1E232B' : '#F9FAFB',
+                        borderColor: isDark ? '#262A32' : '#E5E7EB',
+                      },
+                      index === month && styles.yearItemSelected,
+                    ]}
+                    onPress={() => handleSelectMonth(index)}
+                  >
+                    <Text
+                      style={[
+                        styles.yearItemText,
+                        { color: isDark ? '#CBD5E1' : '#374151' },
+                        index === month && styles.yearItemTextSelected,
+                      ]}
+                    >
+                      {m}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : showYearDropdown ? (
+              <ScrollView
+                style={styles.yearList}
+                showsVerticalScrollIndicator
+              >
                 <View style={styles.yearGrid}>
                   {YEAR_OPTIONS.map((y) => (
                     <TouchableOpacity
                       key={y}
                       style={[
                         styles.yearItem,
-                        { backgroundColor: isDark ? '#1E232B' : '#F9FAFB', borderColor: isDark ? '#262A32' : '#E5E7EB' },
+                        {
+                          backgroundColor: isDark ? '#1E232B' : '#F9FAFB',
+                          borderColor: isDark ? '#262A32' : '#E5E7EB',
+                        },
                         y === year && styles.yearItemSelected,
                       ]}
                       onPress={() => handleSelectYear(y)}
@@ -265,29 +384,44 @@ export function DatePicker({
                 </View>
               </ScrollView>
             ) : (
-              /* Calendar Grid View */
               <View style={styles.calendarContainer}>
-                {/* Days of Week Header */}
                 <View style={styles.weekHeader}>
                   {weekdays.map((d, i) => (
-                    <Text key={i} style={[styles.weekDayText, isDark && { color: '#64748B' }]}>
+                    <Text
+                      key={i}
+                      style={[
+                        styles.weekDayText,
+                        isDark && { color: '#64748B' },
+                      ]}
+                    >
                       {d}
                     </Text>
                   ))}
                 </View>
 
-                {/* Days Grid */}
                 <View style={styles.daysGrid}>
                   {calendarDays.map((dayNum, idx) => {
                     if (dayNum === null) {
-                      return <View key={`empty-${idx}`} style={styles.dayCell} />;
+                      return (
+                        <View
+                          key={`empty-${idx}`}
+                          style={styles.dayCell}
+                        />
+                      );
                     }
+
                     const active = isSelected(dayNum);
+
                     return (
                       <TouchableOpacity
                         key={`day-${dayNum}`}
-                        style={[styles.dayCell, active && styles.dayCellSelected]}
-                        onPress={() => setSelectedDate(new Date(year, month, dayNum))}
+                        style={[
+                          styles.dayCell,
+                          active && styles.dayCellSelected,
+                        ]}
+                        onPress={() =>
+                          setSelectedDate(new Date(year, month, dayNum))
+                        }
                         activeOpacity={0.7}
                       >
                         <Text

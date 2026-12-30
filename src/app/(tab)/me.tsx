@@ -1251,11 +1251,13 @@ export default function MeScreen({
                     const isSelected = (
                       editPartnerForm.preferredInterests || []
                     ).includes(item);
+                    const interestLabel = getInterestLabel(item);
                     return (
                       <TouchableOpacity
                         key={item}
                         style={[
                           styles.editInterestChip,
+                          styles.editPartnerInterestChip,
                           { backgroundColor: isDark ? '#16191E' : '#F3F4F6', borderColor: isDark ? '#262A32' : '#E5E7EB' },
                           isSelected && [
                             styles.editPartnerChipSelected,
@@ -1267,27 +1269,42 @@ export default function MeScreen({
                       >
                         <Ionicons
                           name="heart"
-                          size={14}
+                          size={13}
                           color={isSelected ? "#1D0816" : "#6B7280"}
-                          style={{ marginRight: 4 }}
+                          style={{ marginRight: 3 }}
                         />
-                        <Text
-                          style={[
-                            styles.editInterestText,
-                            { color: isDark ? '#CBD5E1' : '#4B5563' },
-                            isSelected && styles.editPartnerTextSelected,
-                          ]}
-                        >
-                          {getInterestLabel(item)}
-                        </Text>
-                        {isSelected && (
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={16}
-                            color="#1D0816"
-                            style={{ marginLeft: 6 }}
-                          />
-                        )}
+                        <View style={styles.editPartnerLabelWrap}>
+                          <Text
+                            style={[
+                              styles.editInterestText,
+                              styles.editPartnerTextSelected,
+                              styles.editPartnerTextSizer,
+                            ]}
+                            importantForAccessibility="no-hide-descendants"
+                            accessibilityElementsHidden
+                          >
+                            {interestLabel}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.editInterestText,
+                              styles.editPartnerTextOverlay,
+                              { color: isDark ? '#CBD5E1' : '#4B5563' },
+                              isSelected && styles.editPartnerTextSelected,
+                            ]}
+                          >
+                            {interestLabel}
+                          </Text>
+                        </View>
+                        <View style={styles.editPartnerCheckSlot}>
+                          {isSelected && (
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={14}
+                              color="#1D0816"
+                            />
+                          )}
+                        </View>
                       </TouchableOpacity>
                     );
                   })}
@@ -2776,6 +2793,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: "DM_Sans_700Bold",
   },
+  editPartnerInterestChip: {
+    paddingHorizontal: 9,
+  },
   editPartnerChipSelected: {
     backgroundColor: "#FFF1F2",
     borderColor: "#1D0816",
@@ -2784,6 +2804,25 @@ const styles = StyleSheet.create({
     color: "#1D0816",
     fontWeight: "700",
     fontFamily: "DM_Sans_700Bold",
+  },
+  editPartnerLabelWrap: {
+    justifyContent: "center",
+  },
+  editPartnerTextSizer: {
+    opacity: 0,
+  },
+  editPartnerTextOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    textAlign: "center",
+  },
+  editPartnerCheckSlot: {
+    width: 14,
+    height: 14,
+    marginLeft: 3,
+    alignItems: "center",
+    justifyContent: "center",
   },
   fullSaveButton: {
     backgroundColor: "#0F766E",

@@ -105,12 +105,12 @@ export default function ProfileViewersScreen() {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('editScreens.profileViewers.recent')}</Text>
 
           {isLoading && viewers.length === 0 ? (
-            <Text style={styles.emptyText}>Loading recent viewers...</Text>
+            <Text style={[styles.emptyText, isDark && { color: theme.textSecondary }]}>Loading recent viewers...</Text>
           ) : viewers.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="eye-off-outline" size={40} color="#CBD5E1" />
-              <Text style={styles.emptyTitle}>No profile views yet</Text>
-              <Text style={styles.emptyText}>
+              <Text style={[styles.emptyTitle, isDark && { color: theme.text }]}>No profile views yet</Text>
+              <Text style={[styles.emptyText, isDark && { color: theme.textSecondary }]}>
                 When someone views your profile, they will appear here with the exact time.
               </Text>
             </View>
@@ -120,8 +120,8 @@ export default function ProfileViewersScreen() {
                 <View key={item.id} style={styles.viewerCard}>
                   <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
                   <View style={styles.infoContainer}>
-                    <Text style={styles.nameText}>{item.name}</Text>
-                    <Text style={styles.subtitleText}>{item.subtitle}</Text>
+                    <Text style={[styles.nameText, isDark && { color: theme.text }]}>{item.name}</Text>
+                    <Text style={[styles.subtitleText, isDark && { color: theme.textSecondary }]}>{item.subtitle}</Text>
                   </View>
                   <Text style={styles.timeText}>
                     {formatViewerRelativeTime(item.viewedAt, item.time)}

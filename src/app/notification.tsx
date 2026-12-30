@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,14 +10,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/hooks/use-theme';
 import { SubscriptionIcon } from '@/components/SettingsIcons';
 import {
   getNotificationSettings,
+  getCachedNotificationSettings,
+  readLocalNotificationSettings,
   saveNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS,
+  type NotificationSettingsMap,
 } from '@/utils/notificationPersistence';
 
 interface NotificationSettingItem {
@@ -69,38 +72,64 @@ export default function NotificationScreen() {
   const { t } = useTranslation();
   const { theme, isDark } = useTheme();
 
-  // State for each toggle (defaults initialized, updated from persistent storage)
-  const [toggleState, setToggleState] = useState<Record<string, boolean>>(
-    DEFAULT_NOTIFICATION_SETTINGS
+  // State for each toggle (defaults initialized, updated from persistent storage & backend)
+  const initialState = getCachedNotificationSettings() ?? DEFAULT_NOTIFICATION_SETTINGS;
+  const [toggleState, setToggleState] = useState<NotificationSettingsMap>(initialState);
+  const toggleStateRef = useRef<NotificationSettingsMap>(initialState);
+  const interactionVersionRef = useRef(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let remoteResolved = false;
+      const startVersion = interactionVersionRef.current;
+
+      void readLocalNotificationSettings().then((localSaved) => {
+        if (
+          active &&
+          !remoteResolved &&
+          localSaved &&
+          interactionVersionRef.current === startVersion
+        ) {
+          toggleStateRef.current = localSaved;
+          setToggleState(localSaved);
+        }
+      });
+
+      void getNotificationSettings().then((saved) => {
+        remoteResolved = true;
+        if (active && interactionVersionRef.current === startVersion) {
+          toggleStateRef.current = saved;
+          setToggleState(saved);
+        }
+      });
+
+      return () => {
+        active = false;
+      };
+    }, []),
   );
 
-  useEffect(() => {
-    getNotificationSettings().then((saved) => {
-      setToggleState(saved);
-    });
-  }, []);
-
   const handleToggle = (id: string, value: boolean) => {
-    setToggleState((prev) => {
-      if (id !== 'push' && !prev.push) {
-        return prev;
-      }
+    const prev = toggleStateRef.current;
+    if (id !== 'push' && !prev.push) {
+      return;
+    }
 
-      let next: Record<string, boolean>;
-      if (id === 'push') {
-        next = Object.fromEntries(
-          Object.keys(prev).map((settingId) => [settingId, value]),
-        );
-      } else {
-        next = {
-          ...prev,
-          [id]: value,
-        };
-      }
+    const next: NotificationSettingsMap =
+      id === 'push'
+        ? (Object.fromEntries(
+            Object.keys(prev).map((settingId) => [settingId, value]),
+          ) as NotificationSettingsMap)
+        : {
+            ...prev,
+            [id]: value,
+          };
 
-      void saveNotificationSettings(next as any);
-      return next;
-    });
+    interactionVersionRef.current += 1;
+    toggleStateRef.current = next;
+    setToggleState(next);
+    void saveNotificationSettings(next);
   };
 
   const handleBack = () => {
