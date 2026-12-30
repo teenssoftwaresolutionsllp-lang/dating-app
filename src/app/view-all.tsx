@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
 } from "react-native";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -23,6 +24,11 @@ import {
   PeopleProfileModal,
   type PeopleProfilePreview,
 } from "@/components/PeopleProfileModal";
+import {
+  getNearbyUsers,
+  updateCurrentLocation,
+} from "@/services/profileApi";
+import { getStoredPartnerPreferences } from "@/constants/userProfile";
 
 interface SectionImageItem {
   id: string;
@@ -58,17 +64,55 @@ export default function ViewAllScreen() {
       recently_active: "recentlyActive",
     };
 
-    const refreshItems = () => {
-      void getPeopleCategories()
-        .then((categories) => {
+    const loadItems = async () => {
+      if (sectionId === "near_you") {
+        try {
+          const permission = await Location.requestForegroundPermissionsAsync();
+          if (permission.status !== "granted") {
+            setItems([]);
+            return;
+          }
+          const position = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          await updateCurrentLocation(
+            position.coords.latitude,
+            position.coords.longitude,
+            position.coords.accuracy ?? undefined,
+          );
+
+          const partnerPreferences = getStoredPartnerPreferences();
+          const radiusKm = partnerPreferences.maxDistanceKm >= 50
+            ? 50
+            : partnerPreferences.maxDistanceKm;
+          const nearby = await getNearbyUsers(radiusKm, 1, 50);
           if (!isMounted) return;
-          const categoryKey = sectionKeys[sectionId] ?? "active";
-          const users = categories?.[categoryKey] ?? [];
           setItems(
-            users.map((user: CategoryUser) => {
-              let subtitle: string | undefined;
-              let badgeText: string | undefined;
-              let badgeType: SectionImageItem["badgeType"];
+            nearby.map((user) => ({
+              id: user.userId,
+              name: user.name,
+              age: user.age,
+              image: user.image,
+              subtitle: user.city || user.distanceLabel || undefined,
+              badgeText: user.distanceLabel || undefined,
+              badgeType: "distance",
+            })),
+          );
+          return;
+        } catch {
+          // Fall through to the existing category response.
+        }
+      }
+
+      const categories = await getPeopleCategories();
+      if (!isMounted) return;
+      const categoryKey = sectionKeys[sectionId] ?? "active";
+      const users = categories?.[categoryKey] ?? [];
+      setItems(
+        users.map((user: CategoryUser) => {
+            let subtitle: string | undefined;
+            let badgeText: string | undefined;
+            let badgeType: SectionImageItem["badgeType"];
 
               if (categoryKey === "active") {
                 subtitle = "Active now";
@@ -93,45 +137,27 @@ export default function ViewAllScreen() {
                 subtitle = user.timeAgo || undefined;
               }
 
-              return {
-                id: user.id,
-                name: user.name,
-                age: user.age,
-                image: user.image,
-                subtitle,
-                badgeText,
-                badgeType,
-              };
-            }),
-          );
-        })
-        .catch((error) => {
-          console.warn("Failed to refresh People list:", error);
-        })
-        .finally(() => {
-          if (isMounted) setIsLoading(false);
-        });
+          return {
+            id: user.id,
+            name: user.name,
+            age: user.age,
+            image: user.image,
+            subtitle,
+            badgeText,
+            badgeType,
+          };
+        }),
+      );
     };
 
-    refreshItems();
-    const unsubscribe = socketService.onRelationshipChanged(
-      ({ otherUserId, action }) => {
-        if (action === "blocked") {
-          setItems((current) =>
-            current.filter((item) => item.id !== otherUserId),
-          );
-          setSelectedProfile((current) =>
-            current?.id === otherUserId ? null : current,
-          );
-        } else {
-          refreshItems();
-        }
-      },
-    );
+    void loadItems()
+      .catch(() => undefined)
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
-      unsubscribe();
     };
   }, [sectionId]);
 
