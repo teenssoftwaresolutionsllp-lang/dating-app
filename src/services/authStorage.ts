@@ -7,6 +7,7 @@ import {
 } from '@/utils/authPersistence';
 import { clearLastActiveRoute } from '@/utils/routePersistence';
 import { resetOnboardingDrafts } from '@/constants/userProfile';
+import { clearNotificationSettingsCache } from '@/utils/notificationPersistence';
 
 let inMemoryToken: string | null = null;
 let inMemoryUserId: string | null = null;
@@ -65,6 +66,7 @@ export const authStorage = {
     inMemoryUserId = null;
     resetOnboardingDrafts();
     await clearLastActiveRoute();
+    await clearNotificationSettingsCache();
     await clearUserAuth();
   },
 };

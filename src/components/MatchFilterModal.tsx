@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -9,13 +9,25 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import {
-  DISTANCE_OPTIONS,
+  SmoothDualRangeSlider,
+  SmoothSingleSlider,
+} from '@/components/PreferenceSliders';
+import {
+  DISTANCE_SLIDER_MAX,
+  DISTANCE_SLIDER_MIN,
+  PARTNER_AGE_MAX,
+  PARTNER_AGE_MIN,
   RELIGION_OPTIONS,
-  formatDistanceOptionLabel,
-  parseDistanceOptionKm,
+  clampPartnerAgeRange,
+  formatDistanceSliderLabel,
+  fromDistanceSliderValue,
+  toDistanceSliderValue,
 } from '@/constants/matchFilters';
+import { useTheme } from '@/hooks/use-theme';
 import { getMyProfile, updateDatingPreferences } from '@/services/profileApi';
+import { getReligionLabel } from '@/utils/localizationHelpers';
 
 interface MatchFilterModalProps {
   visible: boolean;
@@ -28,17 +40,27 @@ export function MatchFilterModal({
   onClose,
   onApplied,
 }: MatchFilterModalProps) {
-  const [minAge, setMinAge] = useState(18);
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const [minAge, setMinAge] = useState(PARTNER_AGE_MIN);
   const [maxAge, setMaxAge] = useState(35);
-  const [selectedDistance, setSelectedDistance] = useState<string>('50 km');
+  const [distanceSliderVal, setDistanceSliderVal] = useState(50);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
   const [selectedReligion, setSelectedReligion] = useState<string>('Open to all');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const ageRangeRef = useRef({ minAge: PARTNER_AGE_MIN, maxAge: 35 });
+  const distanceKmRef = useRef(50);
+
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setScrollEnabled(true);
+      return;
+    }
     let isMounted = true;
+    setScrollEnabled(true);
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -47,9 +69,16 @@ export function MatchFilterModal({
         if (!isMounted) return;
         const prefs = res?.datingPreferences;
         if (prefs) {
-          setMinAge(typeof prefs.minAge === 'number' ? prefs.minAge : 18);
-          setMaxAge(typeof prefs.maxAge === 'number' ? prefs.maxAge : 35);
-          setSelectedDistance(formatDistanceOptionLabel(prefs.maxDistanceKm));
+          const clampedAge = clampPartnerAgeRange(prefs.minAge, prefs.maxAge);
+          const nextDistanceSlider = toDistanceSliderValue(prefs.maxDistanceKm, 50);
+          const nextDistanceKm = fromDistanceSliderValue(nextDistanceSlider);
+
+          ageRangeRef.current = clampedAge;
+          distanceKmRef.current = nextDistanceKm;
+
+          setMinAge(clampedAge.minAge);
+          setMaxAge(clampedAge.maxAge);
+          setDistanceSliderVal(nextDistanceSlider);
           const firstReligion =
             Array.isArray(prefs.religionPreferences) && prefs.religionPreferences[0]
               ? prefs.religionPreferences[0]
@@ -69,43 +98,58 @@ export function MatchFilterModal({
     };
   }, [visible]);
 
-  const adjustMinAge = (delta: number) => {
-    setMinAge((prev) => {
-      const next = Math.max(18, Math.min(60, prev + delta));
-      if (next > maxAge) {
-        setMaxAge(next);
-      }
-      return next;
-    });
-  };
+  const handleSliderDragStart = useCallback(() => {
+    setScrollEnabled(false);
+  }, []);
 
-  const adjustMaxAge = (delta: number) => {
-    setMaxAge((prev) => {
-      const next = Math.max(18, Math.min(60, prev + delta));
-      if (next < minAge) {
-        setMinAge(next);
-      }
-      return next;
-    });
-  };
+  const handleSliderDragEnd = useCallback(() => {
+    setScrollEnabled(true);
+  }, []);
+
+  const handleAgeLiveChange = useCallback((nextMin: number, nextMax: number) => {
+    ageRangeRef.current = { minAge: nextMin, maxAge: nextMax };
+  }, []);
+
+  const handleAgeCommit = useCallback((nextMin: number, nextMax: number) => {
+    ageRangeRef.current = { minAge: nextMin, maxAge: nextMax };
+    setMinAge(nextMin);
+    setMaxAge(nextMax);
+  }, []);
+
+  const handleDistanceLiveChange = useCallback((sliderVal: number) => {
+    distanceKmRef.current = fromDistanceSliderValue(sliderVal);
+  }, []);
+
+  const handleDistanceCommit = useCallback((sliderVal: number) => {
+    distanceKmRef.current = fromDistanceSliderValue(sliderVal);
+    setDistanceSliderVal(sliderVal);
+  }, []);
 
   const handleApply = async () => {
     if (isSaving) return;
     setIsSaving(true);
     setErrorMessage(null);
 
+    const { minAge: safeMinAge, maxAge: safeMaxAge } = clampPartnerAgeRange(
+      ageRangeRef.current.minAge,
+      ageRangeRef.current.maxAge,
+    );
+    const safeDistanceKm = fromDistanceSliderValue(
+      toDistanceSliderValue(distanceKmRef.current, 50),
+    );
+
     try {
       await updateDatingPreferences({
-        minAge,
-        maxAge,
-        maxDistanceKm: parseDistanceOptionKm(selectedDistance),
+        minAge: safeMinAge,
+        maxAge: safeMaxAge,
+        maxDistanceKm: safeDistanceKm,
         religionPreferences: [selectedReligion],
       });
       onApplied();
       onClose();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to save filters. Please try again.',
+        err instanceof Error ? err.message : t('profile.matchFilter.saveError'),
       );
     } finally {
       setIsSaving(false);
@@ -122,12 +166,12 @@ export function MatchFilterModal({
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>Set Your Match Vibe ✨</Text>
+            <Text style={styles.title}>{t('profile.matchFilter.title')}</Text>
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
               accessibilityRole="button"
-              accessibilityLabel="Close match preferences"
+              accessibilityLabel={t('profile.matchFilter.closeAccessibility')}
             >
               <Ionicons name="close" size={20} color="#4B5563" />
             </TouchableOpacity>
@@ -139,71 +183,71 @@ export function MatchFilterModal({
             </View>
           ) : (
             <ScrollView
+              scrollEnabled={scrollEnabled}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.content}
             >
-              <Text style={styles.sectionLabel}>Age Range</Text>
-              <View style={styles.ageRow}>
-                <View style={styles.ageBox}>
-                  <Text style={styles.ageBoxLabel}>Min Age</Text>
-                  <View style={styles.stepper}>
-                    <TouchableOpacity
-                      style={styles.stepperBtn}
-                      onPress={() => adjustMinAge(-1)}
-                    >
-                      <Ionicons name="remove" size={16} color="#111827" />
-                    </TouchableOpacity>
-                    <Text style={styles.ageValue}>{minAge}</Text>
-                    <TouchableOpacity
-                      style={styles.stepperBtn}
-                      onPress={() => adjustMinAge(1)}
-                    >
-                      <Ionicons name="add" size={16} color="#111827" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
+              <Text style={styles.sectionLabel}>{t('profile.ageRange')}</Text>
+              <SmoothDualRangeSlider
+                min={PARTNER_AGE_MIN}
+                max={PARTNER_AGE_MAX}
+                minValue={minAge}
+                maxValue={maxAge}
+                trackBgColor="#E0E0E0"
+                trackFillColor="#0D7A74"
+                thumbColor="#0D7A74"
+                thumbBorderColor="#FFFFFF"
+                thumbSize={22}
+                thumbBorderWidth={2.5}
+                onDragStart={handleSliderDragStart}
+                onDragEnd={handleSliderDragEnd}
+                onLiveChange={handleAgeLiveChange}
+                onChangeComplete={handleAgeCommit}
+                renderLeftLabel={(val) => (
+                  <Text style={styles.sliderValueText}>{val}</Text>
+                )}
+                renderRightLabel={(val) => (
+                  <Text style={styles.sliderRightValueText}>
+                    {`${val} ${t('profile.yrs')}`}
+                  </Text>
+                )}
+              />
 
-                <View style={styles.ageBox}>
-                  <Text style={styles.ageBoxLabel}>Max Age</Text>
-                  <View style={styles.stepper}>
-                    <TouchableOpacity
-                      style={styles.stepperBtn}
-                      onPress={() => adjustMaxAge(-1)}
-                    >
-                      <Ionicons name="remove" size={16} color="#111827" />
-                    </TouchableOpacity>
-                    <Text style={styles.ageValue}>{maxAge}</Text>
-                    <TouchableOpacity
-                      style={styles.stepperBtn}
-                      onPress={() => adjustMaxAge(1)}
-                    >
-                      <Ionicons name="add" size={16} color="#111827" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-
-              <Text style={styles.sectionLabel}>Maximum Distance</Text>
-              <View style={styles.chipGrid}>
-                {DISTANCE_OPTIONS.map((option) => {
-                  const active = selectedDistance === option;
-                  return (
-                    <TouchableOpacity
-                      key={option}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => setSelectedDistance(option)}
-                    >
-                      <Text
-                        style={[styles.chipText, active && styles.chipTextActive]}
-                      >
-                        {option}
+              <View style={styles.distanceSliderSection}>
+                <SmoothSingleSlider
+                  min={DISTANCE_SLIDER_MIN}
+                  max={DISTANCE_SLIDER_MAX}
+                  value={distanceSliderVal}
+                  trackBgColor="#E5E7EB"
+                  trackFillColor="#0D7A74"
+                  thumbColor="#0D7A74"
+                  thumbSize={18}
+                  trackWrapperStyle={{ height: 40}}
+                  onDragStart={handleSliderDragStart}
+                  onDragEnd={handleSliderDragEnd}
+                  onLiveChange={handleDistanceLiveChange}
+                  onChangeComplete={handleDistanceCommit}
+                  renderHeader={(val) => (
+                    <View style={styles.sliderLabelRow}>
+                      <Text style={[styles.sectionLabel, { marginTop: 0, marginBottom: 0 }]}>
+                        {t('profile.maxDistance')}
                       </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                      {val >= DISTANCE_SLIDER_MAX && (
+                        <Text style={styles.sliderAnywhereHint}>
+                          {t('profile.distanceAnywhere')}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                  renderLeftLabel={(val) => (
+                    <Text style={styles.sliderDistanceText}>
+                      {formatDistanceSliderLabel(val, false, t)}
+                    </Text>
+                  )}
+                />
               </View>
 
-              <Text style={styles.sectionLabel}>Religion Preference</Text>
+              <Text style={styles.sectionLabel}>{t('profile.religionPreference')}</Text>
               <View style={styles.chipGrid}>
                 {RELIGION_OPTIONS.map((religion) => {
                   const active =
@@ -217,7 +261,7 @@ export function MatchFilterModal({
                       <Text
                         style={[styles.chipText, active && styles.chipTextActive]}
                       >
-                        {religion}
+                        {getReligionLabel(religion, t)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -237,7 +281,7 @@ export function MatchFilterModal({
             activeOpacity={0.85}
           >
             <Text style={styles.applyBtnText}>
-              {isSaving ? 'Updating Your Vibe…' : 'Find My Vibe ✨'}
+              {isSaving ? t('profile.matchFilter.updatingBtn') : t('profile.matchFilter.applyBtn')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -260,7 +304,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 20,
+    paddingHorizontal: 30,
     paddingTop: 18,
     paddingBottom: 24,
   },
@@ -297,43 +341,41 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 8,
   },
-  ageRow: {
-    flexDirection: 'row',
-    gap: 12,
+  distanceSliderSection: {
+    marginTop: 12,
   },
-  ageBox: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  ageBoxLabel: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  stepper: {
+  sliderLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 6,
   },
-  stepperBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    justifyContent: 'center',
-    alignItems: 'center',
+  sliderAnywhereHint: {
+    fontSize: 12,
+    fontFamily: 'DM_Sans_500Medium',
+    color: '#6B7280',
   },
-  ageValue: {
-    fontSize: 16,
-    fontWeight: '700',
+  sliderValueText: {
+    fontSize: 14,
+    fontWeight: '500',
+    fontFamily: 'DM_Sans_500Medium',
     color: '#111827',
+    minWidth: 24,
+  },
+  sliderRightValueText: {
+    fontSize: 14,
+    fontWeight: '500',
+    fontFamily: 'DM_Sans_500Medium',
+    color: '#111827',
+    minWidth: 52,
+    textAlign: 'right',
+  },
+  sliderDistanceText: {
+    fontSize: 14,
+    fontWeight: '500',
+    fontFamily: 'DM_Sans_500Medium',
+    color: '#111827',
+    minWidth: 56,
   },
   chipGrid: {
     flexDirection: 'row',

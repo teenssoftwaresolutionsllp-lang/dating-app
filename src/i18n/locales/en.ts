@@ -744,6 +744,15 @@ export const en = {
     "openToAllPlaceholder": "Open to all, Hindu, etc.",
     "saveChanges": "Save Changes",
     "updatedSuccess": "Profile & preferences updated successfully!",
+    "matchFilter": {
+      "title": "Set Your Match Vibe ✨",
+      "minAge": "Min Age",
+      "maxAge": "Max Age",
+      "applyBtn": "Find My Vibe ✨",
+      "updatingBtn": "Updating Your Vibe…",
+      "saveError": "Unable to save filters. Please try again.",
+      "closeAccessibility": "Close match preferences"
+    },
     "gallery": {
       "title": "Gallery",
       "addPhoto": "+ Add Photo",
@@ -800,7 +809,9 @@ export const en = {
       "subscription": {
         "title": "Premium Subscription",
         "desc": "Unlock unlimited likes, see who viewed your profile, advanced compatibility filters, and boost your profile!",
+        "freeDesc": "All core Crushzo features are currently free. Premium plans are coming soon.",
         "activePlan": "Active Plan: Free Member",
+        "comingSoonBadge": "Free Plan • Coming Soon",
         "upgradeGold": "Upgrade to Gold",
         "close": "Close",
         "flowOpened": "Upgrade flow opened!"
